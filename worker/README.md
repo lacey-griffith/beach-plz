@@ -82,10 +82,22 @@ should keep working.
 
 ```sh
 cd worker
-npx wrangler dev        # needs both secrets set locally, see wrangler docs
-node src/token.test.mjs  # pure unit tests, no network
+npx wrangler dev          # needs both secrets set locally, see wrangler docs
+node src/token.test.mjs   # pure functions: signing, URL validation
+node src/worker.test.mjs  # request handling against a stubbed GitHub
 npx wrangler deploy
 ```
+
+## Tests
+
+`worker.test.mjs` calls the exported `fetch()` with a stubbed contents API, so
+routing, authorisation, the sha conflict check and the redeem round trip are
+actually exercised — including a token minted by `/redeem` then accepted on a
+write. Neither file needs the network or a deployed Worker.
+
+Both bugs found in the first version of this Worker — a 304 returning before
+the authorisation check, and the create path checking that a token was present
+rather than valid — are now covered by name.
 
 ## Known limits
 
