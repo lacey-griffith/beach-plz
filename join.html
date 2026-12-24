@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Join a trip · beach-plz 🌊</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --ocean:#1B7A8A;--ocean-d:#0F5A6A;--sand:#FAF3E0;--tan-d:#C4A882;--border:#C5DDE3;
+  --text:#2C4A52;--muted:#4F7681;--ruby:#A8556A;
+}
+html,body{height:100%;font-family:'Nunito',sans-serif;color:var(--text);}
+body{
+  display:flex;align-items:center;justify-content:center;min-height:100vh;
+  background-color:var(--sand);
+  background-image:
+    radial-gradient(ellipse 500px 320px at 8% 10%, rgba(196,168,130,.35), transparent 60%),
+    radial-gradient(ellipse 600px 400px at 95% 30%, rgba(237,224,196,.6), transparent 65%),
+    radial-gradient(ellipse 400px 300px at 15% 90%, rgba(232,213,176,.4), transparent 60%),
+    radial-gradient(ellipse 500px 350px at 88% 88%, rgba(196,168,130,.25), transparent 65%);
+  background-attachment:fixed;
+}
+.card{
+  background:linear-gradient(160deg,rgba(255,255,255,.9),rgba(212,245,234,.65));
+  border:1px solid rgba(255,255,255,.7);
+  border-radius:26px 30px 22px 28px / 28px 22px 30px 26px;
+  box-shadow:0 20px 50px rgba(15,90,106,.2), inset 0 1px 0 rgba(255,255,255,.8);
+  backdrop-filter:blur(6px);
+  padding:40px 28px 36px;
+  max-width:360px;width:100%;margin:20px;text-align:center;
+}
+.wave{font-size:52px;margin-bottom:8px;display:block}
+h1{font-family:'Playfair Display',serif;font-size:32px;color:var(--ocean-d);margin-bottom:4px;letter-spacing:-.01em}
+.tagline{font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:28px}
+.prompt{font-size:14px;color:var(--text);font-weight:700;margin-bottom:16px}
+.choices{display:flex;flex-direction:column;gap:12px;margin-bottom:18px}
+.choice{
+  position:relative;overflow:hidden;cursor:pointer;
+  border:1.5px solid rgba(255,255,255,.7);
+  border-radius:16px 12px 18px 13px / 13px 17px 12px 16px;
+  padding:18px 20px;font-family:'Nunito';font-weight:800;font-size:17px;color:#fff;
+  display:flex;align-items:center;gap:12px;width:100%;
+  box-shadow:0 4px 14px rgba(15,90,106,.2), inset 0 1px 0 rgba(255,255,255,.4);
+  transition:transform .1s,box-shadow .1s;
+}
+.choice:active{transform:scale(.98)}
+.choice:disabled{opacity:.55;cursor:default}
+.choice-sheen{
+  position:absolute;top:-12px;left:-12px;width:55%;height:70%;
+  background:radial-gradient(ellipse,rgba(255,255,255,.42),transparent 70%);
+  pointer-events:none;
+}
+.choice-initial{
+  width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.28);
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;font-weight:900;flex-shrink:0;
+}
+.choice-text{text-align:left}
+.choice-name{font-size:17px;font-weight:800}
+.choice-sub{font-size:10px;opacity:.85;font-weight:600;margin-top:1px}
+.choice.new{background:linear-gradient(150deg,#9FD5CE,#1B7A8A)}
+.namebox{display:none;flex-direction:column;gap:10px;margin-bottom:18px}
+.namebox.on{display:flex}
+.namebox input{
+  font-family:'Nunito';font-size:16px;font-weight:700;color:var(--text);
+  padding:14px 16px;border:1.5px solid var(--border);border-radius:14px;
+  background:rgba(255,255,255,.75);width:100%;
+}
+.namebox input:focus{outline:2px solid var(--ocean);outline-offset:1px}
+.go{
+  font-family:'Nunito';font-weight:800;font-size:16px;color:#fff;cursor:pointer;
+  background:linear-gradient(150deg,#9FD5CE,#1B7A8A);border:none;
+  border-radius:14px;padding:14px 16px;
+}
+.go:disabled{opacity:.55;cursor:default}
+.note{font-size:10px;color:var(--muted);line-height:1.5}
+.status{font-size:13px;font-weight:700;color:var(--muted);margin:10px 0 0;min-height:18px}
+.status.err{color:var(--ruby)}
+.spinner{
+  width:34px;height:34px;margin:8px auto 0;border-radius:50%;
+  border:3px solid rgba(27,122,138,.2);border-top-color:var(--ocean);
+  animation:spin .8s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){ .spinner{animation:none} }
+.wave-footer{position:fixed;bottom:0;left:0;right:0;height:48px;overflow:hidden;pointer-events:none}
+.wave-footer svg{position:absolute;bottom:0;width:200%;animation:waveflow 9s linear infinite}
+@keyframes waveflow{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion: reduce){ .wave-footer svg{animation:none} }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <span class="wave">🌊</span>
+  <h1 id="title">beach-plz</h1>
+  <p class="tagline" id="sub">joining a trip</p>
+
+  <div id="loading"><div class="spinner"></div></div>
+
+  <p class="prompt" id="prompt" style="display:none">Who are you?</p>
+  <div class="choices" id="choices"></div>
+
+  <div class="namebox" id="namebox">
+    <input type="text" id="newName" placeholder="Your name" maxlength="60" autocomplete="name">
+    <button class="go" id="newGo" type="button">Join the trip</button>
+  </div>
+
+  <p class="status" id="status"></p>
+  <p class="note" id="note" style="display:none">🐚 Remembered on this device.</p>
+</div>
+
+<div class="wave-footer">
+  <svg viewBox="0 0 1440 48" preserveAspectRatio="none" height="48">
+    <path d="M0,24 Q180,0 360,24 T720,24 T1080,24 T1440,24 L1440,48 L0,48Z" fill="#1B7A8A" opacity=".22"/>
+    <path d="M0,30 Q180,10 360,30 T720,30 T1080,30 T1440,30 L1440,48 L0,48Z" fill="#1B7A8A" opacity=".18"/>
+  </svg>
+</div>
+
+<script>
+// Redeeming an invite link happens on its own page rather than inside the
+// planner. The planner reads its trip list synchronously at boot, and a
+// redeemer has no entry in that list yet — so doing this inline would mean
+// booting the whole app against the wrong trip and then correcting it. Here
+// the token and the trip entry are written first, and the planner is only
+// opened once there is something for it to open.
+
+const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
+const TOKENS_KEY = 'bp_members';
+const TRIPS_KEY = 'beachplz_trips';
+const ACTIVE_TRIP_KEY = 'beachplz_activeTrip';
+const WHO_KEY = 'portA_who';
+const ONBOARD_KEY = 'portA_onboarded';
+const COLOR_PALETTE = ['#C9798A','#6FCFC4','#E8A33D','#7C9D5C','#8B7BC7','#4FA8C9','#D97D5A','#5FB89C','#C77DA8','#A8935C','#5C8FC7','#B85C6B'];
+
+const params = new URLSearchParams(location.search);
+const TRIP = params.get('trip') || '';
+const INVITE = params.get('invite') || '';
+
+const $ = (id) => document.getElementById(id);
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function shade(hex, percent) {
+  let h = (hex || '#6E949E').replace('#', '');
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  const num = parseInt(h, 16);
+  const clamp = (v) => Math.min(255, Math.max(0, v));
+  const r = clamp((num >> 16) + Math.round(2.55 * percent));
+  const g = clamp(((num >> 8) & 0xff) + Math.round(2.55 * percent));
+  const b = clamp((num & 0xff) + Math.round(2.55 * percent));
+  return '#' + (0x1000000 + r * 0x10000 + g * 0x100 + b).toString(16).slice(1);
+}
+
+function setStatus(msg, isError) {
+  $('status').textContent = msg || '';
+  $('status').className = 'status' + (isError ? ' err' : '');
+}
+function showLoading(on) { $('loading').style.display = on ? 'block' : 'none'; }
+
+function allTokens() {
+  try { return JSON.parse(localStorage.getItem(TOKENS_KEY) || '{}') || {}; }
+  catch { return {}; }
+}
+function setTokenFor(path, token) {
+  const all = allTokens();
+  all[path] = token;
+  localStorage.setItem(TOKENS_KEY, JSON.stringify(all));
+}
+function getManifest() {
+  try { return JSON.parse(localStorage.getItem(TRIPS_KEY) || 'null') || []; }
+  catch { return []; }
+}
+function saveManifest(m) { localStorage.setItem(TRIPS_KEY, JSON.stringify(m)); }
+
+async function postRedeem(body) {
+  const res = await fetch(`${PROXY_BASE}/redeem`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ trip: TRIP, invite: INVITE, ...body }),
+  });
+  let data = {};
+  try { data = await res.json(); } catch { /* keep the status, which is the useful part */ }
+  return { ok: res.ok, status: res.status, data };
+}
+
+// Writes the trip into this device's trip list, using the metadata carried in
+// the record. Without this the planner would have a token for a trip it has
+// never heard of.
+async function adoptTrip(token) {
+  const res = await fetch(`${PROXY_BASE}/data/${encodeURIComponent(TRIP)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) return false;
+  const { record } = await res.json();
+  const meta = (record && record.trip) || {};
+  const manifest = getManifest();
+  let entry = manifest.find(t => t.dataPath === TRIP);
+  if (!entry) {
+    entry = { id: 'trip-' + Date.now(), dataPath: TRIP, createdAt: Date.now() };
+    manifest.push(entry);
+  }
+  entry.name = meta.name || entry.name || 'Our trip';
+  entry.emoji = meta.emoji || entry.emoji || '🌊';
+  entry.theme = meta.theme || entry.theme || 'ocean';
+  entry.location = meta.location || entry.location || '';
+  entry.address = meta.address || entry.address || '';
+  entry.startDate = meta.startDate || entry.startDate || '';
+  entry.endDate = meta.endDate || entry.endDate || '';
+  if (Array.isArray(meta.days) && meta.days.length) entry.days = meta.days;
+  saveManifest(manifest);
+  localStorage.setItem(ACTIVE_TRIP_KEY, entry.id);
+  // A trip whose record carries no days cannot be rendered by the planner.
+  return Array.isArray(entry.days) && entry.days.length > 0;
+}
+
+async function finish(token, memberId) {
+  setStatus('Setting up your trip…');
+  setTokenFor(TRIP, token);
+  localStorage.setItem(WHO_KEY, memberId);
+  localStorage.setItem(ONBOARD_KEY, 'true');
+  const ready = await adoptTrip(token);
+  if (!ready) {
+    showLoading(false);
+    setStatus('Joined, but this trip has no dates saved yet. Ask whoever invited you to open it once.', true);
+    return;
+  }
+  location.replace('index.html');
+}
+
+function renderChoices(unclaimed) {
+  showLoading(false);
+  $('prompt').style.display = 'block';
+  $('note').style.display = 'block';
+  $('namebox').classList.add('on');
+
+  $('choices').innerHTML = unclaimed.map((m, i) => {
+    const c = m.color || COLOR_PALETTE[i % COLOR_PALETTE.length];
+    const initial = (String(m.name || '?').trim()[0] || '?').toUpperCase();
+    return `
+      <button class="choice" data-claim="${escHtml(m.id)}"
+              style="background:linear-gradient(150deg, ${escHtml(shade(c, 30))}, ${escHtml(shade(c, -15))})">
+        <span class="choice-sheen"></span>
+        <div class="choice-initial">${escHtml(initial)}</div>
+        <div class="choice-text">
+          <div class="choice-name">${escHtml(m.name)}</div>
+          <div class="choice-sub">That's me →</div>
+        </div>
+      </button>`;
+  }).join('');
+
+  $('choices').querySelectorAll('[data-claim]').forEach(btn => {
+    btn.addEventListener('click', () => claim(btn.dataset.claim, btn));
+  });
+
+  if (!unclaimed.length) {
+    $('prompt').textContent = 'What should we call you?';
+  }
+}
+
+function lockButtons(on) {
+  document.querySelectorAll('.choice').forEach(b => { b.disabled = on; });
+  $('newGo').disabled = on;
+}
+
+async function claim(memberId, btn) {
+  lockButtons(true);
+  setStatus('Joining…');
+  const { ok, status, data } = await postRedeem({ claimMemberId: memberId });
+  if (!ok) {
+    lockButtons(false);
+    if (status === 409) {
+      setStatus('Someone already claimed that name. Pick another, or add yourself below.', true);
+      if (btn) btn.disabled = true;
+    } else {
+      setStatus(data.error || `Could not join (${status})`, true);
+    }
+    return;
+  }
+  await finish(data.token, data.memberId);
+}
+
+async function joinAsNew() {
+  const name = $('newName').value.trim();
+  if (!name) { setStatus('Enter a name to continue.', true); $('newName').focus(); return; }
+  lockButtons(true);
+  setStatus('Joining…');
+  const { ok, status, data } = await postRedeem({ name });
+  if (!ok) {
+    lockButtons(false);
+    setStatus(data.error || `Could not join (${status})`, true);
+    return;
+  }
+  await finish(data.token, data.memberId);
+}
+
+async function start() {
+  if (!TRIP || !INVITE) {
+    showLoading(false);
+    setStatus('This link is missing part of its address. Ask for a fresh one.', true);
+    return;
+  }
+
+  // Already a member on this device — nothing to redeem.
+  if (allTokens()[TRIP]) {
+    const manifest = getManifest();
+    const entry = manifest.find(t => t.dataPath === TRIP);
+    if (entry) {
+      localStorage.setItem(ACTIVE_TRIP_KEY, entry.id);
+      location.replace('index.html');
+      return;
+    }
+  }
+
+  setStatus('Checking your invite…');
+  // With neither claimMemberId nor name, /redeem validates the invite and
+  // answers with who is claimable. Nothing is written yet.
+  const { ok, status, data } = await postRedeem({});
+  if (!ok) {
+    showLoading(false);
+    if (status === 403) setStatus('This invite link is not valid any more. Ask for a fresh one.', true);
+    else if (status === 404) setStatus('That trip no longer exists.', true);
+    else setStatus(data.error || `Could not check the invite (${status})`, true);
+    return;
+  }
+  setStatus('');
+  renderChoices(Array.isArray(data.unclaimed) ? data.unclaimed : []);
+}
+
+$('newGo').addEventListener('click', joinAsNew);
+$('newName').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinAsNew(); });
+start();
+</script>
+</body>
+</html>

@@ -315,6 +315,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .edit-field { display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .edit-field.half { flex: 0 0 calc(50% - 5px); }
 .edit-lbl { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.edit-hint { font-size: 11px; line-height: 1.45; color: var(--muted); }
 .edit-inp { background: var(--input-glass); border: 1.5px solid var(--border); border-radius: 10px; padding: 9px 11px; font-family: var(--font-body); font-size: 13px; color: var(--text); outline: none; width: 100%; }
 .edit-inp:focus { border-color: var(--ocean); }
 .edit-inp.center { text-align: center; font-size: 22px; padding: 6px; }
@@ -837,6 +838,18 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       <div class="edit-field">
         <label class="edit-lbl">Theme</label>
         <div class="theme-pick-grid" id="tsThemeGrid"></div>
+      </div>
+      <div class="edit-field">
+        <label class="edit-lbl">Invite link</label>
+        <input class="edit-inp" id="tsInvite" readonly style="font-size:12px">
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <button type="button" class="dm-btn edit-btn" id="tsInviteCopy" style="flex:1;min-width:120px">📋 Copy link</button>
+          <button type="button" class="dm-btn edit-btn" id="tsInviteNew" style="flex:1;min-width:120px">↻ New link</button>
+        </div>
+        <div class="edit-hint" id="tsInviteHint" style="margin-top:6px">
+          Anyone with this link can join the trip and edit it. Making a new link
+          stops the old one working — it does not sign anyone out.
+        </div>
       </div>
       <div id="tsStatus" class="edit-lbl" style="color:var(--coral);min-height:16px"></div>
       <div class="dm-actions" style="margin-top:6px">
@@ -3729,8 +3742,58 @@ function openTripSettings() {
   tsSelectedTheme = t.theme || DEFAULT_THEME;
   renderThemePicker('tsThemeGrid', tsSelectedTheme, (id) => { tsSelectedTheme = id; });
   document.getElementById('tsStatus').textContent = '';
+  renderInviteLink();
   document.getElementById('tripSettingsModal').style.display = 'flex';
 }
+
+function inviteLink() {
+  if (!state.inviteToken) return '';
+  const base = location.href.replace(/[^/]*$/, '');
+  return `${base}join.html?trip=${encodeURIComponent(DATA_PATH)}&invite=${encodeURIComponent(state.inviteToken)}`;
+}
+
+function renderInviteLink() {
+  const input = document.getElementById('tsInvite');
+  const hint = document.getElementById('tsInviteHint');
+  if (!input) return;
+  if (!state.inviteToken) {
+    input.value = '';
+    input.placeholder = 'Saving the trip will create one…';
+    if (hint) hint.textContent = 'This trip has not been saved since invites were added. Change anything and it will appear.';
+    return;
+  }
+  input.value = inviteLink();
+}
+
+async function copyInviteLink() {
+  const link = inviteLink();
+  if (!link) { toast('No invite link yet', 'e'); return; }
+  try {
+    await navigator.clipboard.writeText(link);
+    toast('Invite link copied', 's');
+  } catch {
+    // Clipboard access is refused on an insecure origin and in some
+    // in-app browsers; selecting the text is the fallback that always works.
+    const input = document.getElementById('tsInvite');
+    if (input) { input.focus(); input.select(); }
+    toast('Press copy — the link is selected', 'e', 3000);
+  }
+}
+
+function regenerateInvite() {
+  if (!confirm('Make a new invite link? The old one stops working. Nobody already on the trip is signed out.')) return;
+  state.inviteToken = randomToken();
+  saveBin();
+  renderInviteLink();
+  toast('New invite link made', 's');
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const copy = document.getElementById('tsInviteCopy');
+  const regen = document.getElementById('tsInviteNew');
+  if (copy) copy.addEventListener('click', copyInviteLink);
+  if (regen) regen.addEventListener('click', regenerateInvite);
+});
+
 function closeTripSettings() {
   document.body.classList.remove('modal-open');
   document.getElementById('tripSettingsModal').style.display = 'none';
