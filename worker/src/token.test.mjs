@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { __test } from './index.js';
 
-const { isSafeTargetUrl, timingSafeEqual, mintToken, verifyToken, membersOf, versionOf } = __test;
+const { isSafeTargetUrl, timingSafeEqual, mintToken, verifyToken, membersOf, versionOf, checkRecord } = __test;
 const SECRET = 'test-secret-not-a-real-one';
 let pass = 0;
 const check = async (name, fn) => {
@@ -71,5 +71,22 @@ await check('empty when neither', () => assert.deepEqual(membersOf({}), []));
 await check('version defaults to 1', () => assert.equal(versionOf({}), 1));
 await check('version reads an integer', () => assert.equal(versionOf({ tokenVersion: 7 }), 7));
 await check('version ignores a non-integer', () => assert.equal(versionOf({ tokenVersion: '3' }), 1));
+
+console.log('checkRecord');
+const rec = { members: [{ id: 'lacey' }, { id: 'nicole' }], tokenVersion: 3 };
+await check('allows a current member', () =>
+  assert.equal(checkRecord({ m: 'lacey', v: 3 }, rec), null));
+await check('allows when there is no token', () =>
+  assert.equal(checkRecord(undefined, rec), null));
+await check('refuses a bumped tokenVersion', async () =>
+  assert.equal((await checkRecord({ m: 'lacey', v: 2 }, rec)).status, 401));
+await check('refuses a removed member', async () =>
+  assert.equal((await checkRecord({ m: 'ghost', v: 3 }, rec)).status, 403));
+await check('version check uses the default when the record has none', async () => {
+  assert.equal(checkRecord({ m: 'a', v: 1 }, { members: [{ id: 'a' }] }), null);
+  assert.equal((await checkRecord({ m: 'a', v: 2 }, { members: [{ id: 'a' }] })).status, 401);
+});
+await check('falls back to people for membership', () =>
+  assert.equal(checkRecord({ m: 'b', v: 1 }, { people: [{ id: 'b' }] }), null));
 
 console.log(`\n${pass} passed`);

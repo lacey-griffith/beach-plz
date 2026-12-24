@@ -75,3 +75,16 @@ npx wrangler dev        # needs both secrets set locally, see wrangler docs
 node src/token.test.mjs  # pure unit tests, no network
 npx wrangler deploy
 ```
+
+## Known limits
+
+Two things this design does not solve, written down so they are not mistaken
+for oversights:
+
+- **`/redeem` is not rate limited.** There is no KV namespace to count attempts
+  in, so an invite token's own entropy is the whole defence against guessing.
+  Generate them with at least 16 random characters.
+- **A member added through `/redeem` is written to `record.members`.** A client
+  still reading `record.people` will not see them. That resolves itself with the
+  Phase 1 migration in `docs/MIGRATION-users-trips.md`; until then, do not hand
+  out invite links.

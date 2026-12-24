@@ -156,26 +156,41 @@ function versionOf(record) {
   return Number.isInteger(v) ? v : 1;
 }
 
-// Decides whether a request may touch `path`. Returns null to allow, or a
-// Response to return instead.
-async function authorize(request, env, path, record) {
+// Authorisation is in two halves because a 304 has no record to check against,
+// and because creating a trip cannot be checked against a trip that does not
+// exist yet.
+//
+// checkBearer: everything knowable without reading the file — is a token
+// required, is it signed by us, is it for this trip. Returns { denied } to
+// refuse, { payload } for a verified token, or {} when there is no token and
+// none is required.
+async function checkBearer(request, env, path) {
   const enforcing = env.REQUIRE_AUTH === 'true';
   const token = bearerToken(request);
 
   if (!token) {
-    if (!enforcing) return null; // grace period: old clients still work
-    return jsonResponse({ error: 'Member token required' }, 401);
+    if (!enforcing) return {}; // grace period: old clients still work
+    return { denied: jsonResponse({ error: 'Member token required' }, 401) };
   }
 
   if (!env.BEACH_TOKEN_SECRET) {
     // A token was offered but the Worker cannot check it. Failing open here
     // would make the token meaningless, so refuse.
-    return jsonResponse({ error: 'Server not configured for tokens' }, 503);
+    return { denied: jsonResponse({ error: 'Server not configured for tokens' }, 503) };
   }
 
   const payload = await verifyToken(env.BEACH_TOKEN_SECRET, token);
-  if (!payload) return jsonResponse({ error: 'Invalid token' }, 401);
-  if (payload.t !== path) return jsonResponse({ error: 'Token is for another trip' }, 403);
+  if (!payload) return { denied: jsonResponse({ error: 'Invalid token' }, 401) };
+  if (path !== null && payload.t !== path) {
+    return { denied: jsonResponse({ error: 'Token is for another trip' }, 403) };
+  }
+  return { payload };
+}
+
+// checkRecord: the half that needs the file — has the token been revoked, and
+// is its member still on the trip. Returns null to allow.
+function checkRecord(payload, record) {
+  if (!payload) return null; // no token, and checkBearer already allowed that
   if (payload.v !== versionOf(record)) return jsonResponse({ error: 'Token revoked' }, 401);
   if (!membersOf(record).some((m) => m.id === payload.m)) {
     return jsonResponse({ error: 'No longer a member of this trip' }, 403);
@@ -413,13 +428,19 @@ async function writeTrip(path, env, record, sha, message) {
 }
 
 async function handleDataGet(path, request, env) {
+  // Checked first, not after the read: a 304 carries no record, so authorising
+  // only afterwards let a conditional request skip the check and still learn
+  // whether the trip had changed.
+  const { denied, payload } = await checkBearer(request, env, path);
+  if (denied) return denied;
+
   const ifNoneMatch = request.headers.get('If-None-Match');
   const read = await readTrip(path, env, ifNoneMatch);
   if (read.notModified) return new Response(null, { status: 304, headers: corsHeaders() });
   if (read.status) return jsonResponse({ error: 'GitHub error ' + read.status }, read.status);
 
-  const denied = await authorize(request, env, path, read.record);
-  if (denied) return denied;
+  const stale = checkRecord(payload, read.record);
+  if (stale) return stale;
 
   return jsonResponse({ record: read.record, sha: read.sha }, 200, { ETag: read.etag || '' });
 }
@@ -432,11 +453,14 @@ async function handleDataPut(path, request, env) {
     return jsonResponse({ error: 'Body is not JSON' }, 400);
   }
 
+  const { denied, payload } = await checkBearer(request, env, path);
+  if (denied) return denied;
+
   const read = await readTrip(path, env);
   if (read.status) return jsonResponse({ error: 'GitHub error ' + read.status }, read.status);
 
-  const denied = await authorize(request, env, path, read.record);
-  if (denied) return denied;
+  const stale = checkRecord(payload, read.record);
+  if (stale) return stale;
 
   // `_sha` is the sha the client last read. When it is present and stale,
   // somebody else has written since — say so rather than overwriting them.
@@ -474,9 +498,11 @@ async function handleDataCreate(path, request, env) {
     return jsonResponse({ error: 'GitHub error ' + existing.status }, existing.status);
   }
 
-  if (env.REQUIRE_AUTH === 'true' && !bearerToken(request)) {
-    return jsonResponse({ error: 'Member token required' }, 401);
-  }
+  // `null` path: a token proves the caller holds one this Worker issued, which
+  // is all that can be proved here. There is no trip yet to be a member of, so
+  // neither the trip nor the membership check applies.
+  const { denied } = await checkBearer(request, env, null);
+  if (denied) return denied;
 
   const record = { ...body };
   delete record._sha;
@@ -610,6 +636,6 @@ export default {
 
 // Exported for tests only.
 export const __test = {
-  isSafeTargetUrl, timingSafeEqual, mintToken, verifyToken, membersOf, versionOf,
+  isSafeTargetUrl, timingSafeEqual, mintToken, verifyToken, membersOf, versionOf, checkRecord,
   b64urlEncodeText, b64urlDecodeText,
 };
