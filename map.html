@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>Lacey's Map · beach-plz 🌊</title>
+<title>My Map · beach-plz 🌊</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -11,10 +11,10 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
   --ocean:#1B7A8A;--ocean-d:#0F5A6A;--sand:#FAF3E0;--sand-d:#EDE0C4;--tan-d:#C4A882;--border:#C5DDE3;--sky-l:#E0F4FA;
-  --lacey-c:#C9798A;--lacey-l:#E8B8C2;--lacey-d:#A8556A;
-  --nicole-c:#6FCFC4;--nicole-l:#AEE8E0;--nicole-d:#1F7A6F;
   --text:#2C4A52;--muted:#4F7681;--teal:#1B8276;--coral:#B8543A;
-  --me-c: var(--lacey-d); --me-l: var(--lacey-l);
+  /* Overwritten from the signed-in member's colour on load. These are the
+     fallback for a member with no colour, and for the first paint. */
+  --me-c:#1B7A8A; --me-l:#9FD5CE; --me-d:#0F5A6A;
 }
 html,body{font-family:'Nunito',sans-serif;color:var(--text);background:var(--sand)}
 body{display:flex;flex-direction:column;min-height:100vh;
@@ -26,7 +26,7 @@ body{display:flex;flex-direction:column;min-height:100vh;
 }
 
 /* HEADER */
-.hdr{background:linear-gradient(135deg,var(--lacey-d),var(--lacey-c));color:#fff;padding:16px 18px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 4px 14px rgba(168,85,106,.3)}
+.hdr{background:linear-gradient(135deg,var(--me-d),var(--me-c));color:#fff;padding:16px 18px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 4px 14px rgba(168,85,106,.3)}
 .hdr-left{display:flex;align-items:center;gap:10px;min-width:0}
 .hdr-av{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.25);border:2px solid rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;flex-shrink:0}
 .hdr-name{font-family:'Playfair Display',serif;font-size:18px;white-space:nowrap}
@@ -38,7 +38,7 @@ body{display:flex;flex-direction:column;min-height:100vh;
 .stats{display:flex;gap:10px;padding:14px 16px 0;overflow-x:auto}
 .stat{flex-shrink:0;background:linear-gradient(160deg,rgba(255,255,255,.88),rgba(232,184,194,.4));border:1px solid rgba(255,255,255,.65);border-radius:14px 18px 12px 16px / 16px 12px 18px 14px;padding:10px 14px;box-shadow:0 2px 8px rgba(168,85,106,.1)}
 .stat-label{font-size:9px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-.stat-val{font-family:'Playfair Display',serif;font-size:21px;color:var(--lacey-d);line-height:1.1}
+.stat-val{font-family:'Playfair Display',serif;font-size:21px;color:var(--me-d);line-height:1.1}
 .stat-unit{font-size:10px;color:var(--muted);font-weight:700;margin-top:1px}
 
 /* SECTION */
@@ -54,8 +54,8 @@ body{display:flex;flex-direction:column;min-height:100vh;
 .condo-lbl{font-size:9px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .condo-val{font-size:13px;font-weight:700;color:var(--text);margin-top:1px;word-break:break-all}
 .condo-empty{font-size:12px;color:var(--muted);font-style:italic}
-.condo-edit-btn{position:absolute;top:12px;right:12px;background:rgba(168,85,106,.12);border:none;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:800;color:var(--lacey-d);cursor:pointer}
-.condo-share-btn{display:flex;align-items:center;gap:6px;margin-top:14px;background:linear-gradient(135deg,var(--lacey-l),var(--lacey-d));color:#fff;border:none;border-radius:12px;padding:10px 16px;font-family:'Nunito';font-weight:800;font-size:13px;cursor:pointer;width:100%;justify-content:center;box-shadow:0 3px 10px rgba(168,85,106,.25)}
+.condo-edit-btn{position:absolute;top:12px;right:12px;background:rgba(168,85,106,.12);border:none;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:800;color:var(--me-d);cursor:pointer}
+.condo-share-btn{display:flex;align-items:center;gap:6px;margin-top:14px;background:linear-gradient(135deg,var(--me-l),var(--me-d));color:#fff;border:none;border-radius:12px;padding:10px 16px;font-family:'Nunito';font-weight:800;font-size:13px;cursor:pointer;width:100%;justify-content:center;box-shadow:0 3px 10px rgba(168,85,106,.25)}
 
 /* MAP with old-world toggle */
 .map-section{padding:14px 16px 0;position:relative}
@@ -69,26 +69,26 @@ body{display:flex;flex-direction:column;min-height:100vh;
 .spot-body{flex:1;min-width:0}
 .spot-name{font-weight:800;font-size:13px}
 .spot-meta{font-size:10.5px;color:var(--muted);margin-top:1px}
-.spot-dist{font-size:10px;font-weight:800;color:var(--lacey-d);flex-shrink:0}
+.spot-dist{font-size:10px;font-weight:800;color:var(--me-d);flex-shrink:0}
 
 /* QUICK LINKS */
 .links{display:flex;gap:10px;flex-wrap:wrap}
 .link-card{flex:1;min-width:calc(50% - 5px);background:linear-gradient(160deg,rgba(255,255,255,.88),rgba(232,184,194,.3));border:1px solid rgba(255,255,255,.65);border-radius:14px;padding:13px;box-shadow:0 2px 8px rgba(15,90,106,.09);cursor:pointer;text-decoration:none;display:flex;align-items:center;gap:9px;color:var(--text)}
 .link-card:active{transform:scale(.97)}
 .link-card .lc-ico{font-size:22px;flex-shrink:0}
-.link-card .lc-name{font-weight:800;font-size:12.5px;color:var(--lacey-d)}
+.link-card .lc-name{font-weight:800;font-size:12.5px;color:var(--me-d)}
 .link-card .lc-sub{font-size:9.5px;color:var(--muted);margin-top:1px}
 
 /* SHARE MODAL */
 .modal-ov{position:fixed;inset:0;background:rgba(15,50,60,.5);z-index:1000;display:flex;align-items:flex-end;justify-content:center}
 .share-sheet{background:linear-gradient(160deg,rgba(255,255,255,.96),rgba(232,184,194,.6));border-radius:24px 24px 0 0;padding:24px 22px 36px;width:100%;max-width:480px;box-shadow:0 -8px 30px rgba(168,85,106,.2)}
-.share-title{font-family:'Playfair Display',serif;color:var(--lacey-d);font-size:20px;margin-bottom:4px}
+.share-title{font-family:'Playfair Display',serif;color:var(--me-d);font-size:20px;margin-bottom:4px}
 .share-sub{font-size:11px;color:var(--muted);font-weight:700;margin-bottom:20px}
 .share-url{background:rgba(255,255,255,.8);border:1.5px solid var(--border);border-radius:10px;padding:9px 12px;font-size:12px;color:var(--ocean-d);word-break:break-all;margin-bottom:14px}
 .share-btns{display:flex;gap:10px;margin-bottom:20px}
 .share-btn{flex:1;padding:11px;border-radius:14px;border:none;font-family:'Nunito';font-weight:800;font-size:12px;cursor:pointer;text-align:center}
 .share-btn.copy{background:var(--ocean-d);color:#fff}
-.share-btn.native{background:var(--lacey-d);color:#fff}
+.share-btn.native{background:var(--me-d);color:#fff}
 .qr-wrap{text-align:center;margin-bottom:18px}
 .qr-wrap img{border-radius:12px;border:6px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.12)}
 .qr-lbl{font-size:10px;color:var(--muted);font-weight:700;margin-top:8px}
@@ -99,8 +99,8 @@ body{display:flex;flex-direction:column;min-height:100vh;
 .edit-field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
 .edit-lbl{font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .edit-inp{background:rgba(255,255,255,.88);border:1.5px solid var(--border);border-radius:10px;padding:9px 11px;font-family:'Nunito';font-size:13px;color:var(--text);outline:none;width:100%}
-.edit-inp:focus{border-color:var(--lacey-c)}
-.save-btn{width:100%;padding:13px;border-radius:14px;background:linear-gradient(135deg,var(--lacey-l),var(--lacey-d));color:#fff;border:none;font-family:'Nunito';font-weight:800;font-size:14px;cursor:pointer;margin-top:4px}
+.edit-inp:focus{border-color:var(--me-c)}
+.save-btn{width:100%;padding:13px;border-radius:14px;background:linear-gradient(135deg,var(--me-l),var(--me-d));color:#fff;border:none;font-family:'Nunito';font-weight:800;font-size:14px;cursor:pointer;margin-top:4px}
 
 /* OLD WORLD MAP MODAL */
 .ow-overlay{position:fixed;inset:0;z-index:2000;background:rgba(10,30,20,.7);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -130,10 +130,10 @@ body{display:flex;flex-direction:column;min-height:100vh;
 
 <div class="hdr">
   <div class="hdr-left">
-    <div class="hdr-av">L</div>
+    <div class="hdr-av" id="hdrAv">·</div>
     <div>
-      <div class="hdr-name">Lacey's Map</div>
-      <div class="hdr-sub">Port Aransas · Jul 22–26, 2026</div>
+      <div class="hdr-name" id="hdrName">My Map</div>
+      <div class="hdr-sub" id="hdrSub"></div>
     </div>
   </div>
   <div class="hdr-nav">
@@ -179,7 +179,7 @@ body{display:flex;flex-direction:column;min-height:100vh;
     <a class="link-card" href="index.html"><span class="lc-ico">🗓</span><div><div class="lc-name">Planner</div><div class="lc-sub">Calendar & activities</div></div></a>
     <a class="link-card" href="lists.html"><span class="lc-ico">📋</span><div><div class="lc-name">Lists</div><div class="lc-sub">Packing & grocery</div></div></a>
     <a class="link-card" href="https://www.google.com/maps/search/Executive+Keys+Condominiums+Port+Aransas+TX" target="_blank"><span class="lc-ico">🏠</span><div><div class="lc-name">Directions</div><div class="lc-sub">to the condo</div></div></a>
-    <a class="link-card" href="nicole_map.html"><span class="lc-ico" style="width:22px;height:22px;background:var(--nicole-d);border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900">N</span><div><div class="lc-name">Nicole's Map</div><div class="lc-sub">Her view</div></div></a>
+    <div id="otherMaps" style="display:contents"></div>
   </div>
 </div>
 
@@ -212,8 +212,8 @@ body{display:flex;flex-direction:column;min-height:100vh;
   <div class="edit-sheet">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
       <div>
-        <div style="font-family:'Playfair Display',serif;font-size:18px;color:var(--lacey-d)">Condo Details</div>
-        <div style="font-size:10px;color:var(--muted);font-weight:700;margin-top:2px">Saved & synced with Nicole</div>
+        <div style="font-family:'Playfair Display',serif;font-size:18px;color:var(--me-d)">Condo Details</div>
+        <div style="font-size:10px;color:var(--muted);font-weight:700;margin-top:2px" id="condoSyncNote">Saved &amp; synced</div>
       </div>
       <div onclick="closeCondoEdit()" style="cursor:pointer;font-size:18px;color:var(--muted)">✕</div>
     </div>
@@ -264,40 +264,138 @@ body{display:flex;flex-direction:column;min-height:100vh;
 
 <script>
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
-const DATA_PATH = 'port-a-2026.json';
-const PERSON  = 'lacey';
-const TRIP_NAME = 'Port Aransas 2026';
-const GUEST_BASE = window.location.origin + window.location.pathname.replace(/lacey_map\.html$/, '') + 'guest.html';
+const TOKENS_KEY = 'bp_members';
+const TRIPS_KEY = 'beachplz_trips';
+const ACTIVE_TRIP_KEY = 'beachplz_activeTrip';
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function activeTrip() {
+  let manifest = [];
+  try { manifest = JSON.parse(localStorage.getItem(TRIPS_KEY) || 'null') || []; } catch {}
+  if (!manifest.length) return null;
+  const id = localStorage.getItem(ACTIVE_TRIP_KEY);
+  return manifest.find(t => t.id === id) || manifest[0];
+}
+function tokenFor(path) {
+  try { return (JSON.parse(localStorage.getItem(TOKENS_KEY) || '{}') || {})[path] || null; }
+  catch { return null; }
+}
+function authHeaders(extra = {}) {
+  const t = tokenFor(DATA_PATH);
+  return t ? { ...extra, Authorization: `Bearer ${t}` } : { ...extra };
+}
+function shade(hex, percent) {
+  let h = (hex || '#1B7A8A').replace('#', '');
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  const num = parseInt(h, 16);
+  const clamp = (v) => Math.min(255, Math.max(0, v));
+  const r = clamp((num >> 16) + Math.round(2.55 * percent));
+  const g = clamp(((num >> 8) & 0xff) + Math.round(2.55 * percent));
+  const b = clamp((num & 0xff) + Math.round(2.55 * percent));
+  return '#' + (0x1000000 + r * 0x10000 + g * 0x100 + b).toString(16).slice(1);
+}
+
+const _trip = activeTrip();
+// The old file hardcoded port-a-2026.json, so every map showed Port Aransas
+// whatever trip was open.
+const DATA_PATH = (_trip && _trip.dataPath) || 'port-a-2026.json';
+const TRIP_NAME = (_trip && _trip.name) || 'Our trip';
+// `?who=` names the member whose map this is; falls back to whoever this
+// device last signed in as.
+const PERSON = new URLSearchParams(location.search).get('who')
+  || localStorage.getItem('portA_who')
+  || '';
+const GUEST_BASE = window.location.origin + window.location.pathname.replace(/map\.html$/, '') + 'guest.html';
+
+let members = [];
+
+// The header, the accent colour and the other people's maps all come from the
+// roster, so one file serves everybody instead of one file a person.
+function applyPerson() {
+  const me = members.find(m => m.id === PERSON);
+  const name = (me && me.name) || 'My';
+  const colour = (me && me.color) || '#1B7A8A';
+  document.documentElement.style.setProperty('--me-c', colour);
+  document.documentElement.style.setProperty('--me-l', shade(colour, 30));
+  document.documentElement.style.setProperty('--me-d', shade(colour, -18));
+  document.title = me ? `${name}'s Map · beach-plz 🌊` : 'My Map · beach-plz 🌊';
+  const av = document.getElementById('hdrAv');
+  const nm = document.getElementById('hdrName');
+  const sub = document.getElementById('hdrSub');
+  if (av) av.textContent = (String(name).trim()[0] || '?').toUpperCase();
+  if (nm) nm.textContent = me ? `${name}'s Map` : 'My Map';
+  if (sub) {
+    const when = _trip && _trip.startDate
+      ? new Date(_trip.startDate + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+      : '';
+    sub.textContent = [(_trip && _trip.location) || TRIP_NAME, when].filter(Boolean).join(' · ');
+  }
+  const others = document.getElementById('otherMaps');
+  if (others) {
+    others.innerHTML = members
+      .filter(m => m.id !== PERSON)
+      .map(m => {
+        const c = m.color || '#1B7A8A';
+        const initial = (String(m.name || '?').trim()[0] || '?').toUpperCase();
+        return `<a class="link-card" href="map.html?who=${encodeURIComponent(m.id)}">
+          <span class="lc-ico" style="width:22px;height:22px;background:${escHtml(shade(c, -18))};border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900">${escHtml(initial)}</span>
+          <div><div class="lc-name">${escHtml(m.name)}'s Map</div><div class="lc-sub">Their view</div></div>
+        </a>`;
+      }).join('');
+  }
+  const note = document.getElementById('condoSyncNote');
+  if (note) {
+    const names = members.filter(m => m.id !== PERSON).map(m => m.name);
+    note.textContent = names.length ? `Saved & synced with ${names.join(', ')}` : 'Saved & synced';
+  }
+}
 
 let condoInfo = { address:'', doorCode:'', wifi:'', wifiPw:'', checkIn:'', checkOut:'', notes:'' };
 
 // ── COUNTDOWN ──
-const diff = Math.ceil((new Date('2026-07-22') - new Date()) / 864e5);
+const _start = (_trip && _trip.startDate) || '2026-07-22';
+const diff = Math.ceil((new Date(_start + 'T12:00:00') - new Date()) / 864e5);
 document.getElementById('daysLeft').textContent = diff > 0 ? diff : (diff === 0 ? 'NOW' : '🌊');
 
 // ── LOAD DATA FROM BIN ──
 async function loadBin() {
   try {
-    const r = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`);
+    const r = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, { headers: authHeaders() });
     if (!r.ok) return;
     const { record } = await r.json();
+    members = (Array.isArray(record.members) && record.members.length)
+      ? record.members
+      : (Array.isArray(record.people) ? record.people : []);
+    applyPerson();
     if (record.condoInfo) { condoInfo = { ...condoInfo, ...record.condoInfo }; renderCondo(); }
   } catch(e) { console.warn('Could not load data', e); }
 }
+applyPerson();
 loadBin();
 
 // ── SAVE CONDO ──
 async function saveBinPartial() {
   try {
-    const r = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`);
+    const r = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, { headers: authHeaders() });
     if (!r.ok) throw new Error('fetch failed');
-    const { record } = await r.json();
+    const { record, sha } = await r.json();
     record.condoInfo = condoInfo;
-    await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, {
+    // Read and write in the same breath, so the sha just read is the one sent.
+    // This page rewrites the whole record, so without it a save here could
+    // discard a change the planner made a moment earlier.
+    const res = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(record),
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ ...record, _sha: sha }),
     });
+    if (res.status === 409) {
+      alert('Someone else saved first — reopening with their version.');
+      location.reload();
+    }
   } catch(e) { console.warn('Save failed', e); }
 }
 

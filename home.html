@@ -9,7 +9,6 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
   --ocean:#1B7A8A;--ocean-d:#0F5A6A;--sand:#FAF3E0;--tan-d:#C4A882;--border:#C5DDE3;
-  --lacey-l:#E8B8C2;--lacey-d:#A8556A;--nicole-l:#AEE8E0;--nicole-d:#1F7A6F;
   --text:#2C4A52;--muted:#4F7681;
 }
 html,body{height:100%;font-family:'Nunito',sans-serif;color:var(--text);}
@@ -50,8 +49,6 @@ h1{
   transition:transform .1s,box-shadow .1s;
 }
 .choice:active{transform:scale(.98)}
-.choice.lacey{background:linear-gradient(150deg,var(--lacey-l),var(--lacey-d))}
-.choice.nicole{background:linear-gradient(150deg,var(--nicole-l),var(--nicole-d))}
 .choice-sheen{
   position:absolute;top:-12px;left:-12px;width:55%;height:70%;
   background:radial-gradient(ellipse,rgba(255,255,255,.42),transparent 70%);
@@ -80,25 +77,8 @@ h1{
   <h1>beach-plz</h1>
   <p class="tagline">your trip planner</p>
   <p class="prompt">Who are you?</p>
-  <div class="choices">
-    <button class="choice lacey" onclick="choose('lacey')">
-      <span class="choice-sheen"></span>
-      <div class="choice-initial">L</div>
-      <div class="choice-text">
-        <div class="choice-name">Lacey</div>
-        <div class="choice-sub">Go to my map →</div>
-      </div>
-    </button>
-    <button class="choice nicole" onclick="choose('nicole')">
-      <span class="choice-sheen"></span>
-      <div class="choice-initial">N</div>
-      <div class="choice-text">
-        <div class="choice-name">Nicole</div>
-        <div class="choice-sub">Go to my map →</div>
-      </div>
-    </button>
-  </div>
-  <p class="note">🐚 Remembered on this device — no need to choose again next time.</p>
+  <div class="choices" id="choices"></div>
+  <p class="note" id="note">🐚 Remembered on this device — no need to choose again next time.</p>
 </div>
 
 <div class="wave-footer">
@@ -109,19 +89,112 @@ h1{
 </div>
 
 <script>
+// This page used to be two hardcoded buttons wired to two hardcoded files.
+// It now reads the trip's roster, so it works for whoever is actually on the
+// trip — including people who joined by invite link.
+
+const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 const WHO_KEY = 'portA_who';
 const ONBOARD_KEY = 'portA_onboarded';
+const TOKENS_KEY = 'bp_members';
+const TRIPS_KEY = 'beachplz_trips';
+const ACTIVE_TRIP_KEY = 'beachplz_activeTrip';
+
+const $ = (id) => document.getElementById(id);
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function shade(hex, percent) {
+  let h = (hex || '#1B7A8A').replace('#', '');
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  const num = parseInt(h, 16);
+  const clamp = (v) => Math.min(255, Math.max(0, v));
+  const r = clamp((num >> 16) + Math.round(2.55 * percent));
+  const g = clamp(((num >> 8) & 0xff) + Math.round(2.55 * percent));
+  const b = clamp((num & 0xff) + Math.round(2.55 * percent));
+  return '#' + (0x1000000 + r * 0x10000 + g * 0x100 + b).toString(16).slice(1);
+}
+function activeTrip() {
+  let manifest = [];
+  try { manifest = JSON.parse(localStorage.getItem(TRIPS_KEY) || 'null') || []; } catch {}
+  if (!manifest.length) return null;
+  const id = localStorage.getItem(ACTIVE_TRIP_KEY);
+  return manifest.find(t => t.id === id) || manifest[0];
+}
+function tokenFor(path) {
+  try { return (JSON.parse(localStorage.getItem(TOKENS_KEY) || '{}') || {})[path] || null; }
+  catch { return null; }
+}
 
 function choose(who) {
   localStorage.setItem(WHO_KEY, who);
   localStorage.setItem(ONBOARD_KEY, 'true');
-  window.location.href = who === 'lacey' ? 'lacey_map.html' : 'nicole_map.html';
+  window.location.href = `map.html?who=${encodeURIComponent(who)}`;
 }
 
-// Auto-redirect if already chose
+// Already chosen on this device — go straight through, before any fetch, so
+// the common case stays as quick as it was.
 const saved = localStorage.getItem(WHO_KEY);
-if (saved === 'lacey' || saved === 'nicole') {
-  window.location.replace(saved === 'lacey' ? 'lacey_map.html' : 'nicole_map.html');
+if (saved) {
+  window.location.replace(`map.html?who=${encodeURIComponent(saved)}`);
+} else {
+  start();
+}
+
+function renderChoices(members) {
+  if (!members.length) {
+    // No roster to pick from. The planner is where a trip and its people get
+    // created, so send them there rather than showing an empty question.
+    $('choices').innerHTML =
+      `<a class="choice" href="index.html" style="background:linear-gradient(150deg,#9FD5CE,#1B7A8A);text-decoration:none">
+         <span class="choice-sheen"></span>
+         <div class="choice-initial">🗓</div>
+         <div class="choice-text">
+           <div class="choice-name">Open the planner</div>
+           <div class="choice-sub">Set up your trip →</div>
+         </div>
+       </a>`;
+    $('note').textContent = '🐚 Add the crew in the planner and they will show up here.';
+    return;
+  }
+  $('choices').innerHTML = members.map(m => {
+    const c = m.color || '#1B7A8A';
+    const initial = (String(m.name || '?').trim()[0] || '?').toUpperCase();
+    return `
+      <button class="choice" data-who="${escHtml(m.id)}"
+              style="background:linear-gradient(150deg, ${escHtml(shade(c, 30))}, ${escHtml(shade(c, -15))})">
+        <span class="choice-sheen"></span>
+        <div class="choice-initial">${escHtml(initial)}</div>
+        <div class="choice-text">
+          <div class="choice-name">${escHtml(m.name)}</div>
+          <div class="choice-sub">Go to my map →</div>
+        </div>
+      </button>`;
+  }).join('');
+  $('choices').querySelectorAll('[data-who]').forEach(b => {
+    b.addEventListener('click', () => choose(b.dataset.who));
+  });
+}
+
+async function start() {
+  const trip = activeTrip();
+  if (!trip || !trip.dataPath) { renderChoices([]); return; }
+  try {
+    const token = tokenFor(trip.dataPath);
+    const res = await fetch(`${PROXY_BASE}/data/${encodeURIComponent(trip.dataPath)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) { renderChoices([]); return; }
+    const { record } = await res.json();
+    const members = (Array.isArray(record.members) && record.members.length)
+      ? record.members
+      : (Array.isArray(record.people) ? record.people : []);
+    renderChoices(members);
+  } catch {
+    renderChoices([]);
+  }
 }
 </script>
 </body>

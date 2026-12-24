@@ -121,12 +121,12 @@ base64url(memberId | tripId | tokenVersion) + "." + HMAC-SHA256(secret, payload)
 
 Verified with `crypto.subtle`, which Workers has built in. No storage read.
 
-### Phase 1 — record shape
+### Phase 1 — record shape — DONE 2026-12-24
 
 The migration above, plus writing `members` in the sync payload in place of
 `people`. Read both for one release so an old client does not wipe new rows.
 
-### Phase 2 — client redeem flow
+### Phase 2 — client redeem flow — DONE 2026-12-24 (join.html)
 
 1. On load with `?trip=&invite=`, `POST /redeem`, store the token under
    `bp_members[tripId]`.
@@ -138,7 +138,7 @@ The migration above, plus writing `members` in the sync payload in place of
 4. No token for this trip → show the "ask whoever invited you for the link"
    state rather than the planner.
 
-### Phase 3 — remove the hardcoding
+### Phase 3 — remove the hardcoding — DONE 2026-12-24
 
 | File | What goes |
 | --- | --- |
@@ -150,7 +150,7 @@ The migration above, plus writing `members` in the sync payload in place of
 | `lists.html` ~262 | The hardcoded crew line in the markup |
 | `lists.html` ~387–391 | `personName`/`personColor` falling back to literal `lacey`/`nicole` |
 
-### Phase 4 — carry over the unlanded 2026-12-21 patch
+### Phase 4 — carry over the unlanded 2026-12-21 patch — escaping DONE 2026-12-24
 
 Never landed on `main`, still open:
 
@@ -189,3 +189,19 @@ Two consequences for this plan, both now reflected above:
 - Lost-update race: 28 unguarded `saveBin()` calls, no debounce or write lock,
   whole-document PUT, 20s poll. More people on a trip makes this worse, so it
   wants a look soon after Phase 2.
+
+
+## What is left after 2026-12-24
+
+- **Deploy.** Nothing above is live: the Worker still runs the dashboard copy
+  and the site still serves the previous commit.
+- **`REQUIRE_AUTH` is still `"false"`.** Member tokens are issued and verified,
+  but a request without one is still served. Flip it once a real invite has
+  been redeemed end to end.
+- **`condoInfo.doorCode` and `condoInfo.wifiPw` still sync.** The other half of
+  the 2026-12-21 patch — keeping them in `localStorage` and stripping them from
+  the payload — has not been done. Storage is git, so every value they have
+  ever held is already in history.
+- **Nothing has been tested against the live Worker.** The Worker's pure
+  functions have unit tests; the client has none, and no invite has been
+  redeemed for real.

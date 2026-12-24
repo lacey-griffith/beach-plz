@@ -254,14 +254,14 @@ body {
   <!-- HEADER -->
   <div class="page-header">
     <h1>
-      <span>Port Aransas, Texas</span>
+      <span id="tripPlace">&nbsp;</span>
       Trip Lists
     </h1>
     <div class="trip-info">
       <strong>The Crew</strong>
-      Nicole · RJ · Tyler · Gracie · Lacey<br>
-      July 22–26, 2026 · 4 nights<br>
-      Unit 212, Executive Keys Condos
+      <span id="tripCrew">…</span><br>
+      <span id="tripWhen"></span>
+      <span id="tripWhere"></span>
     </div>
   </div>
 
@@ -303,9 +303,10 @@ body {
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 const TRIP_DATA_PATH = new URLSearchParams(location.search).get('trip') || 'port-a-2026.json';
 
-// Lacey's original pre-filled list — kept exactly as-is. Everyone else starts
-// blank and builds their own with the add-item box below.
-const LACEY_DEFAULT_ITEMS = [
+// Offered, not seeded. This used to be assigned to the member id `lacey` on
+// every load, which meant it was the only packing list the app could produce
+// and it belonged to one person by name.
+const STARTER_ITEMS = [
   {section:'Clothes', html:'Swimsuits <span class="note">(2–3 — they don\'t dry fast in humidity)</span>'},
   {section:'Clothes', html:'Cover-ups <span class="note">(2)</span>'},
   {section:'Clothes', html:'Casual shorts + tops <span class="note">(3–4 outfits)</span>'},
@@ -336,14 +337,29 @@ const LACEY_DEFAULT_ITEMS = [
   {section:'Misc Personal', html:'<strong>Cash</strong> <span class="note">(Beer Hut is cash only!)</span>'},
   {section:'Misc Personal', html:'ID + cards in waterproof case'},
   {section:'Misc Personal', html:'Any personal prescriptions'},
-].map((it, i) => ({ id: 'lacey-seed-' + i, section: it.section, html: it.html, checked: false }));
+];
+function starterItemsFor(personId) {
+  return STARTER_ITEMS.map((it, i) => ({
+    id: `${personId}-starter-${i}`, section: it.section, html: it.html, checked: false,
+  }));
+}
 
-const MC_COLUMNS = [
-  { id: 'lacey', label: 'Lacey' },
-  { id: 'nicole', label: 'Nicole' },
+const FIXED_COLUMNS = [
   { id: 'all', label: 'All' },
   { id: 'buythere', label: 'Buy There' },
 ];
+let MC_COLUMNS = [...FIXED_COLUMNS];
+function rebuildColumns() {
+  // A column a person, then the two shared ones. Any column an item still
+  // points at but nobody owns is kept on the end, so items never vanish
+  // because somebody left the trip.
+  const peopleCols = PEOPLE.map(p => ({ id: p.id, label: p.name }));
+  const known = new Set([...peopleCols.map(c => c.id), ...FIXED_COLUMNS.map(c => c.id)]);
+  const orphans = [...new Set(MASTER_CHECKLIST.map(it => it.column))]
+    .filter(id => id && !known.has(id))
+    .map(id => ({ id, label: id }));
+  MC_COLUMNS = [...peopleCols, ...FIXED_COLUMNS, ...orphans];
+}
 
 let PEOPLE = [];
 let PERSONAL_LISTS = {}; // { [personId]: [{id, section, html, checked}] }
@@ -351,21 +367,58 @@ let MASTER_CHECKLIST = []; // [{id, text, column, checked, section}] — same sh
 // Auto-detected from the same device identity used on the main planner (no manual switcher here).
 let CURRENT_PERSON = localStorage.getItem('portA_who') || null;
 let _fullRecord = null; // cached full trip record, so saves don't clobber other fields
+let _lastSha = null;    // the sha that record was read at, sent back on write
+
+const TOKENS_KEY = 'bp_members';
+function authHeaders(extra = {}) {
+  let token = null;
+  try { token = (JSON.parse(localStorage.getItem(TOKENS_KEY) || '{}') || {})[TRIP_DATA_PATH] || null; }
+  catch { /* no tokens stored yet */ }
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : { ...extra };
+}
 
 function applyRecord(record) {
   _fullRecord = record || {};
-  if (record.people && record.people.length) PEOPLE = record.people;
+  // `members` is the shape; `people` is what files written before 2026-12-24
+  // hold.
+  const roster = (Array.isArray(record.members) && record.members.length)
+    ? record.members
+    : (Array.isArray(record.people) ? record.people : []);
+  if (roster.length) PEOPLE = roster;
   PERSONAL_LISTS = record.personalLists || PERSONAL_LISTS || {};
-  if (!PERSONAL_LISTS.lacey) PERSONAL_LISTS.lacey = LACEY_DEFAULT_ITEMS;
   MASTER_CHECKLIST = record.masterChecklist || MASTER_CHECKLIST || [];
-  if (!CURRENT_PERSON) CURRENT_PERSON = PEOPLE[0]?.id || 'lacey';
+  if (!CURRENT_PERSON) CURRENT_PERSON = PEOPLE[0]?.id || null;
+  rebuildColumns();
+  renderTripHeader(record.trip);
+}
+
+// The crew, dates and address used to be typed into the markup. They now come
+// from the trip the lists belong to.
+function renderTripHeader(meta) {
+  const place = document.getElementById('tripPlace');
+  const crew = document.getElementById('tripCrew');
+  const when = document.getElementById('tripWhen');
+  const where = document.getElementById('tripWhere');
+  const m = meta || {};
+  if (place) place.textContent = m.location || m.name || '';
+  if (crew) crew.textContent = PEOPLE.map(p => p.name).join(' · ') || 'Just you so far';
+  if (when && m.startDate) {
+    const fmt = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+    const nights = m.endDate
+      ? Math.max(0, Math.round((new Date(m.endDate) - new Date(m.startDate)) / 864e5))
+      : 0;
+    when.textContent = `${fmt(m.startDate)}${m.endDate ? '–' + fmt(m.endDate) : ''}`
+      + (nights ? ` · ${nights} night${nights === 1 ? '' : 's'}` : '');
+  }
+  if (where) where.textContent = m.address ? (when && when.textContent ? ' · ' : '') + m.address : '';
 }
 
 async function loadTripData() {
   try {
-    const r = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`);
+    const r = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, { headers: authHeaders() });
     if (!r.ok) return;
-    const { record } = await r.json();
+    const { record, sha } = await r.json();
+    if (sha) _lastSha = sha;
     applyRecord(record);
   } catch (e) { /* offline — lists become read-only for this session */ }
 }
@@ -374,23 +427,31 @@ async function saveRecord(patch) {
   if (!_fullRecord) return; // never successfully loaded — don't risk overwriting
   Object.assign(_fullRecord, patch);
   try {
-    await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, {
+    const res = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(_fullRecord),
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ ..._fullRecord, _sha: _lastSha || undefined }),
     });
+    if (res.status === 409) {
+      // This page writes the whole record, so carrying on from a stale copy
+      // would undo whatever the planner just saved.
+      await loadTripData();
+      renderPersonalSub();
+      renderPersonalItems();
+      renderMasterChecklist();
+    }
   } catch (e) { /* silent — will retry on next change */ }
 }
 function savePersonalLists() { saveRecord({ personalLists: PERSONAL_LISTS }); }
 function saveMasterChecklist() { saveRecord({ masterChecklist: MASTER_CHECKLIST }); }
 
-function personName(id) { return PEOPLE.find(p => p.id === id)?.name || (id === 'lacey' ? 'Lacey' : id); }
+function personName(id) { return PEOPLE.find(p => p.id === id)?.name || id || 'Someone'; }
 function personColor(id) { return PEOPLE.find(p => p.id === id)?.color || '#6E949E'; }
 function mcColColor(id) {
-  if (id === 'lacey') return personColor('lacey');
-  if (id === 'nicole') return personColor('nicole');
   if (id === 'buythere') return '#d99b3f';
-  return '#0a7a6d';
+  if (id === 'all') return '#0a7a6d';
+  const p = PEOPLE.find(x => x.id === id);
+  return p ? personColor(id) : '#0a7a6d';
 }
 function stripHtml(html) { const d = document.createElement('div'); d.innerHTML = html; return d.textContent || d.innerText || ''; }
 function escHtml(str) {
@@ -408,7 +469,17 @@ function renderPersonalItems() {
   const el = document.getElementById('personalItems');
   const items = PERSONAL_LISTS[CURRENT_PERSON] || [];
   if (!items.length) {
-    el.innerHTML = `<div class="personal-empty">No items yet — add what ${escHtml(personName(CURRENT_PERSON))} needs below.</div>`;
+    el.innerHTML = `<div class="personal-empty">
+        No items yet — add what ${escHtml(personName(CURRENT_PERSON))} needs below.
+        <button type="button" id="starterBtn" style="display:block;margin-top:10px">Start from a packing list</button>
+      </div>`;
+    const btn = document.getElementById('starterBtn');
+    if (btn) btn.addEventListener('click', () => {
+      if (!CURRENT_PERSON) return;
+      PERSONAL_LISTS[CURRENT_PERSON] = starterItemsFor(CURRENT_PERSON);
+      savePersonalLists();
+      renderPersonalItems();
+    });
     return;
   }
   const bySection = {};
@@ -632,7 +703,7 @@ function printAllLists() {
   const container = document.createElement('div');
   container.id = 'printAllView';
   container.className = 'print-all-view';
-  const peopleIds = PEOPLE.length ? PEOPLE.map(p => p.id) : ['lacey'];
+  const peopleIds = PEOPLE.length ? PEOPLE.map(p => p.id) : Object.keys(PERSONAL_LISTS);
   container.innerHTML = peopleIds.map(pid => {
     const items = PERSONAL_LISTS[pid] || [];
     const bySection = {};
