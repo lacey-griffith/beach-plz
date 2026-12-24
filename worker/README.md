@@ -45,17 +45,28 @@ Rotating the invite link therefore does not sign anybody out.
 **Revocation** is `tokenVersion` on the trip record. Bump it and every token
 issued under the old value stops verifying.
 
-### `REQUIRE_AUTH`
+### `REQUIRE_AUTH` and `REQUIRE_AUTH_READ`
 
 Enforcement is off by default, because the Worker cannot demand tokens before
-the client sends them. While it is `"false"`:
+the client sends them. While a switch is `"false"`:
 
 - a request with **no** token is allowed (today's clients keep working);
 - a request **with** a token still has it fully verified, and a bad one is
   refused.
 
-Set it to `"true"` once the client ships the redeem flow. That is the switch
-that closes the open-endpoint finding, and it is reversible.
+| Switch | Covers | Turning it on breaks |
+| --- | --- | --- |
+| `REQUIRE_AUTH` | `PUT`, `POST` | nothing, once the planner is deployed |
+| `REQUIRE_AUTH_READ` | `GET` | **every guest link already sent** |
+
+They are separate on purpose. `guest.html` shares trip info with people who
+are deliberately not on the trip, and holds no token — so one switch covering
+both would mean closing the write hole costs you the share page.
+
+Turn on `REQUIRE_AUTH` first and leave it on: an unauthenticated write is a
+stranger committing to the data repo, which is the severe half. Reads are a
+separate decision, and taking them is a decision about whether guest links
+should keep working.
 
 ## Endpoints
 

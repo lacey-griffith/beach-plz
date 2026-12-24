@@ -102,6 +102,12 @@ function durLabel(slots) {
 const DAYS_ORDER = ['wed','thu','fri','sat','sun','mon','tue'];
 const DAY_LABELS = {wed:'Wednesday',thu:'Thursday',fri:'Friday',sat:'Saturday',sun:'Sunday',mon:'Monday',tue:'Tuesday'};
 
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function copyText(text, btn) {
   navigator.clipboard.writeText(text).then(() => {
     btn.textContent = '✓ Copied';
@@ -144,12 +150,15 @@ function renderAll(record) {
   if (condoFields.length) {
     html += `<div class="section"><div class="section-title">Condo info</div><div class="condo-card">`;
     condoFields.forEach((f, idx) => {
+      // The value is escaped, and the copy button carries an index rather
+      // than the value itself. Building an onclick out of the text meant a
+      // quote or a backslash in a door code could end the handler early.
       html += `<div class="info-row">
         <div class="info-ico">${f.ico}</div>
         <div class="info-body">
-          <div class="info-lbl">${f.lbl}</div>
-          <div class="info-val${f.code?' code':''}">${f.val}</div>
-          ${f.copyable ? `<button class="copy-btn" onclick="copyText('${f.val.replace(/'/g,"\\'")}',this)">Copy</button>` : ''}
+          <div class="info-lbl">${escHtml(f.lbl)}</div>
+          <div class="info-val${f.code?' code':''}">${escHtml(f.val)}</div>
+          ${f.copyable ? `<button class="copy-btn" data-copy="${idx}">Copy</button>` : ''}
         </div>
       </div>`;
     });
@@ -174,11 +183,11 @@ function renderAll(record) {
       if (!acts.length) return;
       const dayName = DAY_LABELS[dayId] || dayId.charAt(0).toUpperCase()+dayId.slice(1);
       html += `<div class="day-card">
-        <div class="day-hdr"><div class="day-name">${dayName}</div></div>`;
+        <div class="day-hdr"><div class="day-name">${escHtml(dayName)}</div></div>`;
       acts.forEach(a => {
         html += `<div class="act-row">
           <div class="act-time">${slotToTime(a.slot)}</div>
-          <div class="act-name">${a.e} ${a.name}</div>
+          <div class="act-name">${escHtml(a.e)} ${escHtml(a.name)}</div>
           <div class="act-cost">${a.cost===0||a.cost==='0'?'Free':a.cost?'$'+a.cost+'/p':''}</div>
         </div>`;
       });
@@ -191,7 +200,12 @@ function renderAll(record) {
     html = '<div class="loading">🐚 The trip planners haven\'t added any details yet. Check back soon!</div>';
   }
 
-  document.getElementById('content').innerHTML = html;
+  const content = document.getElementById('content');
+  content.innerHTML = html;
+  content.querySelectorAll('[data-copy]').forEach(btn => {
+    const field = condoFields[Number(btn.dataset.copy)];
+    if (field) btn.addEventListener('click', () => copyText(field.val, btn));
+  });
 }
 
 load();

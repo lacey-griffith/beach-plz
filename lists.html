@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>Port A Trip Lists</title>
+<title>Trip Lists · beach-plz</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -401,6 +401,7 @@ function renderTripHeader(meta) {
   const where = document.getElementById('tripWhere');
   const m = meta || {};
   if (place) place.textContent = m.location || m.name || '';
+  if (m.name || m.location) document.title = `${m.name || m.location} Lists · beach-plz`;
   if (crew) crew.textContent = PEOPLE.map(p => p.name).join(' · ') || 'Just you so far';
   if (when && m.startDate) {
     const fmt = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' });

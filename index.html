@@ -1610,6 +1610,11 @@ async function saveBin() {
       condoInfo: state.condoInfo, chat: state.chat, meals: state.meals,
       enrichment: state.enrichment, masterChecklist: state.masterChecklist,
       members: state.members,
+      // Compatibility mirror, to be removed once everybody has loaded the new
+      // client at least once. A tab still running the old code reads `people`;
+      // without this it would find none, fall through to seeding the roster
+      // from the crew list, and save that over everyone's real members.
+      people: state.members,
       inviteToken: state.inviteToken,
       inviteEnabled: state.inviteEnabled,
       tokenVersion: state.tokenVersion,

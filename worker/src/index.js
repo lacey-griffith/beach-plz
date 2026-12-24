@@ -18,8 +18,11 @@
 // Env:
 //   GITHUB_TOKEN        fine-grained, scoped to the data repo, Contents RW only
 //   BEACH_TOKEN_SECRET  32 random bytes, used for HMAC signing
-//   REQUIRE_AUTH        "true" to enforce member tokens. Leave unset until the
-//                       client ships the redeem flow — see README.
+//   REQUIRE_AUTH        "true" to require a member token on writes.
+//   REQUIRE_AUTH_READ   "true" to require one on reads as well. Separate on
+//                       purpose: guest.html shares trip info with people who
+//                       are not on the trip and holds no token, so turning
+//                       reads off breaks every guest link already sent.
 
 const OWNER = 'lacey-griffith';
 const REPO = 'beach-plz-tidepool';
@@ -164,8 +167,10 @@ function versionOf(record) {
 // required, is it signed by us, is it for this trip. Returns { denied } to
 // refuse, { payload } for a verified token, or {} when there is no token and
 // none is required.
-async function checkBearer(request, env, path) {
-  const enforcing = env.REQUIRE_AUTH === 'true';
+async function checkBearer(request, env, path, { forWrite = true } = {}) {
+  const enforcing = forWrite
+    ? env.REQUIRE_AUTH === 'true'
+    : env.REQUIRE_AUTH_READ === 'true';
   const token = bearerToken(request);
 
   if (!token) {
@@ -431,7 +436,7 @@ async function handleDataGet(path, request, env) {
   // Checked first, not after the read: a 304 carries no record, so authorising
   // only afterwards let a conditional request skip the check and still learn
   // whether the trip had changed.
-  const { denied, payload } = await checkBearer(request, env, path);
+  const { denied, payload } = await checkBearer(request, env, path, { forWrite: false });
   if (denied) return denied;
 
   const ifNoneMatch = request.headers.get('If-None-Match');
