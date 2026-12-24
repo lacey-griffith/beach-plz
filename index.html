@@ -1288,6 +1288,34 @@ function renderAmbient(themeId) {
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 let DATA_PATH = _activeTrip.dataPath;
 
+// ── MEMBER TOKENS ─────────────────────────────────────────────────
+// One token a trip, kept per device. A token names its own trip, so this map
+// IS the answer to "which trips am I on" — there is no account behind it.
+// Clearing browser data loses the list; re-opening an invite link rebuilds it.
+const TOKENS_KEY = 'bp_members';
+function allTokens() {
+  try { return JSON.parse(localStorage.getItem(TOKENS_KEY) || '{}') || {}; }
+  catch { return {}; }
+}
+function tokenFor(path) { return allTokens()[path] || null; }
+function setTokenFor(path, token) {
+  const all = allTokens();
+  all[path] = token;
+  localStorage.setItem(TOKENS_KEY, JSON.stringify(all));
+}
+// Sent on every read and write. The Worker ignores it while REQUIRE_AUTH is
+// off, so this is safe to ship before enforcement is switched on.
+function authHeaders(extra = {}) {
+  const t = tokenFor(DATA_PATH);
+  return t ? { ...extra, Authorization: `Bearer ${t}` } : { ...extra };
+}
+function randomToken(len = 20) {
+  const alphabet = 'abcdefghijkmnopqrstuvwxyz23456789';
+  const bytes = new Uint8Array(len);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+}
+
 // ── CONSTANTS ─────────────────────────────────────────────────────
 let DAYS = _activeTrip.days;
 const H_START = 8, H_END = 23;
@@ -1336,7 +1364,16 @@ let state = {
   chat: [],
   meals: Object.fromEntries(DAYS.map(d => [d.id, newDayMeals()])),
   enrichment: {},
-  people: [], // [{id, name, color}] — accounts are open: anyone can create one, no password
+  // [{id, name, color, role, userId, claimedAt, createdAt}] — accounts are
+  // open: anyone with the invite link can create one, no password.
+  // `userId` is reserved and always null: there is no users table, because a
+  // member token already names its trip. `claimedAt: null` means "on the trip
+  // but has never opened the app" — the crew who still need a 2pm beach slot.
+  members: [],
+  // The trip's own invite token, and the counter that revokes member tokens.
+  inviteToken: null,
+  inviteEnabled: true,
+  tokenVersion: 1,
   masterChecklist: [], // [{id, text, column, checked}] — shared house/food packing list
 };
 let ui = {
@@ -1347,6 +1384,7 @@ let ui = {
   calView: localStorage.getItem('portA_calView') || 'all',
   pendingAct: null,
   lastEtag: null,
+  lastSha: null,
   pollTimer: null,
   chatOpen: false,
 };
@@ -1356,10 +1394,56 @@ const COLOR_PALETTE = ['#C9798A','#6FCFC4','#E8A33D','#7C9D5C','#8B7BC7','#4FA8C
 function slugifyName(name) {
   let base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '') || 'guest';
   let id = base, n = 2;
-  while (state.people.some(p => p.id === id)) { id = `${base}-${n++}`; }
+  while (state.members.some(p => p.id === id)) { id = `${base}-${n++}`; }
   return id;
 }
-function personById(id) { return state.people.find(p => p.id === id); }
+// Fills in the fields added on 2026-12-24 without touching `id`. Ids are
+// deliberately left alone: `placed`, `chat`, `customActs` and `personalLists`
+// all reference them, and `name` has always been a separate field, so a
+// rename never needed an id change in the first place.
+function migrateMember(m, i = 0) {
+  return {
+    id: m.id,
+    name: m.name,
+    color: m.color || COLOR_PALETTE[i % COLOR_PALETTE.length],
+    role: m.role || (i === 0 ? 'owner' : 'editor'),
+    userId: m.userId ?? null,
+    // Anyone already on a trip file has been using the app, so treat an
+    // existing member as claimed rather than inventing an invite for them.
+    claimedAt: m.claimedAt ?? Date.now(),
+    createdAt: m.createdAt ?? Date.now(),
+  };
+}
+
+// The trip's name, dates and days used to live only in this device's
+// localStorage, so somebody arriving by invite link had nothing to render.
+// They now travel in the record. Fields that would need a re-render of the
+// whole board (days, dates) are only filled in when missing — changing them
+// under a live session would leave the calendar pointing at days that are
+// no longer there.
+function adoptTripMeta(meta) {
+  if (!meta || typeof meta !== 'object') return;
+  const manifest = getTripManifest();
+  const t = manifest.find(x => x.dataPath === DATA_PATH);
+  if (!t) return;
+  let changed = false;
+  for (const key of ['name', 'emoji', 'theme', 'location', 'address', 'startDate', 'endDate']) {
+    if (meta[key] && meta[key] !== t[key]) { t[key] = meta[key]; changed = true; }
+  }
+  if (!t.crew && Array.isArray(meta.crew)) { t.crew = meta.crew; changed = true; }
+  if ((!t.days || !t.days.length) && Array.isArray(meta.days)) { t.days = meta.days; changed = true; }
+  if (changed) saveTripManifest(manifest);
+}
+
+function tripMeta() {
+  const t = _activeTrip;
+  return {
+    name: t.name, emoji: t.emoji, theme: t.theme, location: t.location,
+    address: t.address, startDate: t.startDate, endDate: t.endDate, days: t.days,
+  };
+}
+
+function personById(id) { return state.members.find(p => p.id === id); }
 function personName(id) { return personById(id)?.name || id || 'Someone'; }
 function personColor(id) { return personById(id)?.color || '#6E949E'; }
 function personInitial(id) { return (personName(id).trim()[0] || '?').toUpperCase(); }
@@ -1398,7 +1482,7 @@ const CATEGORY_STYLE = {
 };
 function categoryStyle(type) { return CATEGORY_STYLE[type] || CATEGORY_STYLE.other; }
 function ensureVisibleIds() {
-  const allIds = state.people.map(p => p.id);
+  const allIds = state.members.map(p => p.id);
   if (!ui.visibleIds) {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem('portA_visibleIds') || 'null'); } catch {}
@@ -1504,12 +1588,40 @@ function setSyncState(s) {
 async function saveBin() {
   setSyncState('busy');
   try {
-    const payload = { placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist };
+    // Every trip has an invite token from its first save, so sharing never
+    // has to wait on a round trip. It buys nothing on its own: the Worker
+    // only ever exchanges it for a member token.
+    if (!state.inviteToken) state.inviteToken = randomToken();
+    const payload = {
+      placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase,
+      condoInfo: state.condoInfo, chat: state.chat, meals: state.meals,
+      enrichment: state.enrichment, masterChecklist: state.masterChecklist,
+      members: state.members,
+      inviteToken: state.inviteToken,
+      inviteEnabled: state.inviteEnabled,
+      tokenVersion: state.tokenVersion,
+      // Carried so somebody arriving by invite link has a trip to render.
+      trip: tripMeta(),
+      // The sha this device last read. A stale one comes back as a 409
+      // instead of overwriting whoever wrote in between.
+      _sha: ui.lastSha || undefined,
+    };
     const putRes = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
+    if (putRes.status === 409) {
+      // Somebody else saved first. Take their version, then let the next
+      // edit write on top of it — losing one keystroke beats losing their
+      // whole afternoon, which is what the old blind overwrite did.
+      setSyncState('err');
+      ui.lastEtag = null;
+      ui.lastSha = null;
+      await loadBin();
+      toast('Someone else was editing — reloaded their changes', 'e', 3500);
+      return;
+    }
     setSyncState(putRes.ok ? 'ok' : 'err');
   } catch { setSyncState('err'); }
 }
@@ -1590,14 +1702,16 @@ function repairSpanCorruption() {
 
 async function loadBin() {
   try {
-    const headers = {};
+    const headers = authHeaders();
     if (ui.lastEtag) headers['If-None-Match'] = ui.lastEtag;
     const r = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, { headers });
     if (r.status === 304) { setSyncState('ok'); return; }
+    if (r.status === 401 || r.status === 403) { setSyncState('err'); return; }
     if (!r.ok) return;
     const etag = r.headers.get('ETag');
     ui.lastEtag = etag;
-    const { record } = await r.json();
+    const { record, sha } = await r.json();
+    if (sha) ui.lastSha = sha;
     if (record.placed) {
       const incomingCount = DAYS.reduce((sum, d) => sum + Object.keys(record.placed[d.id] || {}).length, 0);
       const localCount = DAYS.reduce((sum, d) => sum + Object.keys(state.placed[d.id] || {}).length, 0);
@@ -1617,17 +1731,31 @@ async function loadBin() {
     }
     if (record.enrichment) state.enrichment = { ...state.enrichment, ...record.enrichment };
     if (record.masterChecklist) state.masterChecklist = record.masterChecklist;
-    if (record.people && record.people.length) {
-      state.people = record.people;
-    } else if (!state.people.length) {
-      // First-ever load with no accounts on record yet — seed the two original
-      // colors so existing calendar data (who:'lacey'/'nicole') still displays right.
-      state.people = [
-        { id: 'lacey', name: 'Lacey', color: '#C9798A' },
-        { id: 'nicole', name: 'Nicole', color: '#6FCFC4' },
-      ];
-      saveBin();
+    // `members` is the shape; `people` is what trip files written before
+    // 2026-12-24 hold. Read either, write only the first.
+    const incomingMembers = (Array.isArray(record.members) && record.members.length)
+      ? record.members
+      : (Array.isArray(record.people) ? record.people : null);
+    if (incomingMembers && incomingMembers.length) {
+      state.members = incomingMembers.map(migrateMember);
+    } else if (!state.members.length) {
+      // No roster on record yet. Build one from the trip's own crew list —
+      // never from a hardcoded pair, which is what used to hand every new trip
+      // Port Aransas' two people.
+      state.members = (_activeTrip.crew || []).map((name, i) => ({
+        id: slugifyName(name), name,
+        color: COLOR_PALETTE[i % COLOR_PALETTE.length],
+        role: i === 0 ? 'owner' : 'editor',
+        userId: null,
+        claimedAt: null,  // on the trip, has never opened the app
+        createdAt: Date.now(),
+      }));
+      if (state.members.length) saveBin();
     }
+    if (typeof record.tokenVersion === 'number') state.tokenVersion = record.tokenVersion;
+    if (typeof record.inviteToken === 'string') state.inviteToken = record.inviteToken;
+    if (typeof record.inviteEnabled === 'boolean') state.inviteEnabled = record.inviteEnabled;
+    adoptTripMeta(record.trip);
     if (record.chat) {
       const prevLen = state.chat.length;
       state.chat = record.chat;
@@ -1672,7 +1800,7 @@ function setWho(who) {
 
 // ── WHO'S SHOWING FILTER ───────────────────────────────────────────
 function updateFilterLabels() {
-  const total = state.people.length;
+  const total = state.members.length;
   const shown = ui.visibleIds ? ui.visibleIds.size : total;
   const lbl = shown >= total ? 'Everyone' : shown === 0 ? 'No one' : shown === 1 ? personName([...ui.visibleIds][0]) : `${shown} people`;
   ['mFilterLbl','dFilterLbl'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = lbl; });
@@ -1690,7 +1818,7 @@ function openFilterPopover(evt) {
   pop.innerHTML = `
     <div style="font-size:11px;font-weight:800;color:var(--ocean-d);margin-bottom:8px">Who's showing?</div>
     <div style="display:flex;flex-direction:column;gap:4px;max-height:180px;overflow-y:auto">
-      ${state.people.map(p => `
+      ${state.members.map(p => `
         <label style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;cursor:pointer;padding:3px 4px;">
           <input type="checkbox" data-pid="${p.id}" ${ui.visibleIds.has(p.id) ? 'checked' : ''} style="accent-color:${p.color}"/>
           <span style="width:9px;height:9px;border-radius:50%;background:${escHtml(p.color)};flex-shrink:0"></span>${escHtml(p.name)}
@@ -1725,7 +1853,7 @@ function openAcctModal(context) {
   _acctContext = context || 'onboard';
   document.getElementById('acctName').value = '';
   document.getElementById('acctStatus').textContent = '';
-  const usedColors = new Set(state.people.map(p => p.color.toLowerCase()));
+  const usedColors = new Set(state.members.filter(p => p.color).map(p => p.color.toLowerCase()));
   const firstFree = COLOR_PALETTE.find(c => !usedColors.has(c.toLowerCase())) || COLOR_PALETTE[0];
   const sw = document.getElementById('acctSwatches');
   sw.innerHTML = COLOR_PALETTE.map(c => `<button type="button" class="acct-swatch${c === firstFree ? ' on' : ''}" data-color="${c}" style="background:${c}"></button>`).join('');
@@ -1750,8 +1878,12 @@ function submitAccount() {
   const statusEl = document.getElementById('acctStatus');
   if (!name) { statusEl.textContent = 'Enter a name to continue.'; return; }
   const color = document.getElementById('acctSwatches').dataset.selected || COLOR_PALETTE[0];
-  const person = { id: slugifyName(name), name, color };
-  state.people.push(person);
+  const person = {
+    id: slugifyName(name), name, color,
+    role: state.members.length ? 'editor' : 'owner',
+    userId: null, claimedAt: Date.now(), createdAt: Date.now(),
+  };
+  state.members.push(person);
   saveBin();
   closeAcctModal();
   ensureVisibleIds();
@@ -1771,7 +1903,7 @@ function submitAccount() {
 function renderLoginGate() {
   const opts = document.getElementById('loginOpts');
   if (!opts) return;
-  opts.innerHTML = state.people.map(p => `
+  opts.innerHTML = state.members.map(p => `
     <button class="login-opt" style="background:${ownerBg([p.id])}" onclick="completeLogin('${p.id}')">
       <span class="login-glass"></span>${escHtml(p.name)}
     </button>`).join('') + `
@@ -2054,7 +2186,7 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
       j.innerHTML = `
         <div class="jelly-cap people">
           <div class="jelly-people-list">
-            ${state.people.map(p => `
+            ${state.members.map(p => `
               <div class="jelly-person-row${attendees.includes(p.id) ? ' on' : ''}" data-p="${p.id}">
                 <span class="jelly-person-dot" style="background:${escHtml(p.color)}"></span>${escHtml(p.name)}
               </div>`).join('')}
@@ -2327,7 +2459,7 @@ function renderCardCalendar(grid) {
       const a = getAct(entry.actId);
       if (!a) continue;
       const eff = getEffective(entry, a);
-      const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.people[0]?.id];
+      const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.members[0]?.id];
       if (ui.visibleIds && !att.some(id => ui.visibleIds.has(id))) continue;
       count++;
 
@@ -2456,10 +2588,10 @@ function renderCalendar() {
 
       if (entry?.isStart) {
         const a = getAct(entry.actId);
-        const att0 = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.people[0]?.id];
+        const att0 = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.members[0]?.id];
         if (a && (!ui.visibleIds || att0.some(id => ui.visibleIds.has(id)))) {
           const eff = getEffective(entry, a);
-          const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.people[0]?.id];
+          const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.members[0]?.id];
           const cat = categoryStyle(a.type);
           const pa = document.createElement('div');
           pa.className = 'pa';
@@ -3086,7 +3218,7 @@ function getEffective(entry, act) {
 }
 
 function openDetailModal(dayId, slot, entry, act) {
-  const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.people[0]?.id];
+  const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.members[0]?.id];
   const ownerLbl = att.length > 1 ? att.map(personName).join(' & ') : personName(att[0]);
   const day = DAYS.find(d => d.id === dayId);
   const isClosedToday = act.cl && act.cl.includes(dayId);
@@ -3447,9 +3579,9 @@ function renderTripsHome() {
     card.innerHTML = `
       <div class="trip-card-emoji"><img src="assets/blue-star.png" alt="" style="width:32px;height:32px;object-fit:contain"></div>
       <div class="trip-card-body">
-        <div class="trip-card-name">${trip.name}</div>
-        <div class="trip-card-meta">${trip.startDate ? new Date(trip.startDate+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : ''} · ${trip.location || ''}</div>
-        ${crew ? `<div class="trip-card-crew">Crew: ${crew}</div>` : ''}
+        <div class="trip-card-name">${escHtml(trip.name)}</div>
+        <div class="trip-card-meta">${trip.startDate ? new Date(trip.startDate+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : ''} · ${escHtml(trip.location || '')}</div>
+        ${crew ? `<div class="trip-card-crew">Crew: ${escHtml(crew)}</div>` : ''}
       </div>
       <span class="trip-card-status ${status.cls}">${status.label}</span>
     `;
@@ -3533,7 +3665,21 @@ async function submitNewTrip() {
     const days = generateTripDays(startStr, endStr);
     const initialState = {
       placed: Object.fromEntries(days.map(d => [d.id, {}])),
-      customActs: [], hiddenBase: [], chat: [], condoInfo: {}, people: [],
+      customActs: [], hiddenBase: [], chat: [], condoInfo: {},
+      members: crew.map((cname, i) => ({
+        id: cname.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '') || `guest-${i + 1}`,
+        name: cname.trim(),
+        color: COLOR_PALETTE[i % COLOR_PALETTE.length],
+        role: i === 0 ? 'owner' : 'editor',
+        userId: null,
+        claimedAt: null,
+        createdAt: Date.now(),
+      })),
+      inviteToken: randomToken(),
+      inviteEnabled: true,
+      tokenVersion: 1,
+      trip: { name, emoji: '🌊', theme: ntSelectedTheme, location, address,
+              startDate: startStr, endDate: endStr, days },
       meals: Object.fromEntries(days.map(d => [d.id, {
         breakfast: { out: false, plan: '', addedToAll: false, items: [], venue: { name: '', menu: '', phone: '', notes: '' } },
         lunch: { out: false, plan: '', addedToAll: false, items: [], venue: { name: '', menu: '', phone: '', notes: '' } },
@@ -3545,7 +3691,7 @@ async function submitNewTrip() {
     };
     const newPath = `trip-${Date.now()}.json`;
     const res = await fetch(`${PROXY_BASE}/data/${newPath}`, {
-      method: 'PUT',
+      method: 'POST',  // create, not overwrite — the Worker refuses an existing file
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(initialState),
     });
