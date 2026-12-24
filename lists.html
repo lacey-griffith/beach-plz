@@ -393,7 +393,11 @@ function mcColColor(id) {
   return '#0a7a6d';
 }
 function stripHtml(html) { const d = document.createElement('div'); d.innerHTML = html; return d.textContent || d.innerText || ''; }
-function escHtml(str) { return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
 
 function renderPersonalSub() {
   const el = document.getElementById('personalSub');
@@ -404,16 +408,16 @@ function renderPersonalItems() {
   const el = document.getElementById('personalItems');
   const items = PERSONAL_LISTS[CURRENT_PERSON] || [];
   if (!items.length) {
-    el.innerHTML = `<div class="personal-empty">No items yet — add what ${personName(CURRENT_PERSON)} needs below.</div>`;
+    el.innerHTML = `<div class="personal-empty">No items yet — add what ${escHtml(personName(CURRENT_PERSON))} needs below.</div>`;
     return;
   }
   const bySection = {};
   items.forEach(it => { (bySection[it.section || 'Added Items'] ||= []).push(it); });
   el.innerHTML = Object.entries(bySection).map(([section, its]) => `
     <div class="list-section">
-      <h3>${section}</h3>
+      <h3>${escHtml(section)}</h3>
       ${its.map(it => `
-        <div class="check-item" data-id="${it.id}">
+        <div class="check-item" data-id="${escHtml(it.id)}">
           <input type="checkbox" ${it.checked ? 'checked' : ''}>
           <label style="${it.checked ? 'opacity:.45;text-decoration:line-through' : ''}">${it.html}</label>
           <button type="button" class="item-edit" title="Edit">✎</button>
@@ -540,7 +544,7 @@ function renderMasterChecklist() {
         row.dataset.id = it.id;
         row.innerHTML = `
           <input type="checkbox" ${it.checked ? 'checked' : ''}>
-          <label style="${it.checked ? 'opacity:.45;text-decoration:line-through' : ''}">${it.text}</label>
+          <label style="${it.checked ? 'opacity:.45;text-decoration:line-through' : ''}">${escHtml(it.text)}</label>
           ${isAll ? `<button type="button" class="item-dup" title="Duplicate">⎘</button><button type="button" class="item-edit" title="Edit">✎</button>` : ''}
           <button type="button" class="item-del" title="Remove">✕</button>
         `;
@@ -635,7 +639,7 @@ function printAllLists() {
     items.forEach(it => { (bySection[it.section || 'Added Items'] ||= []).push(it); });
     const sectionsHtml = Object.entries(bySection).map(([section, its]) => `
       <div class="list-section">
-        <h3>${section}</h3>
+        <h3>${escHtml(section)}</h3>
         ${its.map(it => `<div class="check-item"><input type="checkbox" ${it.checked ? 'checked' : ''} disabled><label>${it.html}</label></div>`).join('')}
       </div>`).join('');
     return `

@@ -1693,7 +1693,7 @@ function openFilterPopover(evt) {
       ${state.people.map(p => `
         <label style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;cursor:pointer;padding:3px 4px;">
           <input type="checkbox" data-pid="${p.id}" ${ui.visibleIds.has(p.id) ? 'checked' : ''} style="accent-color:${p.color}"/>
-          <span style="width:9px;height:9px;border-radius:50%;background:${p.color};flex-shrink:0"></span>${p.name}
+          <span style="width:9px;height:9px;border-radius:50%;background:${escHtml(p.color)};flex-shrink:0"></span>${escHtml(p.name)}
         </label>`).join('')}
     </div>
     <button type="button" id="filterAddPerson" style="margin-top:8px;width:100%;font-size:11px;font-weight:800;padding:6px;border-radius:8px;border:1.5px dashed var(--tan-d);background:var(--sand);color:var(--ocean-d);cursor:pointer">＋ Add person</button>
@@ -1773,7 +1773,7 @@ function renderLoginGate() {
   if (!opts) return;
   opts.innerHTML = state.people.map(p => `
     <button class="login-opt" style="background:${ownerBg([p.id])}" onclick="completeLogin('${p.id}')">
-      <span class="login-glass"></span>${p.name}
+      <span class="login-glass"></span>${escHtml(p.name)}
     </button>`).join('') + `
     <button class="login-opt add-new" onclick="openAcctModal('onboard')">
       <span class="login-glass"></span>＋ I'm new here
@@ -1873,7 +1873,7 @@ function buildActCard(a, forSheet = false) {
   const badge = a.isCustom ? `<span class="pill" style="background:var(--mint-l);color:var(--ocean-d)">${personName(a.createdBy)}</span>` : '';
   div.innerHTML = `
     <div class="ac-left">
-      <div class="ac-name">${a.name}</div>
+      <div class="ac-name">${escHtml(a.name)}</div>
       <div class="ac-meta">${cp}<span class="pill pt">~${a.dur*30}min</span>${badge}</div>
       ${closedText}
     </div>
@@ -1911,7 +1911,7 @@ function renderSidebar() {
       const div = document.createElement('div');
       div.className = 'ac';
       div.innerHTML = `
-        <div class="ac-left"><div class="ac-name">${a.name}</div></div>
+        <div class="ac-left"><div class="ac-name">${escHtml(a.name)}</div></div>
         <button class="ac-add" title="Restore to list">↺</button>
       `;
       div.querySelector('.ac-add').addEventListener('click', e => { e.stopPropagation(); restoreBaseAct(a.id); });
@@ -2056,7 +2056,7 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
           <div class="jelly-people-list">
             ${state.people.map(p => `
               <div class="jelly-person-row${attendees.includes(p.id) ? ' on' : ''}" data-p="${p.id}">
-                <span class="jelly-person-dot" style="background:${p.color}"></span>${p.name}
+                <span class="jelly-person-dot" style="background:${escHtml(p.color)}"></span>${escHtml(p.name)}
               </div>`).join('')}
           </div>
         </div>
@@ -2341,7 +2341,7 @@ function renderCardCalendar(grid) {
         <div class="cc-drag-handle" title="Drag to move"><span></span><span></span><span></span></div>
         <div class="cc-rail" style="background:${ownerBg(att)}"></div>
         <div class="cc-time"><div class="h">${timeParts ? timeParts[1] : slotToTime(s)}</div><div class="m">${timeParts ? timeParts[2].toUpperCase() : ''}</div></div>
-        <div class="cc-body"><div class="nm">${eff.name}</div><div class="mt">${durLabel(entry.span)} · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}</div></div>
+        <div class="cc-body"><div class="nm">${escHtml(eff.name)}</div><div class="mt">${durLabel(entry.span)} · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}</div></div>
         <div class="cc-who" title="Tap to change who's going">
           ${avatarsHtml}
         </div>
@@ -2470,7 +2470,7 @@ function renderCalendar() {
           pa.draggable = true;
           const isTiny = entry.span <= 1;
           pa.innerHTML = `
-            <div class="pa-name">${eff.name}</div>
+            <div class="pa-name">${escHtml(eff.name)}</div>
             ${isTiny ? '' : `<div class="pa-dur">${durLabel(entry.span)}</div>
             <div class="pa-meta">${slotToTime(s)} · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}</div>`}
             <div class="pa-menu-btn" title="Options">⋯</div>
@@ -2682,7 +2682,7 @@ function renderMasterChecklist() {
       const isAllCol = col.id === 'all';
       row.innerHTML = `
         <input type="checkbox" ${it.checked ? 'checked' : ''} id="ci-${it.id}">
-        <label for="ci-${it.id}" class="ci-label">${it.text}</label>
+        <label for="ci-${escHtml(it.id)}" class="ci-label">${escHtml(it.text)}</label>
         ${isAllCol ? `<button type="button" class="item-dup" title="Duplicate (e.g. both bringing it)">⎘</button><button type="button" class="item-edit" title="Edit">✎</button>` : ''}
         <button type="button" class="item-del" title="Remove">✕</button>
       `;
@@ -2832,7 +2832,7 @@ function openChecklistActionSheet(itemId) {
   overlay.innerHTML = `
     <div class="cl-sheet">
       <div class="cl-sheet-handle"></div>
-      <div class="cl-sheet-item">Move <b>${plainText}</b> to…</div>
+      <div class="cl-sheet-item">Move <b>${escHtml(plainText)}</b> to…</div>
       ${CHECKLIST_COLUMNS.map(col => `
         <button type="button" class="cl-sheet-opt${col.id === it.column ? ' current' : ''}" data-col="${col.id}">
           <span class="dot" style="background:${checklistColColor(col.id)}"></span>
@@ -2867,7 +2867,11 @@ const MEAL_SLOTS = [
   { key: 'snacks', label: 'Snacks + Drinks' },
 ];
 function escAttr(str) { return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
-function escHtml(str) { return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
 
 function addMealItem(dayId, slotKey, text) {
   const val = (text || '').trim();
@@ -3092,18 +3096,18 @@ function openDetailModal(dayId, slot, entry, act) {
   let html = `
     <div class="dm-hdr">
       <div class="dm-emoji" id="dmEmoji" style="background:${categoryStyle(act.type).border}"></div>
-      <div class="dm-title"><h3 id="dmName">${eff.name}</h3></div>
+      <div class="dm-title"><h3 id="dmName">${escHtml(eff.name)}</h3></div>
       <div class="dm-close" onclick="closeDetailModal()">✕</div>
     </div>
     <div class="dm-badges">
-      <div class="dm-badge owner" style="background:${ownerBg(att)};color:#fff">${ownerLbl}</div>
+      <div class="dm-badge owner" style="background:${ownerBg(att)};color:#fff">${escHtml(ownerLbl)}</div>
       <div class="dm-badge">${day ? `${day.name}, ${day.date}` : ''} · ${slotToTime(slot)}</div>
       <div class="dm-badge">${durLabel(entry.span)}</div>
       <div class="dm-badge" id="dmCostBadge">${eff.cost === 0 ? 'Free' : `$${eff.cost}/person`}</div>
     </div>
   `;
   if (isClosedToday) html += `<div class="dm-closed-note">⚠️ Heads up — this is normally closed on ${day ? day.name : 'this day'}.</div>`;
-  if (eff.n) html += `<div class="dm-section"><div class="lbl">Notes</div><div class="val" id="dmNotes">${eff.n}</div></div>`;
+  if (eff.n) html += `<div class="dm-section"><div class="lbl">Notes</div><div class="val" id="dmNotes">${escHtml(eff.n)}</div></div>`;
   if (act.loc) html += `<div class="dm-section"><div class="lbl">Location</div><div class="val">${act.loc}</div></div>`;
   if (act.addr) html += `<div class="dm-section"><div class="lbl">Address</div><div class="val">${act.addr}</div></div>`;
 
@@ -3357,8 +3361,8 @@ const Chat = {
       const time = ts.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       const day = ts.toLocaleDateString([], { month: 'short', day: 'numeric' });
       div.innerHTML = `
-        ${!isMe ? `<div class="chat-who" style="color:${personColor(m.who)}">${personName(m.who)}</div>` : ''}
-        <div class="chat-bubble">${m.text}</div>
+        ${!isMe ? `<div class="chat-who" style="color:${escHtml(personColor(m.who))}">${escHtml(personName(m.who))}</div>` : ''}
+        <div class="chat-bubble">${escHtml(m.text)}</div>
         <div class="chat-ts">${day} · ${time}</div>
       `;
       el.appendChild(div);
