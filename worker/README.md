@@ -1,0 +1,77 @@
+# beach-plz-proxy
+
+The Cloudflare Worker behind the trip planner. It fronts the data repo so the
+browser never holds a GitHub token, and does page enrichment for activity cards.
+
+This source was written in the Cloudflare dashboard and lived only there until
+2026-12-24. The dashboard copy is no longer the source of truth — edit it here.
+
+## Storage is a git repo
+
+Trip data is JSON files in `lacey-griffith/beach-plz-tidepool`, written through
+the GitHub contents API. Two consequences worth keeping in mind:
+
+- **Every write is a commit.** Anything written is in history permanently, so no
+  token, token hash or other credential ever goes into a trip file.
+- **Deleting is not forgetting.** Taking a field out of the current file leaves
+  every earlier version intact.
+
+## Secrets
+
+| Name | What it is |
+| --- | --- |
+| `GITHUB_TOKEN` | Must be **fine-grained**, scoped to `beach-plz-tidepool` alone, `Contents: Read and write`, nothing else. A classic `repo`-scoped PAT would let this endpoint reach every repository on the account |
+| `BEACH_TOKEN_SECRET` | 32 random bytes (`openssl rand -base64 32`), used to sign member tokens |
+
+## Auth
+
+Member tokens are **signed, not stored**: the Worker recomputes an HMAC over the
+token's payload. No KV namespace, no lookup on the hot path.
+
+```
+token = base64url({ m: memberId, t: tripFile, v: tokenVersion, iat }) + "." + base64url(HMAC-SHA256)
+```
+
+Sent as `Authorization: Bearer <token>`.
+
+Two separate secrets, deliberately:
+
+- the trip's **invite token** is the share link — rotatable, and it buys nothing
+  but a member token;
+- each person's **member token** is private to them and is what reads and writes.
+
+Rotating the invite link therefore does not sign anybody out.
+
+**Revocation** is `tokenVersion` on the trip record. Bump it and every token
+issued under the old value stops verifying.
+
+### `REQUIRE_AUTH`
+
+Enforcement is off by default, because the Worker cannot demand tokens before
+the client sends them. While it is `"false"`:
+
+- a request with **no** token is allowed (today's clients keep working);
+- a request **with** a token still has it fully verified, and a bad one is
+  refused.
+
+Set it to `"true"` once the client ships the redeem flow. That is the switch
+that closes the open-endpoint finding, and it is reversible.
+
+## Endpoints
+
+| Route | Method | Notes |
+| --- | --- | --- |
+| `/data/<trip>.json` | GET | Returns `{ record, sha }`. Honours `If-None-Match` |
+| `/data/<trip>.json` | PUT | Send `_sha` from the last GET; a stale one gets a `409` with the current `record` and `sha` rather than an overwrite |
+| `/data/<trip>.json` | POST | Create only — `409` if the file exists |
+| `/redeem` | POST | `{ trip, invite, claimMemberId? , name? }`. With neither `claimMemberId` nor `name`, returns the claimable members so the client can ask "who are you?" |
+| `/enrich?url=` | GET | Fetches and parses a page. Redirects are followed by hand and every hop re-validated |
+
+## Develop
+
+```sh
+cd worker
+npx wrangler dev        # needs both secrets set locally, see wrangler docs
+node src/token.test.mjs  # pure unit tests, no network
+npx wrangler deploy
+```

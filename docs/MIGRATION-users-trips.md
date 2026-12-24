@@ -101,7 +101,10 @@ No reference rewriting, so this cannot orphan calendar slots.
 
 ## Phases
 
-### Phase 0 — Worker (blocked: source is not in this repo)
+### Phase 0 — Worker — DONE 2026-12-24
+
+Source is now in `worker/` in this repo; it previously existed only in the
+Cloudflare dashboard. See `worker/README.md`.
 
 1. `npx wrangler secret put BEACH_TOKEN_SECRET` — 32 random bytes.
 2. `POST /redeem {trip, invite}` → verify against the trip's `inviteToken` and
@@ -159,9 +162,30 @@ Never landed on `main`, still open:
 
 Do Phase 4 **before** sharing any invite link.
 
+## Storage, corrected 2026-12-24
+
+The Worker source was read on 2026-12-24 and **there is no JSONBin.** Trip data
+is JSON files in the repo `lacey-griffith/beach-plz-tidepool`, written through
+the GitHub contents API with a token held by the Worker. Anything above that
+says "blob" means a file in that repo.
+
+Two consequences for this plan, both now reflected above:
+
+- **Every write is a commit, and history is permanent.** Nothing token-shaped
+  is ever written into a trip file — not a token, not a hash of one. Stateless
+  signing was already the design; now it is load-bearing rather than merely tidy.
+- Phase 4's point about `doorCode` and `wifiPw` is stronger than first written:
+  taking them out of the payload does not remove them from earlier commits.
+
 ## Still outstanding, not covered here
 
-- Rotate the JSONBin master key leaked in public git history (2026-06-27).
+- Rotate the JSONBin master key leaked in public git history (2026-06-27). The
+  app no longer uses JSONBin at all, so this is dead weight rather than a live
+  hole — but the key itself is still valid until revoked at JSONBin.
+- Confirm whether `beach-plz-tidepool` is private. Unauthenticated reads of it
+  404, which points to private, but it was not confirmed from the account side.
+  If it is public, the trip data is readable on github.com regardless of
+  anything the Worker does.
 - Lost-update race: 28 unguarded `saveBin()` calls, no debounce or write lock,
   whole-document PUT, 20s poll. More people on a trip makes this worse, so it
   wants a look soon after Phase 2.
