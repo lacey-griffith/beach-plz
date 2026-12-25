@@ -167,7 +167,42 @@ function versionOf(record) {
 // required, is it signed by us, is it for this trip. Returns { denied } to
 // refuse, { payload } for a verified token, or {} when there is no token and
 // none is required.
+// A private shopping list lives at <trip-base>--private-<memberId>.json and
+// belongs to exactly one member. It is the one path whose access never depends
+// on the REQUIRE_AUTH switches: without a valid token naming that same member
+// there is no way to tell who is asking, and the entire point of the file is
+// that nobody else can read it. Nothing written before this feature reads these
+// files, so there is no older client to keep working during the grace period.
+const PRIVATE_PATH_RE = /^([\w.\-]+?)--private-([\w\-]+)\.json$/;
+function privatePathParts(path) {
+  const m = String(path).match(PRIVATE_PATH_RE);
+  if (!m) return null;
+  return { parent: `${m[1]}.json`, owner: m[2] };
+}
+
 async function checkBearer(request, env, path, { forWrite = true } = {}) {
+  // Resolved first, so a private path is judged against the trip its token was
+  // minted for, and then against its owner.
+  const priv = path === null ? null : privatePathParts(path);
+  if (priv) {
+    const token = bearerToken(request);
+    if (!token) return { denied: jsonResponse({ error: 'Member token required' }, 401) };
+    if (!env.BEACH_TOKEN_SECRET) {
+      return { denied: jsonResponse({ error: 'Server not configured for tokens' }, 503) };
+    }
+    const payload = await verifyToken(env.BEACH_TOKEN_SECRET, token);
+    if (!payload) return { denied: jsonResponse({ error: 'Invalid token' }, 401) };
+    if (payload.t !== priv.parent) {
+      return { denied: jsonResponse({ error: 'Token is for another trip' }, 403) };
+    }
+    if (payload.m !== priv.owner) {
+      return { denied: jsonResponse({ error: 'Not your list' }, 403) };
+    }
+    // `private: true` tells the caller to skip checkRecord: a private file
+    // holds items, not a roster, so the membership check has nothing to read.
+    return { payload, private: true };
+  }
+
   const enforcing = forWrite
     ? env.REQUIRE_AUTH === 'true'
     : env.REQUIRE_AUTH_READ === 'true';
@@ -436,7 +471,7 @@ async function handleDataGet(path, request, env) {
   // Checked first, not after the read: a 304 carries no record, so authorising
   // only afterwards let a conditional request skip the check and still learn
   // whether the trip had changed.
-  const { denied, payload } = await checkBearer(request, env, path, { forWrite: false });
+  const { denied, payload, private: isPrivate } = await checkBearer(request, env, path, { forWrite: false });
   if (denied) return denied;
 
   const ifNoneMatch = request.headers.get('If-None-Match');
@@ -444,8 +479,10 @@ async function handleDataGet(path, request, env) {
   if (read.notModified) return new Response(null, { status: 304, headers: corsHeaders() });
   if (read.status) return jsonResponse({ error: 'GitHub error ' + read.status }, read.status);
 
-  const stale = checkRecord(payload, read.record);
-  if (stale) return stale;
+  if (!isPrivate) {
+    const stale = checkRecord(payload, read.record);
+    if (stale) return stale;
+  }
 
   return jsonResponse({ record: read.record, sha: read.sha }, 200, { ETag: read.etag || '' });
 }
@@ -458,14 +495,20 @@ async function handleDataPut(path, request, env) {
     return jsonResponse({ error: 'Body is not JSON' }, 400);
   }
 
-  const { denied, payload } = await checkBearer(request, env, path);
+  const { denied, payload, private: isPrivate } = await checkBearer(request, env, path);
   if (denied) return denied;
 
   const read = await readTrip(path, env);
-  if (read.status) return jsonResponse({ error: 'GitHub error ' + read.status }, read.status);
+  // A private list has no file until its owner first adds something, so a
+  // missing one is the empty list, not an error.
+  if (read.status && !(isPrivate && read.status === 404)) {
+    return jsonResponse({ error: 'GitHub error ' + read.status }, read.status);
+  }
 
-  const stale = checkRecord(payload, read.record);
-  if (stale) return stale;
+  if (!isPrivate) {
+    const stale = checkRecord(payload, read.record);
+    if (stale) return stale;
+  }
 
   // `_sha` is the sha the client last read. When it is present and stale,
   // somebody else has written since — say so rather than overwriting them.

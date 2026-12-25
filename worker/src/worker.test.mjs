@@ -9,7 +9,7 @@
 // its validity — were both the kind only a test at this level catches.
 
 import assert from 'node:assert/strict';
-import worker from './index.js';
+import worker, { __test } from './index.js';
 
 const SECRET = 'integration-test-secret';
 let pass = 0, fail = 0;
@@ -435,6 +435,100 @@ console.log('enrich');
       assert.match((await body(res)).error, /too many redirects/i);
     } finally { globalThis.fetch = realFetch; }
   });
+}
+
+// ── Private lists ─────────────────────────────────────────────────
+// <trip>--private-<member>.json belongs to one member. Unlike the shared
+// record it is never served without a token, whatever the REQUIRE_AUTH
+// switches say, because without one there is no way to tell who is asking.
+console.log('private lists');
+{
+  const repo = makeRepo({
+    'port-a-2026.json': { sha: 'sha-0', record: baseRecord() },
+    'port-a-2026--private-lacey.json': { sha: 'sha-p', record: { items: [{ id: 'v1', html: 'Conditioner' }] } },
+  });
+
+  // Minted directly. Going through /redeem would need an unclaimed member, and
+  // the point here is the path check, not the claim flow.
+  const mintFor = (memberId) =>
+    __test.mintToken(SECRET, { memberId, trip: 'port-a-2026.json', tokenVersion: 1 });
+  const laceyTok = await mintFor('lacey');
+  const tylerTok = await mintFor('tyler');
+  const auth = (t) => ({ Authorization: `Bearer ${t}` });
+
+  await check('a private list is refused without a token, switches off', async () => {
+    // Both switches unset: the shared record is readable, this is not.
+    const shared = await call('/data/port-a-2026.json');
+    assert.equal(shared.status, 200, 'shared record should still be readable');
+    const res = await call('/data/port-a-2026--private-lacey.json');
+    assert.equal(res.status, 401);
+    assert.match((await body(res)).error, /token required/i);
+  });
+
+  await check('the owner can read their own private list', async () => {
+    assert.ok(laceyTok, 'minted a token for lacey');
+    const res = await call('/data/port-a-2026--private-lacey.json', { headers: auth(laceyTok) });
+    assert.equal(res.status, 200);
+    assert.equal((await body(res)).record.items[0].html, 'Conditioner');
+  });
+
+  await check("another member cannot read it, even with a valid token", async () => {
+    assert.ok(tylerTok, 'minted a token for tyler');
+    const res = await call('/data/port-a-2026--private-lacey.json', { headers: auth(tylerTok) });
+    assert.equal(res.status, 403);
+    assert.match((await body(res)).error, /not your list/i);
+  });
+
+  await check('another member cannot write it either', async () => {
+    const res = await call('/data/port-a-2026--private-lacey.json', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...auth(tylerTok) },
+      body: JSON.stringify({ items: [{ id: 'x', html: 'SNOOPED' }] }),
+    });
+    assert.equal(res.status, 403);
+    assert.notEqual(
+      JSON.stringify(repo.store['port-a-2026--private-lacey.json'].record),
+      JSON.stringify({ items: [{ id: 'x', html: 'SNOOPED' }] }),
+      "Lacey's list must be untouched",
+    );
+  });
+
+  await check('the owner can write their own private list', async () => {
+    const res = await call('/data/port-a-2026--private-lacey.json', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...auth(laceyTok) },
+      body: JSON.stringify({ items: [{ id: 'v1', html: 'Conditioner' }, { id: 'v2', html: 'Coffee' }] }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(repo.store['port-a-2026--private-lacey.json'].record.items.length, 2);
+  });
+
+  await check("a member's first write creates the file, 404 and all", async () => {
+    assert.ok(!repo.store['port-a-2026--private-tyler.json'], 'no file yet');
+    const res = await call('/data/port-a-2026--private-tyler.json', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...auth(tylerTok) },
+      body: JSON.stringify({ items: [{ id: 't1', html: 'Sunscreen' }] }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(repo.store['port-a-2026--private-tyler.json'].record.items[0].html, 'Sunscreen');
+  });
+
+  await check('a token for another trip is refused', async () => {
+    const res = await call('/data/other-trip--private-lacey.json', { headers: auth(laceyTok) });
+    assert.equal(res.status, 403);
+    assert.match((await body(res)).error, /another trip/i);
+  });
+
+  await check('a private list is still refused with auth fully enforced', async () => {
+    const env = ENV({ REQUIRE_AUTH: 'true', REQUIRE_AUTH_READ: 'true' });
+    const res = await call('/data/port-a-2026--private-lacey.json', {}, env);
+    assert.equal(res.status, 401);
+    const own = await call('/data/port-a-2026--private-lacey.json', { headers: auth(laceyTok) }, env);
+    assert.equal(own.status, 200);
+  });
+
+  repo.restore();
 }
 
 console.log(`\n${pass} passed${fail ? `, ${fail} FAILED` : ''}`);
