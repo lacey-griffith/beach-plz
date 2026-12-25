@@ -80,24 +80,7 @@ h1{
   <h1>beach-plz</h1>
   <p class="tagline">your trip planner</p>
   <p class="prompt">Who are you?</p>
-  <div class="choices">
-    <button class="choice lacey" onclick="choose('lacey')">
-      <span class="choice-sheen"></span>
-      <div class="choice-initial">L</div>
-      <div class="choice-text">
-        <div class="choice-name">Lacey</div>
-        <div class="choice-sub">Go to my map →</div>
-      </div>
-    </button>
-    <button class="choice nicole" onclick="choose('nicole')">
-      <span class="choice-sheen"></span>
-      <div class="choice-initial">N</div>
-      <div class="choice-text">
-        <div class="choice-name">Nicole</div>
-        <div class="choice-sub">Go to my map →</div>
-      </div>
-    </button>
-  </div>
+  <div class="choices" id="choices"></div>
   <p class="note">🐚 Remembered on this device — no need to choose again next time.</p>
 </div>
 
@@ -111,17 +94,102 @@ h1{
 <script>
 const WHO_KEY = 'portA_who';
 const ONBOARD_KEY = 'portA_onboarded';
+const PALETTE = ['#C9798A','#6FCFC4','#E8A33D','#7C9D5C','#8B7BC7','#4FA8C9','#D97D5A','#5FB89C','#C77DA8','#A8935C','#5C8FC7','#B85C6B'];
+
+// The roster comes from the active trip's crew list, so this page offers the
+// people actually on the trip instead of the two it used to name.
+function activeTrip() {
+  try {
+    const trips = JSON.parse(localStorage.getItem('beachplz_trips') || 'null') || [];
+    if (!trips.length) return null;
+    const id = localStorage.getItem('beachplz_activeTrip');
+    return trips.find(t => t.id === id) || trips[0];
+  } catch { return null; }
+}
+const TRIP = activeTrip();
+const IS_PORT_A = !TRIP || TRIP.id === 'port-a-2026';
+
+// Same id derivation the planner uses, so a choice made here resolves to the
+// same person record once the planner loads.
+function roster() {
+  if (IS_PORT_A) {
+    return [{ id:'lacey', name:'Lacey', color:'#C9798A' }, { id:'nicole', name:'Nicole', color:'#6FCFC4' }];
+  }
+  const out = [];
+  (Array.isArray(TRIP.crew) ? TRIP.crew : []).forEach(raw => {
+    const name = String(raw || '').trim();
+    if (!name) return;
+    let base = name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-+|-+$)/g,'') || 'guest';
+    let id = base, n = 2;
+    while (out.some(p => p.id === id)) { id = `${base}-${n++}`; }
+    out.push({ id, name, color: PALETTE[out.length % PALETTE.length] });
+  });
+  return out;
+}
+const PEOPLE = roster();
+
+// Port A keeps its two per-person map pages; any other trip has no such page,
+// so those people land on the planner itself.
+function destFor(who) {
+  if (!IS_PORT_A) return 'index.html';
+  return who === 'nicole' ? 'nicole_map.html' : 'lacey_map.html';
+}
+
+function shade(hex, pct) {
+  const h = hex.replace('#','');
+  const num = parseInt(h.length === 3 ? h.split('').map(c=>c+c).join('') : h, 16);
+  const cl = v => Math.min(255, Math.max(0, v + Math.round(2.55 * pct)));
+  const r = cl(num >> 16), g = cl((num >> 8) & 0xff), b = cl(num & 0xff);
+  return '#' + (0x1000000 + r*0x10000 + g*0x100 + b).toString(16).slice(1);
+}
+
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
 
 function choose(who) {
   localStorage.setItem(WHO_KEY, who);
   localStorage.setItem(ONBOARD_KEY, 'true');
-  window.location.href = who === 'lacey' ? 'lacey_map.html' : 'nicole_map.html';
+  window.location.href = destFor(who);
 }
 
-// Auto-redirect if already chose
+function render() {
+  const el = document.getElementById('choices');
+  if (!el) return;
+  if (!PEOPLE.length) {
+    el.innerHTML = `<p class="note">No crew on this trip yet \u2014 add names in Trip Settings.</p>
+      <button class="choice" style="background:linear-gradient(150deg,#AEE8E0,#1F7A6F)" data-go="index.html">
+        <span class="choice-sheen"></span>
+        <div class="choice-initial">\u2192</div>
+        <div class="choice-text"><div class="choice-name">Open the planner</div></div>
+      </button>`;
+  } else {
+    const sub = IS_PORT_A ? 'Go to my map \u2192' : 'Open the planner \u2192';
+    el.innerHTML = PEOPLE.map(p => `
+      <button class="choice" data-who="${escHtml(p.id)}"
+              style="background:linear-gradient(150deg,${shade(p.color,30)},${shade(p.color,-18)})">
+        <span class="choice-sheen"></span>
+        <div class="choice-initial">${escHtml((p.name.trim()[0] || '?').toUpperCase())}</div>
+        <div class="choice-text">
+          <div class="choice-name">${escHtml(p.name)}</div>
+          <div class="choice-sub">${sub}</div>
+        </div>
+      </button>`).join('');
+  }
+  el.querySelectorAll('[data-who]').forEach(b =>
+    b.addEventListener('click', () => choose(b.dataset.who)));
+  el.querySelectorAll('[data-go]').forEach(b =>
+    b.addEventListener('click', () => { localStorage.setItem(ONBOARD_KEY,'true'); location.href = b.dataset.go; }));
+}
+
+// Already chose on this device \u2014 only skip the picker if that person is still
+// on this trip's roster, otherwise show it again (e.g. after switching trips).
 const saved = localStorage.getItem(WHO_KEY);
-if (saved === 'lacey' || saved === 'nicole') {
-  window.location.replace(saved === 'lacey' ? 'lacey_map.html' : 'nicole_map.html');
+if (saved && PEOPLE.some(p => p.id === saved)) {
+  window.location.replace(destFor(saved));
+} else {
+  render();
 }
 </script>
 </body>
