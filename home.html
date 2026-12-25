@@ -148,10 +148,61 @@ function escHtml(str) {
     .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
+const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
+
+// ── PROFILE LOCKS ────────────────────────────────────────────────────────
+// A PIN here stops someone tapping your name on a shared device. It is NOT
+// protection against anyone who opens devtools or fetches the JSON directly:
+// the page has to know the hash in order to check it. What actually keeps a
+// determined person out of a private list is the Worker refusing to serve it
+// without a member token. This is a door latch, not a lock, and the UI says so.
+let LOCKS = {};        // { [personId]: pinHash }
+let LOCKS_LOADED = false;
+
+async function pinHash(pin, personId, tripId) {
+  const data = new TextEncoder().encode(`bp1:${tripId}:${personId}:${String(pin)}`);
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function loadLocks() {
+  const path = TRIP && TRIP.dataPath;
+  if (!path) { LOCKS_LOADED = true; return; }
+  try {
+    const r = await fetch(`${PROXY_BASE}/data/${encodeURIComponent(path)}`, { cache: 'no-store' });
+    if (!r.ok) { LOCKS_LOADED = true; return; }
+    const rec = (await r.json()).record || {};
+    const members = Array.isArray(rec.members) ? rec.members : [];
+    members.forEach(m => { if (m && m.id && m.pinHash) LOCKS[m.id] = m.pinHash; });
+  } catch { /* offline — fall through unlocked rather than stranding anyone */ }
+  LOCKS_LOADED = true;
+}
+
+// Returns true when the person may proceed.
+async function passesLock(who) {
+  const want = LOCKS[who];
+  if (!want) return true;
+  const name = (PEOPLE.find(p => p.id === who) || {}).name || 'this profile';
+  for (let tries = 3; tries > 0; tries--) {
+    const pin = window.prompt(
+      `${name} locked this profile.\nEnter their PIN${tries < 3 ? `  (${tries} left)` : ''}:`);
+    if (pin === null) return false;
+    const got = await pinHash(pin.trim(), who, (TRIP && TRIP.id) || '');
+    if (got === want) return true;
+  }
+  alert('That PIN did not match.');
+  return false;
+}
+
 function choose(who) {
   localStorage.setItem(WHO_KEY, who);
   localStorage.setItem(ONBOARD_KEY, 'true');
   window.location.href = destFor(who);
+}
+
+async function chooseGuarded(who) {
+  if (!LOCKS_LOADED) await loadLocks();
+  if (await passesLock(who)) choose(who);
 }
 
 function render() {
@@ -173,12 +224,12 @@ function render() {
         <div class="choice-initial">${escHtml((p.name.trim()[0] || '?').toUpperCase())}</div>
         <div class="choice-text">
           <div class="choice-name">${escHtml(p.name)}</div>
-          <div class="choice-sub">${sub}</div>
+          <div class="choice-sub" data-sub-for="${escHtml(p.id)}">${sub}</div>
         </div>
       </button>`).join('');
   }
   el.querySelectorAll('[data-who]').forEach(b =>
-    b.addEventListener('click', () => choose(b.dataset.who)));
+    b.addEventListener('click', () => chooseGuarded(b.dataset.who)));
   el.querySelectorAll('[data-go]').forEach(b =>
     b.addEventListener('click', () => { localStorage.setItem(ONBOARD_KEY,'true'); location.href = b.dataset.go; }));
 }
@@ -187,9 +238,18 @@ function render() {
 // on this trip's roster, otherwise show it again (e.g. after switching trips).
 const saved = localStorage.getItem(WHO_KEY);
 if (saved && PEOPLE.some(p => p.id === saved)) {
+  // Already chosen on this device: a lock is not re-asked here, because the
+  // person already got past it (or set it themselves) on this device.
   window.location.replace(destFor(saved));
 } else {
   render();
+  // Label the locked ones once the roster's locks are known.
+  loadLocks().then(() => {
+    Object.keys(LOCKS).forEach(id => {
+      const el = document.querySelector(`[data-sub-for="${CSS.escape(id)}"]`);
+      if (el) el.textContent = '🔒 PIN required';
+    });
+  });
 }
 </script>
 </body>
