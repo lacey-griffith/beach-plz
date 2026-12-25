@@ -538,10 +538,20 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .cb-title { font-family: var(--font-heading); font-size: 15px; font-weight: 700; letter-spacing: .01em; white-space: nowrap; }
 .cb-addr { font-size: 11px; opacity: .9; margin-top: 1px; }
 .cb-addr a { color: inherit; text-decoration: underline; text-decoration-color: rgba(255,255,255,.5); }
-.cb-wifi { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
-.cb-wifi input { width: 128px; padding: 7px 10px; border-radius: 9px; border: none; background: rgba(255,255,255,.18); color: #fff; font-family: var(--font-body); font-size: 12px; font-weight: 700; }
-.cb-wifi input::placeholder { color: rgba(255,255,255,.6); font-weight: 500; }
-.cb-wifi input:focus { outline: 2px solid rgba(255,255,255,.6); background: rgba(255,255,255,.26); }
+.condo-banner { display: block; }
+.cb-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.cb-kicker { font-size: 10px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; opacity: .82; }
+.cb-copy { margin-left: auto; border: 1.5px solid rgba(255,255,255,.4); background: rgba(255,255,255,.14); color: #fff; font-family: var(--font-body); font-size: 11px; font-weight: 800; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
+.cb-copy:hover { background: rgba(255,255,255,.26); }
+.cb-grid { display: grid; gap: 7px; }
+.cb-row { display: flex; align-items: center; gap: 10px; }
+.cb-label { flex: 0 0 82px; font-size: 10.5px; font-weight: 850; letter-spacing: .05em; text-transform: uppercase; opacity: .78; }
+.cb-row input { flex: 1 1 auto; min-width: 0; padding: 8px 11px; border-radius: 10px; border: none; background: rgba(255,255,255,.17); color: #fff; font-family: var(--font-body); font-size: 14px; font-weight: 800; letter-spacing: .01em; }
+.cb-row input::placeholder { color: rgba(255,255,255,.55); font-weight: 600; font-size: 13px; letter-spacing: 0; }
+.cb-row input:focus { outline: 2px solid rgba(255,255,255,.6); background: rgba(255,255,255,.26); }
+.cb-maplink { display: inline-block; margin-top: 10px; color: #fff; font-size: 11.5px; font-weight: 800; text-decoration: none; opacity: .9; }
+.cb-maplink:hover { text-decoration: underline; }
+@media print { .cb-copy { display: none; } }
 .safety-banner { background: var(--safety-bg); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); border: 1px solid var(--safety-border); box-shadow: 0 8px 24px rgba(16,58,70,.16); color: var(--text); }
 .sb-title { font-family: var(--font-heading); font-size: 15px; font-weight: 700; color: var(--coral-d); white-space: nowrap; }
 .sb-tips { display: flex; gap: 6px 14px; flex-wrap: wrap; }
@@ -957,11 +967,11 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   <div style="display:flex;align-items:center;gap:12px;min-width:0">
     <button class="trips-toggle-btn" onclick="showTripsHome()" title="All trips">Trips</button>
     <a class="trips-toggle-btn" id="listsLink" href="lists.html" title="Packing &amp; grocery lists">Lists</a>
+    <a class="trips-toggle-btn" id="profileLink" href="profile.html" title="Your trips and badges">Me</a>
     <button class="trips-toggle-btn" onclick="openTripSettings()" title="Trip settings">⚙︎</button>
     <div class="hdr-logo-tile"><img src="assets/blue-star.png" alt=""></div>
     <div style="min-width:0">
       <h1 id="hdrTitle">beach-plz</h1>
-      <div class="sub" id="hdrSub">Loading trip...</div>
     </div>
   </div>
 </div>
@@ -1006,15 +1016,22 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 <div class="trip-content-wrap">
   <!-- CONDO / BEACH SAFETY BANNERS -->
   <div class="info-banners">
-    <div class="info-banner condo-banner">
-      <div>
-        <div class="cb-title" id="condoTitle">Unit 212 — Executive Keys Condos</div>
-        <div class="cb-addr"><a id="condoAddrLink" href="https://www.google.com/maps/search/?api=1&query=800+Access+Road+1-A+Port+Aransas+TX+78373" target="_blank" rel="noopener">800 Access Road 1-A, Port Aransas, TX 78373</a></div>
+    <div class="info-banner condo-banner" id="condoCard">
+      <div class="cb-head">
+        <div class="cb-kicker">Where we're staying</div>
+        <button type="button" class="cb-copy" id="condoCopyBtn" title="Copy these details to paste into a text">Copy</button>
       </div>
-      <div class="cb-wifi">
-        <input type="text" id="condoWifi" placeholder="WiFi network">
-        <input type="text" id="condoWifiPw" placeholder="WiFi password">
+      <div class="cb-grid">
+        <label class="cb-row"><span class="cb-label">Address</span>
+          <input type="text" id="condoAddr" placeholder="Add the address"></label>
+        <label class="cb-row"><span class="cb-label">Door code</span>
+          <input type="text" id="condoDoor" placeholder="Add the door code"></label>
+        <label class="cb-row"><span class="cb-label">WiFi</span>
+          <input type="text" id="condoWifi" placeholder="Add the network"></label>
+        <label class="cb-row"><span class="cb-label">Password</span>
+          <input type="text" id="condoWifiPw" placeholder="Add the password"></label>
       </div>
+      <a class="cb-maplink" id="condoAddrLink" href="#" target="_blank" rel="noopener" style="display:none">Open in Maps →</a>
     </div>
     <div class="info-banner safety-banner">
       <div class="sb-title">🩹 Beach Safety</div>
@@ -1068,6 +1085,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
               onclick="openPasteList()">✎ Paste a list</button>
     </div>
     <div class="checklist-grid" id="checklistGrid"></div>
+    <div id="checklistHidden" style="display:none;margin-top:10px;font-size:11.5px;color:#5c6b66;font-weight:650"></div>
   </div>
 
   <!-- PASTE A LIST: bulk-add from a note, message or email -->
@@ -2900,22 +2918,45 @@ function renderAll() {
   renderMasterChecklist();
 }
 
+// The four things that go in the group text. A field being edited is left
+// alone, so a poll landing mid-typing can't overwrite what is being typed.
+const CONDO_FIELDS = [
+  ['condoAddr',   'address'],
+  ['condoDoor',   'doorCode'],
+  ['condoWifi',   'wifi'],
+  ['condoWifiPw', 'wifiPw'],
+];
+function condoAddressText() {
+  return (state.condoInfo && state.condoInfo.address) || _activeTrip.address || '';
+}
 function renderCondoCard() {
-  const wifiEl = document.getElementById('condoWifi');
-  const wifiPwEl = document.getElementById('condoWifiPw');
-  const titleEl = document.getElementById('condoTitle');
+  CONDO_FIELDS.forEach(([elId, field]) => {
+    const el = document.getElementById(elId);
+    if (!el || document.activeElement === el) return;
+    let val = state.condoInfo[field] || '';
+    // Port Aransas carries its address on the trip itself rather than in
+    // condoInfo, so fall back to it when the field is empty.
+    if (field === 'address' && !val) val = _activeTrip.address || '';
+    el.value = val;
+  });
   const linkEl = document.getElementById('condoAddrLink');
-  if (titleEl) titleEl.textContent = _activeTrip.address || _activeTrip.name;
   if (linkEl) {
-    const addrText = (state.condoInfo && state.condoInfo.address) || _activeTrip.address || _activeTrip.location || '';
-    if (addrText) {
-      linkEl.textContent = addrText;
-      linkEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addrText)}`;
-    }
+    const addrText = condoAddressText();
+    linkEl.style.display = addrText ? '' : 'none';
+    if (addrText) linkEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addrText)}`;
   }
-  if (!wifiEl || !wifiPwEl) return;
-  if (document.activeElement !== wifiEl) wifiEl.value = state.condoInfo.wifi || '';
-  if (document.activeElement !== wifiPwEl) wifiPwEl.value = state.condoInfo.wifiPw || '';
+}
+// Same four lines as the card, as plain text to paste into a message.
+function condoDetailsText() {
+  const c = state.condoInfo || {};
+  return [
+    ['Address', condoAddressText()],
+    ['Door code', c.doorCode],
+    ['WiFi', c.wifi],
+    ['Password', c.wifiPw],
+  ].filter(([, v]) => String(v || '').trim())
+   .map(([k, v]) => `${k}: ${String(v).trim()}`)
+   .join('\n');
 }
 function saveCondoField(field, value) {
   state.condoInfo[field] = value;
@@ -2925,9 +2966,19 @@ function saveCondoField(field, value) {
 // ── MASTER CHECKLIST (house + food, drag between columns to assign) ──
 // One column per person on the trip, then the two shared buckets. Computed on
 // every render rather than frozen at load, so adding crew updates the board.
+// The main page carries the shared shopping only. Per-person shopping belongs
+// to the person, and lives on the Lists page: "My Private Shopping" for their
+// own, and the per-person columns there for anything already filed that way.
+// Nothing is deleted by this — items in a person's column stay in the record
+// and stay editable on the Lists page; they are simply not shown here.
 function checklistColumns() {
-  return state.people.map(p => ({ id: p.id, label: p.name }))
-    .concat([{ id: 'all', label: 'All' }, { id: 'buythere', label: 'Buy There' }]);
+  return [{ id: 'all', label: 'All' }, { id: 'buythere', label: 'Buy There' }];
+}
+// Counts what this page is deliberately not showing, so a list that looks
+// short is explained rather than just puzzling.
+function hiddenChecklistCount() {
+  const shown = new Set(checklistColumns().map(c => c.id));
+  return state.masterChecklist.filter(it => it.column && !shown.has(it.column)).length;
 }
 function checklistColColor(colId) {
   if (colId === 'buythere') return '#d99b3f';
@@ -2938,6 +2989,14 @@ function checklistColColor(colId) {
 function renderMasterChecklist() {
   const grid = document.getElementById('checklistGrid');
   if (!grid) return;
+  const hiddenEl = document.getElementById('checklistHidden');
+  if (hiddenEl) {
+    const n = hiddenChecklistCount();
+    hiddenEl.style.display = n ? '' : 'none';
+    hiddenEl.innerHTML = n
+      ? `${n} item${n === 1 ? '' : 's'} are filed under someone's name and aren't shown here — this page carries the shared list only. They're on the <a href="lists.html" style="color:#0a7a6d;font-weight:800">Lists page</a>.`
+      : '';
+  }
   grid.innerHTML = '';
   checklistColumns().forEach(col => {
     const colEl = document.createElement('div');
@@ -4099,16 +4158,15 @@ function hydrateHeader() {
   const t = _activeTrip;
   if (!t) return;
   const hdrTitle = document.getElementById('hdrTitle');
-  const hdrSub   = document.getElementById('hdrSub');
   if (hdrTitle) hdrTitle.textContent = t.name;
-  if (hdrSub) {
-    const start = t.startDate ? new Date(t.startDate+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}) : '';
-    const end   = t.endDate   ? new Date(t.endDate  +'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : '';
-    const crew  = Array.isArray(t.crew) ? t.crew.join(' · ') : (t.crew || '');
-    hdrSub.textContent = `${start}–${end}${crew ? ' · ' + crew : ''} · LIVE`;
-  }
   const listsLink = document.getElementById('listsLink');
   if (listsLink) listsLink.href = `lists.html?trip=${encodeURIComponent(t.dataPath)}`;
+  const profileLink = document.getElementById('profileLink');
+  if (profileLink) {
+    profileLink.href = ui.currentWho
+      ? `profile.html?who=${encodeURIComponent(ui.currentWho)}`
+      : 'profile.html';
+  }
   // Also update desktop sidebar trip label if present
   const deskTop = document.querySelector('.sidebar h2');
 }
@@ -4201,8 +4259,24 @@ const Ambient = {
 hydrateHeader();
 setSyncState('busy');
 setWho(ui.currentWho);
-document.getElementById('condoWifi').addEventListener('change', e => saveCondoField('wifi', e.target.value));
-document.getElementById('condoWifiPw').addEventListener('change', e => saveCondoField('wifiPw', e.target.value));
+CONDO_FIELDS.forEach(([elId, field]) => {
+  const el = document.getElementById(elId);
+  if (el) el.addEventListener('change', e => saveCondoField(field, e.target.value));
+});
+const condoCopyBtn = document.getElementById('condoCopyBtn');
+if (condoCopyBtn) {
+  condoCopyBtn.addEventListener('click', async () => {
+    const text = condoDetailsText();
+    if (!text) { toast('Nothing to copy yet — fill the card in first.', 'e'); return; }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Copied — paste it into your group text');
+    } catch {
+      // Clipboard access is refused over file:// and on some mobile browsers.
+      toast('Couldn\u2019t copy — screenshot the card instead', 'e');
+    }
+  });
+}
 renderAll();
 updateFilterLabels();
 startCountdown();
