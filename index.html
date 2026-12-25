@@ -922,6 +922,23 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
           <button class="dm-btn edit-btn" style="flex:0 0 auto;padding:11px 14px" onclick="copyTripLink()">Copy</button>
         </div>
       </div>
+      <div class="edit-row">
+        <label class="edit-lbl">Invite someone to this trip</label>
+        <div class="edit-lbl" style="font-weight:600;color:var(--muted);margin-bottom:6px">
+          An invite link lets someone claim their own name here and get their own
+          private lists. Anyone holding it can join until you turn it off, so send
+          it to one person at a time rather than posting it anywhere.
+        </div>
+        <div id="tsInviteState" class="edit-lbl" style="font-weight:700;margin-bottom:6px"></div>
+        <div id="tsInviteWrap" style="display:none;gap:6px">
+          <input class="edit-inp" id="tsInviteLink" readonly style="flex:1;font-size:11px" onclick="this.select()">
+          <button class="dm-btn edit-btn" style="flex:0 0 auto;padding:11px 14px" onclick="copyInviteLink()">Copy</button>
+        </div>
+        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+          <button class="dm-btn maps" id="tsInviteMake" style="flex:1 1 auto" onclick="createInvite()">Create an invite link</button>
+          <button class="dm-btn site" id="tsInviteOff" style="flex:0 1 auto;display:none" onclick="disableInvite()">Turn invites off</button>
+        </div>
+      </div>
       <div id="tsStatus" class="edit-lbl" style="color:var(--coral);min-height:16px"></div>
       <div class="dm-actions" style="margin-top:6px">
         <button class="dm-btn maps" onclick="saveTripSettings()">Save</button>
@@ -4169,6 +4186,79 @@ async function copyTripLink() {
   }
 }
 
+// ── INVITES ───────────────────────────────────────────────────────
+// join.html and the Worker's /redeem have been in place for a while, but
+// nothing ever created the token they check, so /redeem refused every attempt
+// and the join page could not be reached. This is that missing piece.
+function newInviteToken() {
+  const b = new Uint8Array(24);
+  crypto.getRandomValues(b);
+  return [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+function inviteLinkFor(token) {
+  const base = location.pathname.replace(/[^/]*$/, 'join.html');
+  return `${location.origin}${base}?trip=${encodeURIComponent(DATA_PATH)}&invite=${encodeURIComponent(token)}`;
+}
+function renderInviteRow() {
+  const stateEl = document.getElementById('tsInviteState');
+  const wrap = document.getElementById('tsInviteWrap');
+  const makeBtn = document.getElementById('tsInviteMake');
+  const offBtn = document.getElementById('tsInviteOff');
+  if (!stateEl || !wrap || !makeBtn || !offBtn) return;
+  // Without the record we do not know the current state, and guessing either
+  // way would mislead — offer nothing rather than a button that cannot work.
+  if (!_fullRecord) {
+    stateEl.style.color = 'var(--muted)';
+    stateEl.textContent = 'Still loading this trip — invites will show once it has.';
+    wrap.style.display = 'none'; makeBtn.style.display = 'none'; offBtn.style.display = 'none';
+    return;
+  }
+  const token = _fullRecord.inviteToken;
+  const on = !!token && _fullRecord.inviteEnabled !== false;
+  wrap.style.display = on ? 'flex' : 'none';
+  offBtn.style.display = on ? '' : 'none';
+  makeBtn.style.display = '';
+  makeBtn.textContent = on ? 'Replace with a new link' : 'Create an invite link';
+  if (on) {
+    document.getElementById('tsInviteLink').value = inviteLinkFor(token);
+    stateEl.style.color = 'var(--teal)';
+    stateEl.textContent = 'Invites are on.';
+  } else {
+    stateEl.style.color = 'var(--muted)';
+    stateEl.textContent = token ? 'Invites are off. The old link no longer works.' : 'No invite link yet.';
+  }
+}
+async function createInvite() {
+  if (!_fullRecord) { toast('Trip is still loading', 'e'); return; }
+  const replacing = !!_fullRecord.inviteToken;
+  if (replacing && !confirm('Make a new link? The old one stops working, and anyone who has not joined with it yet will need the new one.')) return;
+  _fullRecord.inviteToken = newInviteToken();
+  _fullRecord.inviteEnabled = true;
+  await saveBin();
+  renderInviteRow();
+  toast(replacing ? 'New invite link ready' : 'Invite link ready', 's');
+}
+async function disableInvite() {
+  if (!_fullRecord || !_fullRecord.inviteToken) return;
+  if (!confirm('Turn invites off? Anyone who has already joined keeps their access; only the link stops working.')) return;
+  _fullRecord.inviteEnabled = false;
+  await saveBin();
+  renderInviteRow();
+  toast('Invites turned off', 's');
+}
+async function copyInviteLink() {
+  const el = document.getElementById('tsInviteLink');
+  if (!el || !el.value) return;
+  try {
+    await navigator.clipboard.writeText(el.value);
+    toast('Invite link copied', 's');
+  } catch {
+    el.focus(); el.select();
+    const st = document.getElementById('tsStatus');
+    if (st) { st.style.color = 'var(--coral)'; st.textContent = 'Copy it from the box above.'; }
+  }
+}
+
 // ── TRIP SETTINGS (edit an existing trip's meta + theme) ───────────
 let tsSelectedTheme = DEFAULT_THEME;
 function openTripSettings() {
@@ -4189,6 +4279,7 @@ function openTripSettings() {
   }
   const shareEl = document.getElementById('tsShareLink');
   if (shareEl) shareEl.value = buildTripLink();
+  renderInviteRow();
   tsSelectedTheme = t.theme || DEFAULT_THEME;
   renderThemePicker('tsThemeGrid', tsSelectedTheme, (id) => { tsSelectedTheme = id; });
   document.getElementById('tsStatus').textContent = '';
