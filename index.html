@@ -555,7 +555,8 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .safety-banner { background: var(--safety-bg); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); border: 1px solid var(--safety-border); box-shadow: 0 8px 24px rgba(16,58,70,.16); color: var(--text); }
 .sb-title { font-family: var(--font-heading); font-size: 15px; font-weight: 700; color: var(--coral-d); white-space: nowrap; }
 .sb-tips { display: flex; gap: 6px 14px; flex-wrap: wrap; }
-.sb-tip { font-size: 10.5px; font-weight: 700; color: var(--coral-d); line-height: 1.3; white-space: nowrap; }
+.sb-tip { font-size: 10.5px; font-weight: 700; color: var(--coral-d); line-height: 1.3; white-space: nowrap; min-width: 0; }
+@media (max-width: 560px) { .sb-tip { white-space: normal; } }
 
 /* MASTER CHECKLIST */
 .checklist-outer { padding: 24px 0; position: relative; z-index: 2; }
