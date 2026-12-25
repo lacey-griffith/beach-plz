@@ -377,8 +377,8 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .modal-card h3 { font-family: var(--font-heading); font-size: 17px; color: var(--ocean-d); margin-bottom: 14px; display: flex; align-items: center; gap: 7px; }
 .mfield { margin-bottom: 10px; }
 .mfield label { display: block; font-size: 10px; font-weight: 800; color: var(--ocean); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 3px; }
-.mfield input, .mfield select { width: 100%; padding: 9px 11px; border: 1.5px solid var(--border); border-radius: 8px; font-family: var(--font-body); font-size: 13px; color: var(--text); background: var(--sand); outline: none; appearance: none; }
-.mfield input:focus, .mfield select:focus { border-color: var(--teal); }
+.mfield input, .mfield select, .mfield textarea { width: 100%; padding: 9px 11px; border: 1.5px solid var(--border); border-radius: 8px; font-family: var(--font-body); font-size: 13px; color: var(--text); background: var(--sand); outline: none; appearance: none; }
+.mfield input:focus, .mfield select:focus, .mfield textarea:focus { border-color: var(--teal); }
 .mrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mbtn-row { display: flex; gap: 8px; margin-top: 14px; }
 
@@ -1057,7 +1057,41 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
   <!-- MASTER CHECKLIST: house + food packing, drag between columns to assign -->
   <div class="checklist-outer">
+    <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+      <button type="button" class="dm-btn edit-btn" style="flex:0 0 auto;padding:8px 14px;font-size:12px"
+              onclick="openPasteList()">✎ Paste a list</button>
+    </div>
     <div class="checklist-grid" id="checklistGrid"></div>
+  </div>
+
+  <!-- PASTE A LIST: bulk-add from a note, message or email -->
+  <div class="modal-overlay" id="pasteModal" style="display:none" onclick="if(event.target===this)closePasteList()">
+    <div class="modal-card">
+      <h3>✎ Paste a list</h3>
+      <div class="edit-lbl" style="font-weight:600;color:var(--muted);margin-bottom:8px">
+        Paste from a note, a text or an email. Bullets, dashes, numbers and
+        <code>- [ ]</code> boxes are all understood; a line ending in a colon
+        becomes a heading, and <code>- [x]</code> comes in already ticked.
+      </div>
+      <div class="mfield">
+        <label>Add to</label>
+        <select id="pasteCol" class="edit-inp"></select>
+      </div>
+      <div class="mfield">
+        <label>Heading (optional)</label>
+        <input id="pasteSection" class="edit-inp" placeholder="e.g. Groceries" maxlength="40"/>
+      </div>
+      <div class="mfield">
+        <label>The list</label>
+        <textarea id="pasteText" class="edit-inp" rows="9" style="resize:vertical;font-family:inherit"
+                  placeholder="- [ ] Eggs&#10;- [ ] Butter&#10;- [ ] Bread"></textarea>
+      </div>
+      <div id="pasteStatus" class="edit-lbl" style="min-height:16px;color:var(--muted)"></div>
+      <div class="dm-actions" style="margin-top:6px">
+        <button class="dm-btn maps" onclick="commitPasteList()">Add items</button>
+        <button class="dm-btn edit-btn" onclick="closePasteList()">Cancel</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -2964,6 +2998,96 @@ function renderMasterChecklist() {
     });
     grid.appendChild(colEl);
   });
+}
+
+// ── PASTE A LIST ───────────────────────────────────────────────────────
+// Shopping and packing lists arrive as a note or a text from someone else, and
+// retyping twenty lines on a phone is how they end up not being in here at all.
+// Accepts the shapes those notes actually come in rather than one strict format.
+function parsePastedList(raw) {
+  const out = [];
+  let section = '';
+  const lines = String(raw || '').split(/\r?\n/);
+  const isBulletLine = t => /^([-*\u2022\u00b7]|\d+[.)])\s/.test(t) || /^\[[ xX]\]/.test(t);
+  // Notes are usually a title, then bullets. So when the paste has bullets at
+  // all, a line without one is a heading \u2014 that is what makes "Hawaii shopping"
+  // and "Grocery list" headings rather than two things to buy. A paste with no
+  // bullets anywhere is a plain list, and every line is an item.
+  const hasBullets = lines.some(l => isBulletLine(l.trim()));
+  lines.forEach(line => {
+    let t = line.trim();
+    if (!t) return;
+    const isBullet = isBulletLine(t);
+    if (hasBullets && !isBullet) {
+      section = t.replace(/^#{1,6}\s*/, '').replace(/:$/, '').trim();
+      return;
+    }
+    // Without bullets, a line ending in a colon still reads as a heading.
+    if (!hasBullets && (t.endsWith(':') || /^#{1,6}\s/.test(t))) {
+      section = t.replace(/^#{1,6}\s*/, '').replace(/:$/, '').trim();
+      return;
+    }
+    let checked = false;
+    t = t.replace(/^([-*\u2022\u00b7]|\d+[.)])\s+/, '');      // bullet or number
+    const box = t.match(/^\[([ xX])\]\s*(.*)$/);               // - [ ] / - [x]
+    if (box) { checked = box[1].toLowerCase() === 'x'; t = box[2]; }
+    t = t.replace(/^[-*\u2022\u00b7]\s+/, '').trim();          // a second bullet layer
+    t = t.replace(/\s*\*$/, '').trim();                        // trailing * used as emphasis
+    if (!t || t === '*') return;
+    out.push({ text: t, checked, section });
+  });
+  return out;
+}
+
+function openPasteList() {
+  const sel = document.getElementById('pasteCol');
+  if (sel) {
+    sel.innerHTML = checklistColumns()
+      .map(c => `<option value="${c.id}">${escHtml(c.label)}</option>`).join('');
+    // Groceries bought on arrival are the common case for a pasted list.
+    const buy = [...sel.options].find(o => o.value === 'buythere');
+    if (buy) buy.selected = true;
+  }
+  document.getElementById('pasteText').value = '';
+  document.getElementById('pasteSection').value = '';
+  document.getElementById('pasteStatus').textContent = '';
+  document.getElementById('pasteModal').style.display = 'flex';
+  setTimeout(() => document.getElementById('pasteText').focus(), 60);
+}
+function closePasteList() { document.getElementById('pasteModal').style.display = 'none'; }
+
+function commitPasteList() {
+  const statusEl = document.getElementById('pasteStatus');
+  const column = document.getElementById('pasteCol').value;
+  const override = document.getElementById('pasteSection').value.trim();
+  const parsed = parsePastedList(document.getElementById('pasteText').value);
+  if (!parsed.length) { statusEl.style.color = 'var(--coral)'; statusEl.textContent = 'Nothing to add \u2014 paste some lines first.'; return; }
+
+  // Don't duplicate what's already in that column, so pasting an updated
+  // version of the same note tops it up instead of doubling it.
+  const have = new Set(state.masterChecklist
+    .filter(it => it.column === column)
+    .map(it => it.text.replace(/<[^>]+>/g, '').trim().toLowerCase()));
+
+  let added = 0, skipped = 0;
+  parsed.forEach(item => {
+    const key = item.text.toLowerCase();
+    if (have.has(key)) { skipped++; return; }
+    have.add(key);
+    state.masterChecklist.push({
+      id: 'mc' + Date.now() + Math.random().toString(36).slice(2, 6),
+      text: escHtml(item.text),
+      column,
+      checked: item.checked,
+      section: override || item.section || '',
+    });
+    added++;
+  });
+
+  renderMasterChecklist();
+  saveBin();
+  closePasteList();
+  toast(added + ' item' + (added === 1 ? '' : 's') + ' added' + (skipped ? ` \u00b7 ${skipped} already there` : ''), 's');
 }
 
 function addChecklistItem(column) {
