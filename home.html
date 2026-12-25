@@ -52,6 +52,8 @@ h1{
 .choice:active{transform:scale(.98)}
 .choice.lacey{background:linear-gradient(150deg,var(--lacey-l),var(--lacey-d))}
 .choice.nicole{background:linear-gradient(150deg,var(--nicole-l),var(--nicole-d))}
+.which-trip{margin:-6px 0 14px;font-size:13px;font-weight:700;opacity:.75;letter-spacing:.01em}
+.which-trip .wt-warn{display:block;font-weight:600;font-size:12px;opacity:.9;margin-top:4px}
 .choice-sheen{
   position:absolute;top:-12px;left:-12px;width:55%;height:70%;
   background:radial-gradient(ellipse,rgba(255,255,255,.42),transparent 70%);
@@ -80,6 +82,7 @@ h1{
   <h1>beach-plz</h1>
   <p class="tagline">your trip planner</p>
   <p class="prompt">Who are you?</p>
+  <p class="which-trip" id="whichTrip"></p>
   <div class="choices" id="choices"></div>
   <p class="note">🐚 Remembered on this device — no need to choose again next time.</p>
 </div>
@@ -98,12 +101,18 @@ const PALETTE = ['#C9798A','#6FCFC4','#E8A33D','#7C9D5C','#8B7BC7','#4FA8C9','#D
 
 // The roster comes from the active trip's crew list, so this page offers the
 // people actually on the trip instead of the two it used to name.
+let TRIP_FELL_BACK = false;
 function activeTrip() {
   try {
     const trips = JSON.parse(localStorage.getItem('beachplz_trips') || 'null') || [];
     if (!trips.length) return null;
     const id = localStorage.getItem('beachplz_activeTrip');
-    return trips.find(t => t.id === id) || trips[0];
+    const match = trips.find(t => t.id === id);
+    // Falling back to the first trip is better than a dead screen, but doing it
+    // silently is what made this confusing: the picker then shows another
+    // trip's crew with nothing saying so.
+    if (!match) TRIP_FELL_BACK = trips.length > 0;
+    return match || trips[0];
   } catch { return null; }
 }
 const TRIP = activeTrip();
@@ -206,7 +215,19 @@ async function chooseGuarded(who) {
   if (await passesLock(who)) choose(who);
 }
 
+function renderWhichTrip() {
+  const el = document.getElementById('whichTrip');
+  if (!el) return;
+  if (!TRIP) { el.textContent = ''; return; }
+  const name = String(TRIP.name || 'this trip');
+  el.innerHTML = `${escHtml(TRIP.emoji || '')} ${escHtml(name)}`.trim()
+    + (TRIP_FELL_BACK
+        ? `<span class="wt-warn">This device has no trip chosen, so it is showing your first one. Open the one you want from the trips list.</span>`
+        : '');
+}
+
 function render() {
+  renderWhichTrip();
   const el = document.getElementById('choices');
   if (!el) return;
   if (!PEOPLE.length) {
