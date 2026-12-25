@@ -1064,7 +1064,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   </div>
   <div class="chat-messages" id="chatMessages"></div>
   <div class="chat-input-row">
-    <input class="chat-input" id="chatInput" placeholder="Message Nicole..." maxlength="280"
+    <input class="chat-input" id="chatInput" placeholder="Message the crew..." maxlength="280"
       onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();Chat.send();}"/>
     <button class="chat-send" onclick="Chat.send()">➤</button>
   </div>
@@ -1344,7 +1344,11 @@ let state = {
   placed: Object.fromEntries(DAYS.map(d => [d.id, {}])),
   customActs: [],
   hiddenBase: [],
-  condoInfo: { address: '', doorCode: '', wifi: '', wifiPw: '', checkIn: '', checkOut: '', notes: '', lat: CONDO_LOC.lat, lng: CONDO_LOC.lng },
+  // Port A's coordinates seed only Port A. Any other trip starts with no pin,
+  // so the map doesn't drop the house marker in Texas until an address is set.
+  condoInfo: { address: '', doorCode: '', wifi: '', wifiPw: '', checkIn: '', checkOut: '', notes: '',
+    lat: _activeTrip.id === 'port-a-2026' ? CONDO_LOC.lat : null,
+    lng: _activeTrip.id === 'port-a-2026' ? CONDO_LOC.lng : null },
   chat: [],
   meals: Object.fromEntries(DAYS.map(d => [d.id, newDayMeals()])),
   enrichment: {},
@@ -1687,6 +1691,7 @@ async function loadBin() {
     }
     ensureVisibleIds();
     updateFilterLabels();
+    updateChatPlaceholder();
     renderAll();
     Chat.renderMessages();
     setSyncState('ok');
@@ -1713,11 +1718,24 @@ function setWho(who) {
   if (who) localStorage.setItem('portA_who', who); else localStorage.removeItem('portA_who');
   document.body.classList.toggle('has-active', !!who);
   document.body.style.setProperty('--active-c', who ? personColor(who) : 'var(--ocean)');
+  updateChatPlaceholder();
   renderCalendar();
 }
 
 
 // ── WHO'S SHOWING FILTER ───────────────────────────────────────────
+// Chat is addressed to everyone else on the trip, so name them once the roster
+// has loaded rather than leaving a hardcoded name in the markup.
+function updateChatPlaceholder() {
+  const el = document.getElementById('chatInput');
+  if (!el) return;
+  const others = state.people.filter(p => p.id !== ui.currentWho).map(p => p.name);
+  el.placeholder = others.length === 0 ? 'Message the crew...'
+    : others.length === 1 ? `Message ${others[0]}...`
+    : others.length === 2 ? `Message ${others[0]} & ${others[1]}...`
+    : 'Message the crew...';
+}
+
 function updateFilterLabels() {
   const total = state.people.length;
   const shown = ui.visibleIds ? ui.visibleIds.size : total;

@@ -254,14 +254,14 @@ body {
   <!-- HEADER -->
   <div class="page-header">
     <h1>
-      <span>Port Aransas, Texas</span>
+      <span id="hdrLocation">Trip</span>
       Trip Lists
     </h1>
     <div class="trip-info">
       <strong>The Crew</strong>
-      Nicole · RJ · Tyler · Gracie · Lacey<br>
-      July 22–26, 2026 · 4 nights<br>
-      Unit 212, Executive Keys Condos
+      <span id="hdrCrew">—</span><br>
+      <span id="hdrDates"></span><br>
+      <span id="hdrAddress"></span>
     </div>
   </div>
 
@@ -373,6 +373,7 @@ function applyRecord(record) {
   const isPortA = TRIP_DATA_PATH === 'port-a-2026.json';
   if (isPortA && !PERSONAL_LISTS.lacey) PERSONAL_LISTS.lacey = LACEY_DEFAULT_ITEMS;
   MASTER_CHECKLIST = record.masterChecklist || MASTER_CHECKLIST || [];
+  renderTripHeader();
   if (!CURRENT_PERSON) CURRENT_PERSON = PEOPLE[0]?.id || (isPortA ? 'lacey' : null);
 }
 
@@ -406,6 +407,24 @@ function mcColColor(id) {
   if (id === 'all') return '#0a7a6d';
   return personColor(id);
 }
+// Header follows the active trip instead of naming Port Aransas and its crew.
+function renderTripHeader() {
+  const t = ACTIVE_TRIP;
+  const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt || ''; };
+  if (!t) return;
+  set('hdrLocation', t.location || t.name || 'Trip');
+  const crew = PEOPLE.length ? PEOPLE.map(p => p.name)
+    : (Array.isArray(t.crew) ? t.crew : []);
+  set('hdrCrew', crew.length ? crew.join(' · ') : '—');
+  if (t.startDate && t.endDate) {
+    const f = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+    const nights = Math.max(0, Math.round((new Date(t.endDate) - new Date(t.startDate)) / 86400000));
+    const yr = new Date(t.endDate + 'T12:00:00').getFullYear();
+    set('hdrDates', `${f(t.startDate)}–${f(t.endDate)}, ${yr}` + (nights ? ` · ${nights} night${nights === 1 ? '' : 's'}` : ''));
+  }
+  set('hdrAddress', t.address || '');
+}
+
 function stripHtml(html) { const d = document.createElement('div'); d.innerHTML = html; return d.textContent || d.innerText || ''; }
 function escHtml(str) { return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
@@ -688,7 +707,9 @@ async function pollRefresh() {
 }
 
 (async () => {
+  renderTripHeader(); // paint from the manifest first, so it still shows offline
   await loadTripData();
+  renderTripHeader();
   renderPersonalSub();
   renderPersonalItems();
   renderMasterChecklist();
