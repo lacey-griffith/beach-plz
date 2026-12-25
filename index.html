@@ -375,6 +375,12 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .dm-closed-note { background: rgba(184,84,58,.1); color: var(--coral); border-radius: 10px; padding: 8px 10px; font-size: 11.5px; font-weight: 700; }
 .modal-card { background: var(--white); border-radius: 20px 24px 18px 22px / 22px 18px 24px 20px; width: 100%; max-width: 480px; padding: 20px 18px 32px; max-height: 88vh; overflow-y: auto; }
 .modal-card h3 { font-family: var(--font-heading); font-size: 17px; color: var(--ocean-d); margin-bottom: 14px; display: flex; align-items: center; gap: 7px; }
+.day-note-wrap { padding: 0 12px 10px; }
+.day-note-lbl { display: block; font-size: 9px; font-weight: 800; color: var(--ocean); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+.day-note { width: 100%; min-height: 38px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 10px; font-family: var(--font-body); font-size: 12.5px; line-height: 1.45; color: var(--text); background: var(--sand); outline: none; resize: none; overflow-y: auto; }
+.day-note:focus { border-color: var(--teal); background: var(--white); }
+.day-note::placeholder { color: var(--muted); }
+
 .mfield { margin-bottom: 10px; }
 .mfield label { display: block; font-size: 10px; font-weight: 800; color: var(--ocean); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 3px; }
 .mfield input, .mfield select, .mfield textarea { width: 100%; padding: 9px 11px; border: 1.5px solid var(--border); border-radius: 8px; font-family: var(--font-body); font-size: 13px; color: var(--text); background: var(--sand); outline: none; appearance: none; }
@@ -1547,6 +1553,7 @@ let state = {
   enrichment: {},
   people: [], // [{id, name, color}] — accounts are open: anyone can create one, no password
   masterChecklist: [], // [{id, text, column, checked}] — shared house/food packing list
+  dayNotes: {}, // { [dayId]: 'free text' } — the "things to do today" column off a paper plan
 };
 let ui = {
   curDay: 'wed',
@@ -1748,7 +1755,7 @@ function setSyncState(s) {
 async function saveBin() {
   setSyncState('busy');
   try {
-    const payload = { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist };
+    const payload = { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes };
     const putRes = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -1862,6 +1869,15 @@ async function loadBin() {
     }
     if (record.enrichment) state.enrichment = { ...state.enrichment, ...record.enrichment };
     if (record.masterChecklist) state.masterChecklist = record.masterChecklist;
+    if (record.dayNotes) {
+      // Don't blow away what someone is typing right now: the poll runs every
+      // 20s and would otherwise yank the textarea out from under them.
+      const typingIn = document.activeElement && document.activeElement.dataset
+        ? document.activeElement.dataset.dayNote : null;
+      Object.entries(record.dayNotes).forEach(([dayId, text]) => {
+        if (dayId !== typingIn) state.dayNotes[dayId] = text;
+      });
+    }
     if (record.people && record.people.length) {
       state.people = record.people;
       // Crew added in Trip Settings after the roster was first written still has
@@ -3242,6 +3258,17 @@ function removeMealItem(dayId, slotKey, itemId) {
   renderMeals();
 }
 
+// Typing shouldn't PUT on every keystroke, but it also shouldn't need a button.
+let _dayNoteTimer = null;
+function queueDayNoteSave() {
+  clearTimeout(_dayNoteTimer);
+  _dayNoteTimer = setTimeout(() => saveBin(), 900);
+}
+function autoGrowNote(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 220) + 'px';
+}
+
 function renderMeals() {
   const container = document.getElementById('dinnerSection');
   if (!container) return;
@@ -3278,6 +3305,11 @@ function renderMeals() {
           <div class="dinner-day">${day.name} <span class="dinner-date">${day.date}</span></div>
         </div>
       </div>
+      <div class="day-note-wrap">
+        <label class="day-note-lbl" for="dayNote-${day.id}">Things to do today</label>
+        <textarea class="day-note" id="dayNote-${day.id}" data-day-note="${day.id}" rows="2"
+                  placeholder="Flights, bookings, anything for this day…"></textarea>
+      </div>
       <div id="mealSlots-${day.id}"></div>
       <div class="dinner-add-row">
         <input type="text" class="dinner-add-input" id="addItemInput-${day.id}" placeholder="Add an item…" maxlength="60" />
@@ -3287,6 +3319,19 @@ function renderMeals() {
         <button class="dinner-add-btn" id="addItemBtn-${day.id}" type="button" aria-label="Add item">＋</button>
       </div>
     `;
+    const noteEl = card.querySelector(`#dayNote-${day.id}`);
+    if (noteEl) {
+      noteEl.value = state.dayNotes[day.id] || '';
+      autoGrowNote(noteEl);
+      noteEl.addEventListener('input', () => {
+        state.dayNotes[day.id] = noteEl.value;
+        autoGrowNote(noteEl);
+        queueDayNoteSave();
+      });
+      // Flush immediately on blur, so stepping away doesn't lose the last edit.
+      noteEl.addEventListener('blur', () => { clearTimeout(_dayNoteTimer); saveBin(); });
+    }
+
     const slotsEl = card.querySelector(`#mealSlots-${day.id}`);
 
     MEAL_SLOTS.forEach(slotDef => {
