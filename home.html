@@ -107,7 +107,7 @@ function activeTrip() {
   } catch { return null; }
 }
 const TRIP = activeTrip();
-const IS_PORT_A = !TRIP || TRIP.id === 'port-a-2026';
+const IS_PORT_A = !!TRIP && TRIP.id === 'port-a-2026';
 
 // Same id derivation the planner uses, so a choice made here resolves to the
 // same person record once the planner loads.
@@ -116,7 +116,7 @@ function roster() {
     return [{ id:'lacey', name:'Lacey', color:'#C9798A' }, { id:'nicole', name:'Nicole', color:'#6FCFC4' }];
   }
   const out = [];
-  (Array.isArray(TRIP.crew) ? TRIP.crew : []).forEach(raw => {
+  (TRIP && Array.isArray(TRIP.crew) ? TRIP.crew : []).forEach(raw => {
     const name = String(raw || '').trim();
     if (!name) return;
     let base = name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-+|-+$)/g,'') || 'guest';

@@ -309,6 +309,20 @@ body {
       </div>
     </div>
 
+    <!-- PLANNED SOUVENIRS — same per-person private file as the list above, so
+         a gift stays hidden from whoever it is for -->
+    <div class="list-card" id="souvenirCard">
+      <div class="list-card-header hc-teal">
+        <h2>Planned Souvenirs</h2>
+      </div>
+      <div class="personal-sub" id="souvenirSub"></div>
+      <div id="souvenirItems"></div>
+      <div class="personal-add-row">
+        <input type="text" id="souvenirAddInput" placeholder="e.g. magnet for Mom…" />
+        <button type="button" id="souvenirAddBtn">+</button>
+      </div>
+    </div>
+
     <!-- SHOPPING & PACKING (synced live with the main planner's checklist) -->
     <div class="list-card">
       <div class="list-card-header hc-turtle">
@@ -601,6 +615,7 @@ function startEditPersonalItem(item, labelEl) {
 // only private in the UI. Separate files are what let the Worker refuse one
 // person's file to everybody else.
 let PRIVATE_ITEMS = [];
+let SOUVENIR_ITEMS = [];
 let _privateLoadedFor = null;
 
 function privatePathFor(personId) {
@@ -611,16 +626,22 @@ function privatePathFor(personId) {
 
 async function loadPrivateList() {
   const path = privatePathFor(CURRENT_PERSON);
-  if (!path) { PRIVATE_ITEMS = []; return; }
+  if (!path) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; return; }
   try {
     const r = await fetch(`${PROXY_BASE}/data/${path}`, { headers: typeof authHeaders === 'function' ? authHeaders() : {} });
-    if (r.status === 404) { PRIVATE_ITEMS = []; _privateLoadedFor = CURRENT_PERSON; return; }
-    if (!r.ok) { PRIVATE_ITEMS = []; return; }   // leave _privateLoadedFor unset: don't save over it
+    if (r.status === 404) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; _privateLoadedFor = CURRENT_PERSON; return; }
+    // Leave _privateLoadedFor unset on a failure: don't save over a list that
+    // is really there.
+    if (!r.ok) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; return; }
     const { record } = await r.json();
     PRIVATE_ITEMS = Array.isArray(record && record.items) ? record.items : [];
+    // Files written before souvenirs existed carry no such key, and read as
+    // an empty souvenir list rather than losing their shopping items.
+    SOUVENIR_ITEMS = Array.isArray(record && record.souvenirs) ? record.souvenirs : [];
     _privateLoadedFor = CURRENT_PERSON;
   } catch (e) {
     PRIVATE_ITEMS = [];
+    SOUVENIR_ITEMS = [];
   }
 }
 
@@ -636,7 +657,7 @@ async function savePrivateList() {
       method: 'PUT',
       headers: Object.assign({ 'Content-Type': 'application/json' },
         typeof authHeaders === 'function' ? authHeaders() : {}),
-      body: JSON.stringify({ items: PRIVATE_ITEMS }),
+      body: JSON.stringify({ items: PRIVATE_ITEMS, souvenirs: SOUVENIR_ITEMS }),
     });
     clearTimeout(slow);
     _unsaved = Math.max(0, _unsaved - 1);
@@ -680,6 +701,54 @@ function renderPrivateList() {
       savePrivateList();
     });
   });
+}
+
+function renderSouvenirList() {
+  const sub = document.getElementById('souvenirSub');
+  const el = document.getElementById('souvenirItems');
+  if (!el) return;
+  if (sub) {
+    sub.textContent = CURRENT_PERSON
+      ? `Only ${personName(CURRENT_PERSON)} — nobody else on the trip can see this, so gifts stay a surprise`
+      : 'Pick who you are to use this';
+  }
+  if (!SOUVENIR_ITEMS.length) {
+    el.innerHTML = '<div class="personal-empty">Nothing planned yet — this list is yours alone.</div>';
+    return;
+  }
+  el.innerHTML = SOUVENIR_ITEMS.map(it => `
+    <div class="check-item">
+      <input type="checkbox" data-souv="${escHtml(it.id)}" ${it.checked ? 'checked' : ''}>
+      <label style="${it.checked ? 'opacity:.45;text-decoration:line-through' : ''}">${it.html}</label>
+      <button class="item-del" data-souvdel="${escHtml(it.id)}" title="Remove">×</button>
+    </div>`).join('');
+  el.querySelectorAll('[data-souv]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const it = SOUVENIR_ITEMS.find(x => x.id === cb.dataset.souv);
+      if (it) { it.checked = cb.checked; renderSouvenirList(); savePrivateList(); }
+    });
+  });
+  el.querySelectorAll('[data-souvdel]').forEach(b => {
+    b.addEventListener('click', () => {
+      SOUVENIR_ITEMS = SOUVENIR_ITEMS.filter(x => x.id !== b.dataset.souvdel);
+      renderSouvenirList();
+      savePrivateList();
+    });
+  });
+}
+
+function addSouvenirItem() {
+  const input = document.getElementById('souvenirAddInput');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) return;
+  SOUVENIR_ITEMS.push({
+    id: 's' + Date.now() + Math.random().toString(36).slice(2, 6),
+    html: escHtml(text), checked: false,
+  });
+  input.value = '';
+  renderSouvenirList();
+  savePrivateList();
 }
 
 function addPrivateItem() {
@@ -931,6 +1000,7 @@ async function pollRefresh() {
   // After loadTripData, because the private file's name depends on who you are.
   await loadPrivateList();
   renderPrivateList();
+  renderSouvenirList();
   renderPersonalSub();
   renderPersonalItems();
   renderMasterChecklist();
@@ -940,6 +1010,10 @@ async function pollRefresh() {
 document.getElementById('privateAddBtn').addEventListener('click', addPrivateItem);
 document.getElementById('privateAddInput').addEventListener('keydown', e => {
   if (e.key === 'Enter') addPrivateItem();
+});
+document.getElementById('souvenirAddBtn').addEventListener('click', addSouvenirItem);
+document.getElementById('souvenirAddInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addSouvenirItem();
 });
 document.getElementById('personalAddBtn').addEventListener('click', addPersonalItem);
 document.getElementById('personalAddInput').addEventListener('keydown', e => {
