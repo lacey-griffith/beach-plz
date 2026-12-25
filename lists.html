@@ -397,7 +397,7 @@ const LACEY_DEFAULT_ITEMS = [
 // render so a roster that loads late, or grows, is reflected.
 function mcColumns() {
   return PEOPLE.map(p => ({ id: p.id, label: p.name }))
-    .concat([{ id: 'all', label: 'All' }, { id: 'buythere', label: 'Buy There' }]);
+    .concat([{ id: 'all', label: 'Shopping List' }]);
 }
 
 const COLOR_PALETTE = ['#C9798A','#6FCFC4','#E8A33D','#7C9D5C','#8B7BC7','#4FA8C9','#D97D5A','#5FB89C','#C77DA8','#A8935C','#5C8FC7','#B85C6B'];
@@ -431,6 +431,8 @@ function applyRecord(record) {
   const isPortA = TRIP_DATA_PATH === 'port-a-2026.json';
   if (isPortA && !PERSONAL_LISTS.lacey) PERSONAL_LISTS.lacey = LACEY_DEFAULT_ITEMS;
   MASTER_CHECKLIST = record.masterChecklist || MASTER_CHECKLIST || [];
+  // Same fold-in as the planner: nothing is stranded in a column that is gone.
+  MASTER_CHECKLIST.forEach(it => { if (it && it.column === 'buythere') it.column = 'all'; });
   renderTripHeader();
   if (!CURRENT_PERSON) CURRENT_PERSON = PEOPLE[0]?.id || (isPortA ? 'lacey' : null);
 }
@@ -514,7 +516,6 @@ function saveMasterChecklist() { saveRecord({ masterChecklist: MASTER_CHECKLIST 
 function personName(id) { return PEOPLE.find(p => p.id === id)?.name || id || 'Someone'; }
 function personColor(id) { return PEOPLE.find(p => p.id === id)?.color || '#6E949E'; }
 function mcColColor(id) {
-  if (id === 'buythere') return '#d99b3f';
   if (id === 'all') return '#0a7a6d';
   return personColor(id);
 }

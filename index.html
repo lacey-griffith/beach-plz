@@ -660,7 +660,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 }
 @media (max-width: 767px) {
   .sidebar { display: none; }
-  .cal-wrap { height: calc(100vh - 360px); overflow-y: auto; }
+  .cal-wrap { height: auto; min-height: 220px; max-height: calc(100vh - 300px); overflow-y: auto; }
   .carousel-arrow { display: flex; }
   .cc-col { width: 100%; max-width: none; scroll-snap-align: center; }
   .cc-wrap { scroll-snap-type: x mandatory; padding-left: 4px; padding-right: 4px; }
@@ -1006,9 +1006,6 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   </div>
 </div>
 
-<!-- DAY TABS (mobile) -->
-<div class="day-tabs" id="dayTabs"></div>
-
 <!-- LEGEND -->
 <div class="legend-row">
   <span class="drag-hint" style="font-size:11px;color:var(--muted)">Tap <strong style="color:var(--ocean)">+</strong> to add · <strong style="color:var(--coral-d)">×</strong> to remove · drag an event's edge to resize</span>
@@ -1045,6 +1042,9 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       </div>
     </div>
   </div>
+
+  <!-- DAY TABS (mobile) — below the banners, so the house card comes first -->
+  <div class="day-tabs" id="dayTabs"></div>
 
   <!-- SIDEBAR (desktop) -->
   <div class="sidebar">
@@ -1461,6 +1461,22 @@ let DATA_PATH = _activeTrip.dataPath;
 
 // ── CONSTANTS ─────────────────────────────────────────────────────
 let DAYS = _activeTrip.days;
+
+// Which day the mobile carousel and the day view start on. It used to be the
+// literal string 'wed', which is a real day id on Port Aransas and on no trip
+// generated since, so DAYS.findIndex came back -1 and the carousel arrows did
+// nothing at all until a day tab or a swipe set it. During the trip the useful
+// answer is today; before or after it, the first day.
+function defaultDayId() {
+  if (!Array.isArray(DAYS) || !DAYS.length) return null;
+  const start = _activeTrip.startDate ? new Date(_activeTrip.startDate + 'T12:00:00') : null;
+  if (start) {
+    const today = new Date(); today.setHours(12, 0, 0, 0);
+    const i = Math.round((today - start) / 864e5);
+    if (i >= 0 && i < DAYS.length) return DAYS[i].id;
+  }
+  return DAYS[0].id;
+}
 const H_START = 8, H_END = 23;
 const TOTAL_SLOTS = (H_END - H_START) * 2; // 30-min slots
 const SLOT_H_DESKTOP = 40, SLOT_H_MOBILE = 52;
@@ -1575,7 +1591,7 @@ let state = {
   dayNotes: {}, // { [dayId]: 'free text' } — the "things to do today" column off a paper plan
 };
 let ui = {
-  curDay: 'wed',
+  curDay: null,   // set from defaultDayId() once DAYS is known
   curFilter: 'all',
   currentWho: localStorage.getItem('portA_who') || null,
   visibleIds: null, // null = "everyone" until people load; then a Set of ids
@@ -1897,7 +1913,7 @@ async function loadBin() {
       });
     }
     if (record.enrichment) state.enrichment = { ...state.enrichment, ...record.enrichment };
-    if (record.masterChecklist) state.masterChecklist = record.masterChecklist;
+    if (record.masterChecklist) state.masterChecklist = migrateBuyThere(record.masterChecklist);
     if (record.dayNotes) {
       // Don't blow away what someone is typing right now: the poll runs every
       // 20s and would otherwise yank the textarea out from under them.
@@ -2134,6 +2150,7 @@ function setCalView(view) {
 }
 
 // ── COUNTDOWN ─────────────────────────────────────────────────────
+let _cdTimer = null;
 function startCountdown() {
   const labelEl = document.getElementById('cdLabel');
   if (labelEl) labelEl.textContent = `${_activeTrip.name} in`;
@@ -2142,7 +2159,14 @@ function startCountdown() {
     const diff = target - Date.now();
     const units = document.getElementById('cdUnits');
     if (!units) return;
-    if (diff <= 0) { units.innerHTML = '<span class="cd-done">WE\'RE HERE!!</span>'; return; }
+    // Once the trip has started the countdown has nothing left to say, so the
+    // whole bar goes rather than sitting at zero or counting backwards.
+    if (diff <= 0) {
+      const bar = document.querySelector('.countdown-bar');
+      if (bar) bar.style.display = 'none';
+      if (_cdTimer) { clearInterval(_cdTimer); _cdTimer = null; }
+      return;
+    }
     const dd = Math.floor(diff/864e5), hh = Math.floor(diff%864e5/36e5);
     const mm = Math.floor(diff%36e5/6e4), ss = Math.floor(diff%6e4/1e3);
     ['cdDays','cdHrs','cdMins','cdSecs'].forEach((id,i) => {
@@ -2151,7 +2175,8 @@ function startCountdown() {
     });
   }
   tick();
-  setInterval(tick, 1000);
+  if (_cdTimer) clearInterval(_cdTimer);
+  _cdTimer = setInterval(tick, 1000);
 }
 
 // ── RENDER DAY TABS (mobile) ──────────────────────────────────────
@@ -2174,6 +2199,7 @@ function renderDayTabs() {
 // Steps ui.curDay forward/back by one and re-renders — used by the mobile
 // prev/next arrows on the calendar and meal-card carousels.
 function navDay(delta) {
+  if (!DAYS.some(d => d.id === ui.curDay)) ui.curDay = defaultDayId();
   const idx = DAYS.findIndex(d => d.id === ui.curDay);
   if (idx === -1) return;
   const newIdx = Math.max(0, Math.min(DAYS.length - 1, idx + delta));
@@ -2972,8 +2998,15 @@ function saveCondoField(field, value) {
 // own, and the per-person columns there for anything already filed that way.
 // Nothing is deleted by this — items in a person's column stay in the record
 // and stay editable on the Lists page; they are simply not shown here.
+// "Buy There" was folded into the one shared list. Items saved under it are
+// moved across rather than left in a column that no longer renders.
+function migrateBuyThere(items) {
+  if (!Array.isArray(items)) return items;
+  items.forEach(it => { if (it && it.column === 'buythere') it.column = 'all'; });
+  return items;
+}
 function checklistColumns() {
-  return [{ id: 'all', label: 'All' }, { id: 'buythere', label: 'Buy There' }];
+  return [{ id: 'all', label: 'Shopping List' }];
 }
 // Counts what this page is deliberately not showing, so a list that looks
 // short is explained rather than just puzzling.
@@ -2982,7 +3015,6 @@ function hiddenChecklistCount() {
   return state.masterChecklist.filter(it => it.column && !shown.has(it.column)).length;
 }
 function checklistColColor(colId) {
-  if (colId === 'buythere') return '#d99b3f';
   if (colId === 'all') return '#0a7a6d';
   return personColor(colId);
 }
@@ -3155,9 +3187,8 @@ function openPasteList() {
   if (sel) {
     sel.innerHTML = checklistColumns()
       .map(c => `<option value="${c.id}">${escHtml(c.label)}</option>`).join('');
-    // Groceries bought on arrival are the common case for a pasted list.
-    const buy = [...sel.options].find(o => o.value === 'buythere');
-    if (buy) buy.selected = true;
+    const first = [...sel.options].find(o => o.value === 'all');
+    if (first) first.selected = true;
   }
   document.getElementById('pasteText').value = '';
   document.getElementById('pasteSection').value = '';
@@ -4280,6 +4311,8 @@ if (condoCopyBtn) {
 }
 renderAll();
 updateFilterLabels();
+// DAYS is known by now, so the carousel has a real day to start from.
+if (!ui.curDay || !DAYS.some(d => d.id === ui.curDay)) ui.curDay = defaultDayId();
 startCountdown();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }
 loadBin().then(() => { startPolling(); setSyncState('ok'); }).catch(() => { setSyncState('err'); renderAll(); });
