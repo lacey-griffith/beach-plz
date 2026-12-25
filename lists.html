@@ -189,6 +189,18 @@ body {
 .personal-sub { padding: 0 14px 6px; font-size: 10.5px; font-weight: 800; color: var(--ocean-d); text-transform: uppercase; letter-spacing: .06em; }
 .personal-empty { padding: 10px 14px; font-size: 11px; color: var(--muted); font-style: italic; }
 .personal-add-row { display: flex; gap: 8px; padding: 10px 14px 14px; }
+.personal-tools { display: flex; gap: 8px; padding: 0 14px 14px; flex-wrap: wrap; }
+.ptool { font: inherit; font-size: 13px; padding: 9px 14px; min-height: 40px;
+  border: 1px solid #cfe0e4; background: #fff; color: #27565f; border-radius: 10px; cursor: pointer; }
+.ptool:hover { background: #f2f8f9; }
+.ptool.primary { background: #0a7a6d; border-color: #0a7a6d; color: #fff; }
+.personal-paste { padding: 0 14px 14px; }
+.pp-hint { font-size: 12.5px; color: #5d7b82; margin: 0 0 8px; line-height: 1.45; }
+.pp-hint code { background: #eef5f6; padding: 1px 5px; border-radius: 4px; }
+.personal-paste textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px;
+  padding: 10px; border: 1px solid #cfe0e4; border-radius: 10px; resize: vertical; }
+.pp-actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.pp-count { font-size: 12.5px; color: #5d7b82; }
 .personal-add-row input { flex: 1; padding: 8px 10px; border-radius: 8px; border: 1.5px solid var(--border); font-family: 'Nunito Sans', sans-serif; font-size: 12px; }
 .personal-add-row button { width: 34px; border-radius: 8px; border: none; background: var(--teal); color: #fff; font-size: 18px; font-weight: 700; cursor: pointer; }
 .check-item .item-del, .check-item .item-edit, .check-item .item-dup { flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; border: none; background: transparent; color: var(--muted); font-size: 11.5px; cursor: pointer; opacity: .5; }
@@ -293,6 +305,21 @@ body {
       <div class="personal-add-row">
         <input type="text" id="personalAddInput" placeholder="Add an item…" />
         <button type="button" id="personalAddBtn">+</button>
+      </div>
+      <div class="personal-tools">
+        <button type="button" class="ptool" id="personalPasteBtn">✎ Paste a list</button>
+        <button type="button" class="ptool" id="personalSuggestBtn">✨ Suggest a list</button>
+      </div>
+      <div class="personal-paste" id="personalPaste" hidden>
+        <p class="pp-hint">One item per line. A line with no bullet becomes a heading,
+          so you can split Carry-on from Checked bag. Start a line with
+          <code>[x]</code> for something already packed.</p>
+        <textarea id="personalPasteText" rows="8" placeholder="Carry-on&#10;- [x] Sunglasses&#10;- Hairbrush&#10;&#10;Checked bag&#10;- Reef shoes"></textarea>
+        <div class="pp-actions">
+          <button type="button" class="ptool primary" id="personalPasteAdd">Add these</button>
+          <button type="button" class="ptool" id="personalPasteCancel">Cancel</button>
+          <span class="pp-count" id="personalPasteCount"></span>
+        </div>
       </div>
     </div>
 
@@ -426,7 +453,9 @@ function applyRecord(record) {
   _fullRecord = record || {};
   if (record.people && record.people.length) PEOPLE = record.people;
   else if (!PEOPLE.length) PEOPLE = crewToPeople(ACTIVE_TRIP && ACTIVE_TRIP.crew);
-  PERSONAL_LISTS = record.personalLists || PERSONAL_LISTS || {};
+  // Kept only so an older record can be migrated across; the private file is
+  // the real home for packing now.
+  PERSONAL_LISTS = Object.assign({}, record.personalLists || {}, PERSONAL_LISTS || {});
   // Seed only on the trip it was written for — every other trip starts blank.
   const isPortA = TRIP_DATA_PATH === 'port-a-2026.json';
   if (isPortA && !PERSONAL_LISTS.lacey) PERSONAL_LISTS.lacey = LACEY_DEFAULT_ITEMS;
@@ -510,7 +539,75 @@ async function saveRecord(patch) {
     setSaveState('err', 'Not saved — no connection');
   }
 }
-function savePersonalLists() { saveRecord({ personalLists: PERSONAL_LISTS }); }
+let _packingMigrated = false;
+// Packing is private now, so it is saved to this person's own file, never to
+// the shared trip record.
+function savePersonalLists() { savePrivateList(); }
+
+// ── PASTE A LIST ──────────────────────────────────────────────────────────
+// A bulleted line is an item; a bare line is a heading, so a list can be split
+// by bag. "[x]" at the front means it is already packed, which is the whole
+// point of pasting while you stand over the suitcase.
+function parsePackingPaste(raw) {
+  const lines = String(raw || '').split(/\r?\n/);
+  const bulleted = /^\s*(?:[-*•\u2022]|\d+[.)])\s+/;
+  const anyBullets = lines.some(l => bulleted.test(l));
+  const out = [];
+  let section = null;
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) continue;
+    const isBullet = bulleted.test(line);
+    // With no bullets anywhere, treat every line as an item rather than
+    // swallowing the whole list as headings.
+    if (!isBullet && anyBullets) { section = t.replace(/[:：]\s*$/, ''); continue; }
+    let text = t.replace(bulleted, '');
+    let checked = false;
+    const box = text.match(/^\[\s*([xX ])\s*\]\s*/);
+    if (box) { checked = box[1].toLowerCase() === 'x'; text = text.slice(box[0].length); }
+    text = text.trim();
+    if (text) out.push({ section, text, checked });
+  }
+  return out;
+}
+
+function addPastedPacking(raw) {
+  const parsed = parsePackingPaste(raw);
+  if (!parsed.length) return 0;
+  if (!PERSONAL_LISTS[CURRENT_PERSON]) PERSONAL_LISTS[CURRENT_PERSON] = [];
+  const list = PERSONAL_LISTS[CURRENT_PERSON];
+  let added = 0;
+  parsed.forEach(it => {
+    const dup = list.some(x => (x.html || '').toLowerCase() === it.text.toLowerCase()
+                            && (x.section || null) === (it.section || null));
+    if (dup) return;
+    list.push({
+      id: 'p' + Date.now() + Math.random().toString(36).slice(2, 6),
+      section: it.section, html: escHtml(it.text), checked: it.checked,
+    });
+    added++;
+  });
+  if (added) { renderPersonalItems(); savePersonalLists(); }
+  return added;
+}
+// One-off: once a person's packing is safely in their private file, drop their
+// entry from the shared record. Only their own — everyone else's stays until
+// they each open the page, because this device has no right to clear theirs.
+async function retirePackingFromSharedRecord() {
+  if (_packingMigrated) return;
+  if (!_fullRecord || !CURRENT_PERSON) return;
+  const shared = _fullRecord.personalLists;
+  if (!shared || !shared[CURRENT_PERSON]) return;
+  const mine = shared[CURRENT_PERSON];
+  if (!Array.isArray(mine) || !mine.length) return;
+  PERSONAL_LISTS[CURRENT_PERSON] = mine;
+  await savePrivateList();            // write it somewhere private first
+  if (_privateLoadedFor !== CURRENT_PERSON) return;  // private write never landed
+  const next = Object.assign({}, shared);
+  delete next[CURRENT_PERSON];
+  saveRecord({ personalLists: next });
+  _packingMigrated = true;
+}
 function saveMasterChecklist() { saveRecord({ masterChecklist: MASTER_CHECKLIST }); }
 
 function personName(id) { return PEOPLE.find(p => p.id === id)?.name || id || 'Someone'; }
@@ -630,7 +727,10 @@ async function loadPrivateList() {
   if (!path) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; return; }
   try {
     const r = await fetch(`${PROXY_BASE}/data/${path}`, { headers: typeof authHeaders === 'function' ? authHeaders() : {} });
-    if (r.status === 404) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; _privateLoadedFor = CURRENT_PERSON; return; }
+    if (r.status === 404) {
+      PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; _packingMigrated = false;
+      _privateLoadedFor = CURRENT_PERSON; return;
+    }
     // Leave _privateLoadedFor unset on a failure: don't save over a list that
     // is really there.
     if (!r.ok) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; return; }
@@ -639,6 +739,15 @@ async function loadPrivateList() {
     // Files written before souvenirs existed carry no such key, and read as
     // an empty souvenir list rather than losing their shopping items.
     SOUVENIR_ITEMS = Array.isArray(record && record.souvenirs) ? record.souvenirs : [];
+    // Packing used to live in the shared trip record. If this person's private
+    // file has none yet, carry theirs across and take it out of the shared one,
+    // so it stops being readable by everyone on the trip.
+    if (Array.isArray(record && record.packing)) {
+      PERSONAL_LISTS[CURRENT_PERSON] = record.packing;
+      _packingMigrated = true;
+    } else {
+      _packingMigrated = false;
+    }
     _privateLoadedFor = CURRENT_PERSON;
   } catch (e) {
     PRIVATE_ITEMS = [];
@@ -658,7 +767,11 @@ async function savePrivateList() {
       method: 'PUT',
       headers: Object.assign({ 'Content-Type': 'application/json' },
         typeof authHeaders === 'function' ? authHeaders() : {}),
-      body: JSON.stringify({ items: PRIVATE_ITEMS, souvenirs: SOUVENIR_ITEMS }),
+      body: JSON.stringify({
+        items: PRIVATE_ITEMS,
+        souvenirs: SOUVENIR_ITEMS,
+        packing: PERSONAL_LISTS[CURRENT_PERSON] || [],
+      }),
     });
     clearTimeout(slow);
     _unsaved = Math.max(0, _unsaved - 1);
@@ -1000,8 +1113,12 @@ async function pollRefresh() {
   renderTripHeader();
   // After loadTripData, because the private file's name depends on who you are.
   await loadPrivateList();
+  // Carry an older shared packing list across before anything renders, so the
+  // page shows what the person already had rather than an empty list.
+  await retirePackingFromSharedRecord();
   renderPrivateList();
   renderSouvenirList();
+  renderPersonalItems();
   renderPersonalSub();
   renderPersonalItems();
   renderMasterChecklist();
@@ -1019,6 +1136,116 @@ document.getElementById('souvenirAddInput').addEventListener('keydown', e => {
 document.getElementById('personalAddBtn').addEventListener('click', addPersonalItem);
 document.getElementById('personalAddInput').addEventListener('keydown', e => {
   if (e.key === 'Enter') addPersonalItem();
+});
+
+// ── Paste a list ──
+const _pp     = document.getElementById('personalPaste');
+const _ppText = document.getElementById('personalPasteText');
+const _ppCount= document.getElementById('personalPasteCount');
+function ppRefreshCount() {
+  const n = parsePackingPaste(_ppText.value).length;
+  _ppCount.textContent = n ? `${n} item${n === 1 ? '' : 's'}` : '';
+}
+document.getElementById('personalPasteBtn').addEventListener('click', () => {
+  _pp.hidden = !_pp.hidden;
+  if (!_pp.hidden) { _ppText.focus(); ppRefreshCount(); }
+});
+_ppText.addEventListener('input', ppRefreshCount);
+document.getElementById('personalPasteCancel').addEventListener('click', () => {
+  _pp.hidden = true; _ppText.value = ''; _ppCount.textContent = '';
+});
+document.getElementById('personalPasteAdd').addEventListener('click', () => {
+  const added = addPastedPacking(_ppText.value);
+  const asked = parsePackingPaste(_ppText.value).length;
+  if (!asked) { _ppCount.textContent = 'Nothing to add'; return; }
+  _ppText.value = '';
+  _pp.hidden = true;
+  _ppCount.textContent = '';
+  const skipped = asked - added;
+  setSaveState('ok', skipped
+    ? `Added ${added} — ${skipped} already on your list`
+    : `Added ${added} item${added === 1 ? '' : 's'}`);
+});
+
+// ── Suggest a list ──
+// Built from the trip itself, so it works for anyone on any trip rather than
+// being one person's list baked into the page.
+function suggestedPacking() {
+  const t = ACTIVE_TRIP || {};
+  const start = t.startDate ? new Date(t.startDate + 'T12:00:00') : null;
+  const end   = t.endDate   ? new Date(t.endDate   + 'T12:00:00') : null;
+  const nights = (start && end) ? Math.max(1, Math.round((end - start) / 864e5)) : 7;
+  const place  = `${t.location || ''} ${t.name || ''}`.toLowerCase();
+  const beach  = /beach|island|hawaii|coast|keys|maui|oahu|gulf|shore/.test(place) || t.theme === 'ocean';
+  const cold   = /ski|mountain|alps|winter|volcano/.test(place);
+  const tops   = Math.min(nights + 1, 10);
+
+  const out = [];
+  const add = (section, text) => out.push({ section, text });
+
+  add('Carry-on', 'Phone + charger');
+  add('Carry-on', 'Power bank');
+  add('Carry-on', 'Headphones');
+  add('Carry-on', 'Medication (keep it on you, not in the hold)');
+  add('Carry-on', 'Liquids under 3.4 oz in a quart bag');
+  add('Carry-on', 'Snacks for the flight');
+  add('Carry-on', 'Refillable water bottle (empty through security)');
+  add('Carry-on', 'A layer — planes run cold');
+
+  add('Clothes', `${tops} tops`);
+  add('Clothes', `${Math.ceil(nights / 2) + 1} bottoms`);
+  add('Clothes', `${nights + 2} pairs of underwear`);
+  add('Clothes', `${nights + 1} pairs of socks`);
+  add('Clothes', 'Something smarter for a nice dinner');
+  add('Clothes', 'Pyjamas');
+  if (cold) add('Clothes', 'Warm layer and a rain shell');
+  if (beach) {
+    add('Beach', 'Swimsuits (two, so one can dry)');
+    add('Beach', 'Rash guard or UV top');
+    add('Beach', 'Reef-safe sunscreen');
+    add('Beach', 'Reef shoes — coral and urchins cut');
+    add('Beach', 'Hat and sunglasses');
+    add('Beach', 'Beach towel');
+    add('Beach', 'Dry bag for phone and keys');
+    add('Beach', 'Aloe or after-sun');
+  }
+  add('Toiletries', 'Toothbrush and toothpaste');
+  add('Toiletries', 'Shampoo / conditioner / body wash');
+  add('Toiletries', 'Deodorant');
+  add('Toiletries', 'Hairbrush');
+  add('Toiletries', 'Razor');
+  add('Toiletries', 'Any prescriptions, with a few spare days');
+
+  add('Tech', 'Charging cables for everything');
+  add('Tech', 'Multi-port plug or cube');
+  add('Tech', 'Watch charger');
+  add('Tech', 'Camera and its charger');
+
+  add('Nice to have', 'Book or something to read');
+  add('Nice to have', 'Card game for the evenings');
+  add('Nice to have', 'Laundry bag for what is worn');
+  add('Nice to have', 'Small first-aid kit');
+  add('Nice to have', 'Reusable tote for day trips');
+  return out;
+}
+document.getElementById('personalSuggestBtn').addEventListener('click', () => {
+  const sug = suggestedPacking();
+  const text = (() => {
+    let last = null; const lines = [];
+    sug.forEach(it => {
+      if (it.section !== last) { lines.push('', it.section); last = it.section; }
+      lines.push('- ' + it.text);
+    });
+    return lines.join('\n').trim();
+  })();
+  // Dropped into the paste box rather than straight onto the list, so nothing
+  // lands without being looked at — trim it, then Add these.
+  _pp.hidden = false;
+  _ppText.value = _ppText.value.trim() ? _ppText.value.trim() + '\n\n' + text : text;
+  ppRefreshCount();
+  _ppText.focus();
+  _ppText.setSelectionRange(0, 0);
+  _ppText.scrollTop = 0;
 });
 </script>
 
