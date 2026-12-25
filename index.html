@@ -1295,7 +1295,7 @@ const TOTAL_SLOTS = (H_END - H_START) * 2; // 30-min slots
 const SLOT_H_DESKTOP = 40, SLOT_H_MOBILE = 52;
 
 const CONDO_LOC = { addr: '800 Access Road 1-A, Port Aransas, TX 78373', lat: 27.8034767, lng: -97.078922 };
-const BASE_ACTS = [
+const ACTS_PORT_A = [
   {id:'drive-there',e:'🚙',name:'Drive to Port A',type:'travel',dur:9,cost:0,cl:[],n:'Leave early! Allow 4.5–5 hrs with stops.'},
   {id:'drive-home',e:'🏡',name:'Drive Home',type:'travel',dur:9,cost:0,cl:[],n:'Check out 11am, home before dark.'},
   {id:'checkin',e:'🏠',name:'Check In',type:'other',dur:2,cost:0,cl:[],n:'Unpack, claim beds. Check-in ~4pm.', addr: CONDO_LOC.addr, lat: CONDO_LOC.lat, lng: CONDO_LOC.lng},
@@ -1326,6 +1326,18 @@ const BASE_ACTS = [
   {id:'seafood',e:'🦐',name:'Local Seafood Takeout',type:'food',dur:2,cost:20,cl:[],n:'Fried shrimp · fish tacos · boiled seafood.'},
   {id:'downtown',e:'🎨',name:'Explore Downtown Port A',type:'other',dur:2,cost:0,cl:[],n:'Art galleries · shops · souvenirs.'},
 ];
+
+// Each trip names its activity library with `actsKey`; a trip with none starts
+// empty and fills up from "Add your own". Port A keeps its key for the trips
+// already in people's localStorage, which carry no actsKey at all.
+const ACT_LIBRARIES = { 'port-a': ACTS_PORT_A };
+function tripActsKey(trip) {
+  if (trip && trip.actsKey) return trip.actsKey;
+  return trip && trip.id === 'port-a-2026' ? 'port-a' : null;
+}
+function baseActsForTrip() {
+  return ACT_LIBRARIES[tripActsKey(_activeTrip)] || [];
+}
 
 // ── STATE ─────────────────────────────────────────────────────────
 let state = {
@@ -1363,6 +1375,36 @@ function personById(id) { return state.people.find(p => p.id === id); }
 function personName(id) { return personById(id)?.name || id || 'Someone'; }
 function personColor(id) { return personById(id)?.color || '#6E949E'; }
 function personInitial(id) { return (personName(id).trim()[0] || '?').toUpperCase(); }
+
+// Turns the active trip's `crew` list (plain names typed at trip creation) into
+// real people records, so every trip gets its own roster instead of inheriting
+// Port Aransas'. Port A is pinned to its two original ids because calendar
+// entries saved as who:'lacey'/'nicole' resolve against them.
+const LEGACY_PORT_A_PEOPLE = [
+  { id: 'lacey', name: 'Lacey', color: '#C9798A' },
+  { id: 'nicole', name: 'Nicole', color: '#6FCFC4' },
+];
+function crewToPeople(crew, existing) {
+  const out = existing ? existing.slice() : [];
+  (Array.isArray(crew) ? crew : []).forEach(raw => {
+    const name = String(raw || '').trim();
+    if (!name) return;
+    // Already on the roster (matched by name, case-insensitively) — leave it be,
+    // so a colour someone picked for themselves is never overwritten.
+    if (out.some(p => p.name.trim().toLowerCase() === name.toLowerCase())) return;
+    let base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '') || 'guest';
+    let id = base, n = 2;
+    while (out.some(p => p.id === id)) { id = `${base}-${n++}`; }
+    const used = new Set(out.map(p => (p.color || '').toLowerCase()));
+    const color = COLOR_PALETTE.find(c => !used.has(c.toLowerCase())) || COLOR_PALETTE[out.length % COLOR_PALETTE.length];
+    out.push({ id, name, color });
+  });
+  return out;
+}
+function seedPeopleForTrip() {
+  if (_activeTrip.id === 'port-a-2026') return LEGACY_PORT_A_PEOPLE.slice();
+  return crewToPeople(_activeTrip.crew, []);
+}
 function shadeColor(hex, percent) {
   hex = (hex || '#6E949E').replace('#', '');
   if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
@@ -1411,7 +1453,7 @@ function saveVisibleIds() { localStorage.setItem('portA_visibleIds', JSON.string
 
 // ── HELPERS ───────────────────────────────────────────────────────
 function allActs() {
-  const base = _activeTrip.id === 'port-a-2026' ? BASE_ACTS : [];
+  const base = baseActsForTrip();
   return [...base.filter(a => !state.hiddenBase.includes(a.id)), ...state.customActs];
 }
 function getAct(id) { return allActs().find(a => a.id === id); }
@@ -1619,14 +1661,19 @@ async function loadBin() {
     if (record.masterChecklist) state.masterChecklist = record.masterChecklist;
     if (record.people && record.people.length) {
       state.people = record.people;
+      // Crew added in Trip Settings after the roster was first written still has
+      // to appear. Only ever adds — someone who made their own account, or who
+      // was taken off the crew list, keeps their record and their calendar slots.
+      // Port A is left exactly as recorded: it is a finished trip, and widening
+      // its roster would write three new people into the shared file for nothing.
+      if (_activeTrip.id !== 'port-a-2026') {
+        const withCrew = crewToPeople(_activeTrip.crew, state.people);
+        if (withCrew.length !== state.people.length) { state.people = withCrew; saveBin(); }
+      }
     } else if (!state.people.length) {
-      // First-ever load with no accounts on record yet — seed the two original
-      // colors so existing calendar data (who:'lacey'/'nicole') still displays right.
-      state.people = [
-        { id: 'lacey', name: 'Lacey', color: '#C9798A' },
-        { id: 'nicole', name: 'Nicole', color: '#6FCFC4' },
-      ];
-      saveBin();
+      // First load with no roster on record — build it from the trip's crew.
+      state.people = seedPeopleForTrip();
+      if (state.people.length) saveBin();
     }
     if (record.chat) {
       const prevLen = state.chat.length;
@@ -1905,7 +1952,7 @@ function renderSidebar() {
   const list = document.getElementById('acList');
   const sheetList = document.getElementById('sheetAcList');
   if (ui.curFilter === 'hidden') {
-    const hidden = (_activeTrip.id === 'port-a-2026' ? BASE_ACTS : []).filter(a => state.hiddenBase.includes(a.id));
+    const hidden = baseActsForTrip().filter(a => state.hiddenBase.includes(a.id));
     const empty = '<div style="text-align:center;padding:20px;color:var(--muted);font-size:11px">Nothing hidden — removed activities show up here</div>';
     const build = a => {
       const div = document.createElement('div');
@@ -2606,24 +2653,23 @@ function saveCondoField(field, value) {
 }
 
 // ── MASTER CHECKLIST (house + food, drag between columns to assign) ──
-const CHECKLIST_COLUMNS = [
-  { id: 'lacey', label: 'Lacey' },
-  { id: 'nicole', label: 'Nicole' },
-  { id: 'all', label: 'All' },
-  { id: 'buythere', label: 'Buy There' },
-];
+// One column per person on the trip, then the two shared buckets. Computed on
+// every render rather than frozen at load, so adding crew updates the board.
+function checklistColumns() {
+  return state.people.map(p => ({ id: p.id, label: p.name }))
+    .concat([{ id: 'all', label: 'All' }, { id: 'buythere', label: 'Buy There' }]);
+}
 function checklistColColor(colId) {
-  if (colId === 'lacey') return personColor('lacey');
-  if (colId === 'nicole') return personColor('nicole');
   if (colId === 'buythere') return '#d99b3f';
-  return '#0a7a6d';
+  if (colId === 'all') return '#0a7a6d';
+  return personColor(colId);
 }
 
 function renderMasterChecklist() {
   const grid = document.getElementById('checklistGrid');
   if (!grid) return;
   grid.innerHTML = '';
-  CHECKLIST_COLUMNS.forEach(col => {
+  checklistColumns().forEach(col => {
     const colEl = document.createElement('div');
     colEl.className = 'checklist-col';
     colEl.dataset.col = col.id;
@@ -2833,7 +2879,7 @@ function openChecklistActionSheet(itemId) {
     <div class="cl-sheet">
       <div class="cl-sheet-handle"></div>
       <div class="cl-sheet-item">Move <b>${plainText}</b> to…</div>
-      ${CHECKLIST_COLUMNS.map(col => `
+      ${checklistColumns().map(col => `
         <button type="button" class="cl-sheet-opt${col.id === it.column ? ' current' : ''}" data-col="${col.id}">
           <span class="dot" style="background:${checklistColColor(col.id)}"></span>
           ${col.label}${col.id === it.column ? ' ✓' : ''}

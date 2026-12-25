@@ -301,7 +301,20 @@ body {
 
 <script>
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
-const TRIP_DATA_PATH = new URLSearchParams(location.search).get('trip') || 'port-a-2026.json';
+// ?trip= wins; otherwise follow the planner's active trip out of the shared
+// manifest, so opening Lists from a Hawaii planner doesn't land on Port A.
+function activeTripFromManifest() {
+  try {
+    const trips = JSON.parse(localStorage.getItem('beachplz_trips') || 'null') || [];
+    if (!trips.length) return null;
+    const id = localStorage.getItem('beachplz_activeTrip');
+    return trips.find(t => t.id === id) || trips[0];
+  } catch { return null; }
+}
+const ACTIVE_TRIP = activeTripFromManifest();
+const TRIP_DATA_PATH = new URLSearchParams(location.search).get('trip')
+  || (ACTIVE_TRIP && ACTIVE_TRIP.dataPath)
+  || 'port-a-2026.json';
 
 // Lacey's original pre-filled list — kept exactly as-is. Everyone else starts
 // blank and builds their own with the add-item box below.
@@ -338,12 +351,12 @@ const LACEY_DEFAULT_ITEMS = [
   {section:'Misc Personal', html:'Any personal prescriptions'},
 ].map((it, i) => ({ id: 'lacey-seed-' + i, section: it.section, html: it.html, checked: false }));
 
-const MC_COLUMNS = [
-  { id: 'lacey', label: 'Lacey' },
-  { id: 'nicole', label: 'Nicole' },
-  { id: 'all', label: 'All' },
-  { id: 'buythere', label: 'Buy There' },
-];
+// One column per person on the trip, then the shared buckets. Recomputed per
+// render so a roster that loads late, or grows, is reflected.
+function mcColumns() {
+  return PEOPLE.map(p => ({ id: p.id, label: p.name }))
+    .concat([{ id: 'all', label: 'All' }, { id: 'buythere', label: 'Buy There' }]);
+}
 
 let PEOPLE = [];
 let PERSONAL_LISTS = {}; // { [personId]: [{id, section, html, checked}] }
@@ -356,9 +369,11 @@ function applyRecord(record) {
   _fullRecord = record || {};
   if (record.people && record.people.length) PEOPLE = record.people;
   PERSONAL_LISTS = record.personalLists || PERSONAL_LISTS || {};
-  if (!PERSONAL_LISTS.lacey) PERSONAL_LISTS.lacey = LACEY_DEFAULT_ITEMS;
+  // Seed only on the trip it was written for — every other trip starts blank.
+  const isPortA = TRIP_DATA_PATH === 'port-a-2026.json';
+  if (isPortA && !PERSONAL_LISTS.lacey) PERSONAL_LISTS.lacey = LACEY_DEFAULT_ITEMS;
   MASTER_CHECKLIST = record.masterChecklist || MASTER_CHECKLIST || [];
-  if (!CURRENT_PERSON) CURRENT_PERSON = PEOPLE[0]?.id || 'lacey';
+  if (!CURRENT_PERSON) CURRENT_PERSON = PEOPLE[0]?.id || (isPortA ? 'lacey' : null);
 }
 
 async function loadTripData() {
@@ -384,13 +399,12 @@ async function saveRecord(patch) {
 function savePersonalLists() { saveRecord({ personalLists: PERSONAL_LISTS }); }
 function saveMasterChecklist() { saveRecord({ masterChecklist: MASTER_CHECKLIST }); }
 
-function personName(id) { return PEOPLE.find(p => p.id === id)?.name || (id === 'lacey' ? 'Lacey' : id); }
+function personName(id) { return PEOPLE.find(p => p.id === id)?.name || id || 'Someone'; }
 function personColor(id) { return PEOPLE.find(p => p.id === id)?.color || '#6E949E'; }
 function mcColColor(id) {
-  if (id === 'lacey') return personColor('lacey');
-  if (id === 'nicole') return personColor('nicole');
   if (id === 'buythere') return '#d99b3f';
-  return '#0a7a6d';
+  if (id === 'all') return '#0a7a6d';
+  return personColor(id);
 }
 function stripHtml(html) { const d = document.createElement('div'); d.innerHTML = html; return d.textContent || d.innerText || ''; }
 function escHtml(str) { return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -480,7 +494,7 @@ function addPersonalItem() {
 function renderMasterChecklist() {
   const el = document.getElementById('masterChecklistCols');
   if (!el) return;
-  el.innerHTML = MC_COLUMNS.map(col => {
+  el.innerHTML = mcColumns().map(col => {
     const items = MASTER_CHECKLIST.filter(it => it.column === col.id);
     return `
       <div class="list-section mc-col" data-col="${col.id}">
@@ -495,7 +509,7 @@ function renderMasterChecklist() {
       </div>`;
   }).join('');
 
-  MC_COLUMNS.forEach(col => {
+  mcColumns().forEach(col => {
     const itemsEl = document.getElementById(`mcItems-${col.id}`);
     const items = MASTER_CHECKLIST.filter(it => it.column === col.id);
     const isAll = col.id === 'all';
@@ -628,7 +642,7 @@ function printAllLists() {
   const container = document.createElement('div');
   container.id = 'printAllView';
   container.className = 'print-all-view';
-  const peopleIds = PEOPLE.length ? PEOPLE.map(p => p.id) : ['lacey'];
+  const peopleIds = PEOPLE.length ? PEOPLE.map(p => p.id) : (CURRENT_PERSON ? [CURRENT_PERSON] : []);
   container.innerHTML = peopleIds.map(pid => {
     const items = PERSONAL_LISTS[pid] || [];
     const bySection = {};
