@@ -1147,7 +1147,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     </div>
     <div class="mrow">
       <div class="mfield"><label>Closed day</label>
-        <select id="mClosed"><option value="">Open all days</option><option value="wed">Wed</option><option value="thu">Thu</option><option value="fri">Fri</option><option value="sat">Sat</option><option value="sun">Sun</option></select>
+        <select id="mClosed"><option value="">Open all days</option><option value="mon">Mon</option><option value="tue">Tue</option><option value="wed">Wed</option><option value="thu">Thu</option><option value="fri">Fri</option><option value="sat">Sat</option><option value="sun">Sun</option></select>
       </div>
     </div>
     <div class="mfield"><label>Note (optional)</label><input id="mNote" placeholder="Location, tip, etc." maxlength="80"/></div>
@@ -1707,8 +1707,18 @@ function getMealActivity(dayId, slotKey) {
   return best;
 }
 
+// A day's id is 'wed' on Port Aransas and 'sat26' on every trip generated
+// since. The closed-day dropdown only ever stored the weekday, so comparing it
+// against the raw id matched on Port A and silently never matched anywhere
+// else. Both sides are reduced to the weekday before comparing.
+function dayWeekday(dayId) {
+  return String(dayId || '').replace(/\d+$/, '');
+}
 function isClosed(actId, dayId) {
-  return getAct(actId)?.cl?.includes(dayId) ?? false;
+  const cl = getAct(actId)?.cl;
+  if (!cl || !cl.length) return false;
+  const wd = dayWeekday(dayId);
+  return cl.some(c => dayWeekday(c) === wd);
 }
 
 function isUsed(actId) {
