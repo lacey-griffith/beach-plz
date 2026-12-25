@@ -239,15 +239,26 @@ body {
   body.printing-all .print-all-view { display: block; }
   .print-all-view .list-card { margin-bottom: 14px; }
 }
+  /* Save status. Silent while everything is fine; only speaks up when it isn't. */
+  #saveStatus { position: fixed; right: 14px; bottom: 14px; z-index: 90;
+    display: none; align-items: center; gap: 7px; padding: 9px 13px;
+    border-radius: 999px; font-size: 12.5px; font-weight: 700;
+    box-shadow: 0 6px 20px rgba(0,0,0,.16); }
+  #saveStatus.on { display: flex; }
+  #saveStatus.busy { background: #eef6f7; color: #3b6b74; }
+  #saveStatus.err  { background: #fdeaea; color: #8f2f2f; }
+  #saveStatus button { border: 0; background: #8f2f2f; color: #fff; font: inherit;
+    font-size: 11.5px; padding: 4px 9px; border-radius: 999px; cursor: pointer; }
 </style>
 </head>
 <body>
+<div id="saveStatus" role="status" aria-live="polite"><span id="saveStatusText"></span></div>
 <div class="page">
 
   <!-- TOP ACTIONS -->
   <div class="top-actions">
     <a class="btn-back" href="/beach-plz/">← Back to Planner</a>
-    <button class="btn-print" onclick="printAllLists()">🖨 Print everyone's lists</button>
+    <button class="btn-print" onclick="printMyLists()">🖨 Print my list + shopping</button>
     <button class="btn-clear" onclick="clearAll()">↺ Clear all checks</button>
     <span style="font-size:10px;color:var(--muted);font-style:italic">Checks sync automatically across your devices</span>
   </div>
@@ -402,16 +413,69 @@ async function loadTripData() {
   } catch (e) { /* offline — lists become read-only for this session */ }
 }
 
+let _unsaved = 0;
+function setSaveState(state, detail) {
+  const el = document.getElementById('saveStatus');
+  const txt = document.getElementById('saveStatusText');
+  if (!el || !txt) return;
+  el.className = 'saveStatus';
+  if (state === 'ok') { el.classList.remove('on'); return; }
+  if (state === 'busy') {
+    // Only worth showing if it is taking long enough to notice.
+    txt.textContent = 'Saving…';
+    el.classList.add('on', 'busy');
+    return;
+  }
+  txt.textContent = detail || 'Not saved';
+  el.classList.add('on', 'err');
+  if (!el.querySelector('button')) {
+    const b = document.createElement('button');
+    b.textContent = 'Retry';
+    b.addEventListener('click', () => { setSaveState('ok'); saveRecord({}); });
+    el.appendChild(b);
+  }
+}
+
+// A change that hasn't reached the server yet shouldn't leave with the tab.
+window.addEventListener('beforeunload', (e) => {
+  if (_unsaved > 0) { e.preventDefault(); e.returnValue = ''; }
+});
+
 async function saveRecord(patch) {
   if (!_fullRecord) return; // never successfully loaded — don't risk overwriting
   Object.assign(_fullRecord, patch);
+  _unsaved++;
+  const slow = setTimeout(() => setSaveState('busy'), 600);
   try {
-    await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, {
+    const res = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(_fullRecord),
     });
-  } catch (e) { /* silent — will retry on next change */ }
+    clearTimeout(slow);
+    if (!res.ok) {
+      // fetch resolves for 4xx and 5xx, so without this check the change looked
+      // saved when the server had refused it.
+      if (res.status === 409) {
+        // Somebody saved first. Take their version, then say so rather than
+        // overwriting them.
+        await loadTripData();
+        renderPersonalSub(); renderPersonalItems(); renderMasterChecklist();
+        _unsaved = Math.max(0, _unsaved - 1);
+        setSaveState('err', 'Someone else saved first — reloaded');
+        return;
+      }
+      _unsaved = Math.max(0, _unsaved - 1);
+      setSaveState('err', `Not saved (${res.status})`);
+      return;
+    }
+    _unsaved = Math.max(0, _unsaved - 1);
+    setSaveState('ok');
+  } catch (e) {
+    clearTimeout(slow);
+    _unsaved = Math.max(0, _unsaved - 1);
+    setSaveState('err', 'Not saved — no connection');
+  }
 }
 function savePersonalLists() { saveRecord({ personalLists: PERSONAL_LISTS }); }
 function saveMasterChecklist() { saveRecord({ masterChecklist: MASTER_CHECKLIST }); }
@@ -671,28 +735,48 @@ function clearAll() {
   saveMasterChecklist();
 }
 
-function printAllLists() {
+// Prints your own packing list and the shared shopping list — never anyone
+// else's personal list. A packing list is private to the person it belongs to,
+// so the print view has no business reaching across the roster.
+function printMyLists() {
   const old = document.getElementById('printAllView');
   if (old) old.remove();
   const container = document.createElement('div');
   container.id = 'printAllView';
   container.className = 'print-all-view';
-  const peopleIds = PEOPLE.length ? PEOPLE.map(p => p.id) : (CURRENT_PERSON ? [CURRENT_PERSON] : []);
-  container.innerHTML = peopleIds.map(pid => {
-    const items = PERSONAL_LISTS[pid] || [];
-    const bySection = {};
-    items.forEach(it => { (bySection[it.section || 'Added Items'] ||= []).push(it); });
-    const sectionsHtml = Object.entries(bySection).map(([section, its]) => `
+
+  const who = CURRENT_PERSON;
+  const mine = who ? (PERSONAL_LISTS[who] || []) : [];
+  const bySection = {};
+  mine.forEach(it => { (bySection[it.section || 'Added Items'] ||= []).push(it); });
+  const mySections = Object.entries(bySection).map(([section, its]) => `
       <div class="list-section">
-        <h3>${section}</h3>
+        <h3>${escHtml(section)}</h3>
         ${its.map(it => `<div class="check-item"><input type="checkbox" ${it.checked ? 'checked' : ''} disabled><label>${it.html}</label></div>`).join('')}
       </div>`).join('');
+
+  // The shared shopping list, grouped the way the screen groups it.
+  const cols = (typeof MC_COLUMNS !== 'undefined' ? MC_COLUMNS : mcColumns());
+  const sharedSections = cols.map(col => {
+    const items = MASTER_CHECKLIST.filter(it => it.column === col.id);
+    if (!items.length) return '';
     return `
-      <div class="list-card">
-        <div class="list-card-header hc-teal"><h2>${personName(pid)}'s Packing List</h2></div>
-        ${sectionsHtml || '<div class="personal-empty">No items yet.</div>'}
+      <div class="list-section">
+        <h3>${escHtml(col.label)}</h3>
+        ${items.map(it => `<div class="check-item"><input type="checkbox" ${it.checked ? 'checked' : ''} disabled><label>${it.text}</label></div>`).join('')}
       </div>`;
   }).join('');
+
+  container.innerHTML = `
+      <div class="list-card">
+        <div class="list-card-header hc-teal"><h2>${escHtml(personName(who))}'s Packing List</h2></div>
+        ${mySections || '<div class="personal-empty">No items yet.</div>'}
+      </div>
+      <div class="list-card">
+        <div class="list-card-header hc-teal"><h2>Shopping &amp; Shared</h2></div>
+        ${sharedSections || '<div class="personal-empty">Nothing on the shared list yet.</div>'}
+      </div>`;
+
   document.body.appendChild(container);
   document.body.classList.add('printing-all');
   window.print();
