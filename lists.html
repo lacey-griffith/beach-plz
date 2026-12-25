@@ -447,6 +447,21 @@ let PERSONAL_LISTS = {}; // { [personId]: [{id, section, html, checked}] }
 let MASTER_CHECKLIST = []; // [{id, text, column, checked, section}] — same shared list as the main planner
 // Auto-detected from the same device identity used on the main planner (no manual switcher here).
 let CURRENT_PERSON = localStorage.getItem('portA_who') || null;
+
+// ── MEMBER TOKENS ─────────────────────────────────────────────────────────
+// Minted by join.html when someone claims their place from an invite link,
+// and stored per trip file. The Worker needs one on every private path, and
+// takes one on shared paths too when the trip is set to require it.
+const TOKENS_KEY = 'bp_members';
+function tokenFor(path) {
+  try { return (JSON.parse(localStorage.getItem(TOKENS_KEY) || '{}') || {})[path] || null; }
+  catch { return null; }
+}
+function authHeaders(extra = {}) {
+  const t = tokenFor(typeof TRIP_DATA_PATH !== 'undefined' ? TRIP_DATA_PATH : DATA_PATH);
+  return t ? Object.assign({}, extra, { Authorization: `Bearer ${t}` }) : Object.assign({}, extra);
+}
+
 let _fullRecord = null; // cached full trip record, so saves don't clobber other fields
 
 function applyRecord(record) {
@@ -468,7 +483,7 @@ function applyRecord(record) {
 
 async function loadTripData() {
   try {
-    const r = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`);
+    const r = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, { headers: authHeaders() });
     if (!r.ok) return;
     const { record } = await r.json();
     applyRecord(record);
@@ -511,7 +526,7 @@ async function saveRecord(patch) {
   try {
     const res = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(_fullRecord),
     });
     clearTimeout(slow);
@@ -1095,7 +1110,7 @@ function isEditingSomething() {
 async function pollRefresh() {
   if (document.hidden || isEditingSomething()) return;
   try {
-    const r = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`);
+    const r = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, { headers: authHeaders() });
     if (!r.ok) return;
     const { record } = await r.json();
     if (!record) return;

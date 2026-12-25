@@ -1461,6 +1461,18 @@ function renderAmbient(themeId) {
 
 // ── CONFIG ────────────────────────────────────────────────────────
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
+
+// ── MEMBER TOKENS ─────────────────────────────────────────────────────────
+// Minted by join.html when someone claims their place from an invite link.
+const TOKENS_KEY = 'bp_members';
+function tokenFor(path) {
+  try { return (JSON.parse(localStorage.getItem(TOKENS_KEY) || '{}') || {})[path] || null; }
+  catch { return null; }
+}
+function authHeaders(extra = {}) {
+  const t = tokenFor(DATA_PATH);
+  return t ? Object.assign({}, extra, { Authorization: `Bearer ${t}` }) : Object.assign({}, extra);
+}
 let DATA_PATH = _activeTrip.dataPath;
 
 // ── CONSTANTS ─────────────────────────────────────────────────────
@@ -1801,15 +1813,25 @@ function setSyncState(s) {
   if (lbl) lbl.textContent = s === 'busy' ? 'Saving...' : s === 'err' ? 'Sync error' : 'Live · synced';
 }
 
+// The last full record read from the server. The Worker REPLACES a record
+// with whatever is PUT, so sending only the keys this page knows about would
+// delete every other key — members and their PINs, the invite token, and the
+// packing lists of anyone who has not yet opened the Lists page. The planner
+// writes its own fields over the top of what it last read instead.
+let _fullRecord = null;
+
 async function saveBin() {
   setSyncState('busy');
   try {
-    const payload = { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes };
+    const mine = { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes };
+    const payload = Object.assign({}, _fullRecord || {}, mine);
+    delete payload._sha;
     const putRes = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
+    if (putRes.ok) Object.assign(_fullRecord || (_fullRecord = {}), payload);
     setSyncState(putRes.ok ? 'ok' : 'err');
   } catch { setSyncState('err'); }
 }
@@ -1892,12 +1914,15 @@ async function loadBin() {
   try {
     const headers = {};
     if (ui.lastEtag) headers['If-None-Match'] = ui.lastEtag;
-    const r = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, { headers });
+    const r = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, { headers: authHeaders(headers) });
     if (r.status === 304) { setSyncState('ok'); return; }
     if (!r.ok) return;
     const etag = r.headers.get('ETag');
     ui.lastEtag = etag;
     const { record } = await r.json();
+    // Keep the whole thing, not just the parts this page renders, so a save
+    // cannot drop a key that belongs to another page.
+    _fullRecord = record || {};
     adoptTripMeta(record.trip);
     if (record.placed) {
       const incomingCount = DAYS.reduce((sum, d) => sum + Object.keys(record.placed[d.id] || {}).length, 0);

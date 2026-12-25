@@ -1,0 +1,12 @@
+name = "beach-plz-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-24"
+
+# Secrets are NOT set here — they are stored on the Worker:
+#   npx wrangler secret put GITHUB_TOKEN
+#   npx wrangler secret put BEACH_TOKEN_SECRET
+# or dashboard → Workers & Pages → beach-plz-proxy → Settings → Variables.
+
+[vars]
+# Flip to "true" only once the client ships the redeem flow. See README.md.
+REQUIRE_AUTH = "false"
