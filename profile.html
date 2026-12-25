@@ -264,11 +264,17 @@ async function pinHash(pin, personId, tripId) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Letters and symbols are allowed, and case matters. Four digits is about
+// ten thousand guesses, which is nothing; a mixed-case passphrase is the
+// difference between a latch someone rattles and one they give up on.
 function askPin(label) {
   const v = window.prompt(label);
   if (v === null) return null;
   const t = v.trim();
-  if (!/^\d{4,8}$/.test(t)) { alert('A PIN is 4 to 8 digits.'); return undefined; }
+  if (t.length < 4 || t.length > 64) {
+    alert('Use between 4 and 64 characters. Letters, numbers and symbols all count, and capitals matter.');
+    return undefined;
+  }
   return t;
 }
 
@@ -300,7 +306,7 @@ function renderLockCard(entry, member, iAmOwner) {
   const isMe = ME && member.id === ME;
   const locked = !!member.pinHash;
   card.hidden = false;
-  $('lockState').textContent = locked ? '🔒 Profile locked with a PIN' : '🔓 Profile unlocked';
+  $('lockState').textContent = locked ? '🔒 Profile locked' : '🔓 Profile unlocked';
 
   const acts = $('lockActions');
   acts.innerHTML = '';
@@ -312,13 +318,14 @@ function renderLockCard(entry, member, iAmOwner) {
 
   if (!isMe && !iAmOwner) {
     $('lockNote').textContent = locked
-      ? 'Only they can change this PIN.'
-      : 'Only they can put a PIN on this profile.';
+      ? 'Only they can change this passcode.'
+      : 'Only they can put a passcode on this profile.';
     return;
   }
 
   $('lockNote').innerHTML = isMe
-    ? 'A PIN stops someone tapping your name on a shared phone. It is a latch, '
+    ? 'A passcode stops someone tapping your name on a shared phone. Letters and '
+      + 'capitals are allowed and make it far harder to guess. It is still a latch, '
       + 'not a lock: it will not stop anyone who knows their way around a browser.'
     : 'You are the organiser, so you can clear this lock if the PIN is forgotten. '
       + 'You cannot see it or set a new one — only they can do that.';
@@ -329,28 +336,28 @@ function renderLockCard(entry, member, iAmOwner) {
   };
 
   if (isMe) {
-    add(locked ? 'Change PIN' : 'Set a PIN', true, () => run(async () => {
+    add(locked ? 'Change passcode' : 'Set a passcode', true, () => run(async () => {
       if (locked) {
-        const cur = askPin('Enter your current PIN:');
+        const cur = askPin('Enter your current passcode:');
         if (cur === null || cur === undefined) return;
-        if (await pinHash(cur, member.id, entry.id) !== member.pinHash) throw new Error('that PIN did not match');
+        if (await pinHash(cur, member.id, entry.id) !== member.pinHash) throw new Error('that passcode did not match');
       }
-      const a = askPin('Choose a PIN (4–8 digits):');
+      const a = askPin('Choose a passcode (4–64 characters — letters, numbers, symbols; capitals matter):');
       if (a === null || a === undefined) return;
       const b = askPin('Type it once more:');
       if (b === null || b === undefined) return;
       if (a !== b) throw new Error('those two did not match');
       await saveLock(entry, member.id, await pinHash(a, member.id, entry.id));
     }));
-    if (locked) add('Remove PIN', false, () => run(async () => {
-      const cur = askPin('Enter your PIN to remove it:');
+    if (locked) add('Remove passcode', false, () => run(async () => {
+      const cur = askPin('Enter your passcode to remove it:');
       if (cur === null || cur === undefined) return;
       if (await pinHash(cur, member.id, entry.id) !== member.pinHash) throw new Error('that PIN did not match');
       await saveLock(entry, member.id, null);
     }));
   } else if (iAmOwner && locked) {
     add('Clear their lock', false, () => run(async () => {
-      if (!confirm(`Clear the PIN on ${member.name}'s profile? They can set a new one themselves.`)) return;
+      if (!confirm(`Clear the passcode on ${member.name}'s profile? They can set a new one themselves.`)) return;
       await saveLock(entry, member.id, null);
     }));
   }

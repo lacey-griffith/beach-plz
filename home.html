@@ -185,12 +185,13 @@ async function passesLock(who) {
   const name = (PEOPLE.find(p => p.id === who) || {}).name || 'this profile';
   for (let tries = 3; tries > 0; tries--) {
     const pin = window.prompt(
-      `${name} locked this profile.\nEnter their PIN${tries < 3 ? `  (${tries} left)` : ''}:`);
+      `${name} locked this profile.\nEnter their passcode${tries < 3 ? `  (${tries} left)` : ''}:`);
     if (pin === null) return false;
+    // Trimmed, but NOT lower-cased: capitals are part of the passcode.
     const got = await pinHash(pin.trim(), who, (TRIP && TRIP.id) || '');
     if (got === want) return true;
   }
-  alert('That PIN did not match.');
+  alert('That passcode did not match.');
   return false;
 }
 
@@ -247,7 +248,7 @@ if (saved && PEOPLE.some(p => p.id === saved)) {
   loadLocks().then(() => {
     Object.keys(LOCKS).forEach(id => {
       const el = document.querySelector(`[data-sub-for="${CSS.escape(id)}"]`);
-      if (el) el.textContent = '🔒 PIN required';
+      if (el) el.textContent = '🔒 Passcode required';
     });
   });
 }
