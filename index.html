@@ -1078,9 +1078,9 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
   <!-- DINNER PLANNING + SHOPPING LISTS -->
   <div class="dinner-outer">
-    <button class="carousel-arrow carousel-arrow-l" id="dinnerPrevBtn" onclick="navDay(-1)" aria-label="Previous day">‹</button>
+    <button class="carousel-arrow carousel-arrow-l" id="dinnerPrevBtn" onclick="navDay(-1)" aria-label="Previous day" hidden>‹</button>
     <div class="dinner-section" id="dinnerSection"></div>
-    <button class="carousel-arrow carousel-arrow-r" id="dinnerNextBtn" onclick="navDay(1)" aria-label="Next day">›</button>
+    <button class="carousel-arrow carousel-arrow-r" id="dinnerNextBtn" onclick="navDay(1)" aria-label="Next day" hidden>›</button>
   </div>
 
   <!-- MASTER CHECKLIST: house + food packing, drag between columns to assign -->
@@ -1937,6 +1937,7 @@ async function loadBin() {
     if (record.hiddenBase) state.hiddenBase = record.hiddenBase;
     if (record.condoInfo)  state.condoInfo  = { ...state.condoInfo, ...record.condoInfo };
     if (record.meals) {
+      migrateSnacks(record.meals);
       DAYS.forEach(d => {
         state.meals[d.id] = record.meals[d.id] || state.meals[d.id] || newDayMeals();
       });
@@ -3385,13 +3386,28 @@ function openChecklistActionSheet(itemId) {
 // window (see getMealActivity) — no manual entry. The only thing you set
 // by hand is whether the ingredients have been logged on the All column.
 function newMealSlot() { return { items: [] }; }
-function newDayMeals() { return { breakfast: newMealSlot(), lunch: newMealSlot(), dinner: newMealSlot(), snacks: newMealSlot() }; }
+function newDayMeals() { return { breakfast: newMealSlot(), lunch: newMealSlot(), dinner: newMealSlot() }; }
 const MEAL_SLOTS = [
   { key: 'breakfast', label: 'Breakfast' },
   { key: 'lunch', label: 'Lunch' },
   { key: 'dinner', label: 'Dinner' },
-  { key: 'snacks', label: 'Snacks + Drinks' },
 ];
+// Snacks + Drinks is gone, but anything already in it is not: it moves to that
+// day's dinner rather than becoming invisible in a slot nothing renders.
+function migrateSnacks(meals) {
+  if (!meals || typeof meals !== 'object') return meals;
+  Object.values(meals).forEach(day => {
+    if (!day || !day.snacks) return;
+    const stray = Array.isArray(day.snacks.items) ? day.snacks.items : [];
+    if (stray.length) {
+      if (!day.dinner) day.dinner = newMealSlot();
+      if (!Array.isArray(day.dinner.items)) day.dinner.items = [];
+      day.dinner.items = day.dinner.items.concat(stray);
+    }
+    delete day.snacks;
+  });
+  return meals;
+}
 function escAttr(str) { return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
 function escHtml(str) { return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
@@ -3429,7 +3445,12 @@ function renderMeals() {
   if (!container) return;
   container.innerHTML = '';
   const desktop = isDesktop();
-  const daysToRender = DAYS; // all days always present — mobile scrolls/swipes between them
+  // Desktop keeps a column per day. On a phone the meal card follows the day
+  // the calendar is showing, instead of being a second slider of its own that
+  // you had to swipe separately and that drifted out of step with the tabs.
+  const daysToRender = desktop
+    ? DAYS
+    : DAYS.filter(d => d.id === ui.curDay).concat(DAYS.some(d => d.id === ui.curDay) ? [] : DAYS.slice(0, 1));
   if (desktop) {
     container.style.display = 'grid';
     container.style.gridTemplateColumns = `repeat(${daysToRender.length}, minmax(0, 1fr))`;
@@ -3438,12 +3459,12 @@ function renderMeals() {
     container.style.overflowX = '';
     container.style.scrollSnapType = '';
   } else {
-    container.style.display = 'flex';
+    container.style.display = 'block';
     container.style.gridTemplateColumns = '';
     container.style.gap = '0';
     container.style.justifyContent = '';
-    container.style.overflowX = 'auto';
-    container.style.scrollSnapType = 'x mandatory';
+    container.style.overflowX = '';          // no second slider to get lost in
+    container.style.scrollSnapType = '';
   }
   daysToRender.forEach(day => {
     const dayMeals = state.meals[day.id] || (state.meals[day.id] = newDayMeals());
@@ -3452,7 +3473,7 @@ function renderMeals() {
     card.className = 'dinner-card';
     card.dataset.dayId = day.id;
     if (desktop) { card.style.maxWidth = 'none'; card.style.flex = ''; card.style.scrollSnapAlign = ''; }
-    else { card.style.maxWidth = 'none'; card.style.flex = '0 0 100%'; card.style.scrollSnapAlign = 'center'; }
+    else { card.style.maxWidth = 'none'; card.style.flex = ''; card.style.scrollSnapAlign = ''; }
 
     card.innerHTML = `
       <div class="dinner-hdr">
@@ -3524,21 +3545,8 @@ function renderMeals() {
     addInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitAdd(); } });
   });
 
-  if (!desktop) {
-    scrollCarouselToDay(container, ui.curDay, '.dinner-card');
-    let dinnerScrollTimer = null;
-    container.addEventListener('scroll', () => {
-      clearTimeout(dinnerScrollTimer);
-      dinnerScrollTimer = setTimeout(() => {
-        const closest = findCenteredDay(container, '.dinner-card');
-        if (closest && closest !== ui.curDay) {
-          ui.curDay = closest;
-          highlightDayTab(closest); updateCarouselArrows();
-          syncCalendarToDay(closest);
-        }
-      }, 120);
-    }, { passive: true });
-  }
+  // Nothing to sync any more: on a phone this renders the one day the
+  // calendar is on, and the day tabs and arrows already drive that.
 }
 function findCenteredDay(container, itemSelector) {
   const rect = container.getBoundingClientRect();
@@ -4089,7 +4097,7 @@ async function submitNewTrip() {
         breakfast: { out: false, plan: '', addedToAll: false, items: [], venue: { name: '', menu: '', phone: '', notes: '' } },
         lunch: { out: false, plan: '', addedToAll: false, items: [], venue: { name: '', menu: '', phone: '', notes: '' } },
         dinner: { out: false, plan: '', addedToAll: false, items: [], venue: { name: '', menu: '', phone: '', notes: '' } },
-        snacks: { out: false, plan: '', addedToAll: false, items: [], venue: { name: '', menu: '', phone: '', notes: '' } },
+
       }])),
       masterChecklist: [],
       enrichment: {},
