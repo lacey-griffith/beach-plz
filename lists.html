@@ -292,6 +292,19 @@ body {
       </div>
     </div>
 
+    <!-- MY PRIVATE SHOPPING — its own per-person file, never the shared record -->
+    <div class="list-card" id="privateCard">
+      <div class="list-card-header hc-teal">
+        <h2>My Private Shopping</h2>
+      </div>
+      <div class="personal-sub" id="privateSub"></div>
+      <div id="privateItems"></div>
+      <div class="personal-add-row">
+        <input type="text" id="privateAddInput" placeholder="Add something just for you…" />
+        <button type="button" id="privateAddBtn">+</button>
+      </div>
+    </div>
+
     <!-- SHOPPING & PACKING (synced live with the main planner's checklist) -->
     <div class="list-card">
       <div class="list-card-header hc-turtle">
@@ -578,6 +591,106 @@ function startEditPersonalItem(item, labelEl) {
   });
 }
 
+// ── MY PRIVATE SHOPPING ───────────────────────────────────────────────────
+// Kept in its own file, <trip>--private-<person>.json, rather than a field of
+// the shared record: a "private" list inside the record everyone fetches is
+// only private in the UI. Separate files are what let the Worker refuse one
+// person's file to everybody else.
+let PRIVATE_ITEMS = [];
+let _privateLoadedFor = null;
+
+function privatePathFor(personId) {
+  if (!personId) return null;
+  const base = TRIP_DATA_PATH.replace(/\.json$/, '');
+  return `${base}--private-${personId}.json`;
+}
+
+async function loadPrivateList() {
+  const path = privatePathFor(CURRENT_PERSON);
+  if (!path) { PRIVATE_ITEMS = []; return; }
+  try {
+    const r = await fetch(`${PROXY_BASE}/data/${path}`, { headers: typeof authHeaders === 'function' ? authHeaders() : {} });
+    if (r.status === 404) { PRIVATE_ITEMS = []; _privateLoadedFor = CURRENT_PERSON; return; }
+    if (!r.ok) { PRIVATE_ITEMS = []; return; }   // leave _privateLoadedFor unset: don't save over it
+    const { record } = await r.json();
+    PRIVATE_ITEMS = Array.isArray(record && record.items) ? record.items : [];
+    _privateLoadedFor = CURRENT_PERSON;
+  } catch (e) {
+    PRIVATE_ITEMS = [];
+  }
+}
+
+async function savePrivateList() {
+  const path = privatePathFor(CURRENT_PERSON);
+  // Never write before a successful read for this same person, or a failed
+  // load would blank a list that is really there.
+  if (!path || _privateLoadedFor !== CURRENT_PERSON) return;
+  _unsaved++;
+  const slow = setTimeout(() => setSaveState('busy'), 600);
+  try {
+    const res = await fetch(`${PROXY_BASE}/data/${path}`, {
+      method: 'PUT',
+      headers: Object.assign({ 'Content-Type': 'application/json' },
+        typeof authHeaders === 'function' ? authHeaders() : {}),
+      body: JSON.stringify({ items: PRIVATE_ITEMS }),
+    });
+    clearTimeout(slow);
+    _unsaved = Math.max(0, _unsaved - 1);
+    setSaveState(res.ok ? 'ok' : 'err', res.ok ? '' : `Private list not saved (${res.status})`);
+  } catch (e) {
+    clearTimeout(slow);
+    _unsaved = Math.max(0, _unsaved - 1);
+    setSaveState('err', 'Private list not saved — no connection');
+  }
+}
+
+function renderPrivateList() {
+  const sub = document.getElementById('privateSub');
+  const el = document.getElementById('privateItems');
+  if (!el) return;
+  if (sub) {
+    sub.textContent = CURRENT_PERSON
+      ? `Only ${personName(CURRENT_PERSON)} — kept out of the trip's shared list`
+      : 'Pick who you are to use this';
+  }
+  if (!PRIVATE_ITEMS.length) {
+    el.innerHTML = '<div class="personal-empty">Nothing here yet — this list is yours alone.</div>';
+    return;
+  }
+  el.innerHTML = PRIVATE_ITEMS.map(it => `
+    <div class="check-item">
+      <input type="checkbox" data-priv="${escHtml(it.id)}" ${it.checked ? 'checked' : ''}>
+      <label>${it.html}</label>
+      <button class="item-del" data-privdel="${escHtml(it.id)}" title="Remove">×</button>
+    </div>`).join('');
+  el.querySelectorAll('[data-priv]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const it = PRIVATE_ITEMS.find(x => x.id === cb.dataset.priv);
+      if (it) { it.checked = cb.checked; savePrivateList(); }
+    });
+  });
+  el.querySelectorAll('[data-privdel]').forEach(b => {
+    b.addEventListener('click', () => {
+      PRIVATE_ITEMS = PRIVATE_ITEMS.filter(x => x.id !== b.dataset.privdel);
+      renderPrivateList();
+      savePrivateList();
+    });
+  });
+}
+
+function addPrivateItem() {
+  const input = document.getElementById('privateAddInput');
+  const text = input.value.trim();
+  if (!text) return;
+  PRIVATE_ITEMS.push({
+    id: 'v' + Date.now() + Math.random().toString(36).slice(2, 6),
+    html: escHtml(text), checked: false,
+  });
+  input.value = '';
+  renderPrivateList();
+  savePrivateList();
+}
+
 function addPersonalItem() {
   const input = document.getElementById('personalAddInput');
   const text = input.value.trim();
@@ -811,12 +924,19 @@ async function pollRefresh() {
   renderTripHeader(); // paint from the manifest first, so it still shows offline
   await loadTripData();
   renderTripHeader();
+  // After loadTripData, because the private file's name depends on who you are.
+  await loadPrivateList();
+  renderPrivateList();
   renderPersonalSub();
   renderPersonalItems();
   renderMasterChecklist();
   setInterval(pollRefresh, 20000);
 })();
 
+document.getElementById('privateAddBtn').addEventListener('click', addPrivateItem);
+document.getElementById('privateAddInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addPrivateItem();
+});
 document.getElementById('personalAddBtn').addEventListener('click', addPersonalItem);
 document.getElementById('personalAddInput').addEventListener('keydown', e => {
   if (e.key === 'Enter') addPersonalItem();
