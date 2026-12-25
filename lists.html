@@ -258,7 +258,7 @@ body {
   <!-- TOP ACTIONS -->
   <div class="top-actions">
     <a class="btn-back" href="/beach-plz/">← Back to Planner</a>
-    <button class="btn-print" onclick="printAllLists()">🖨 Print everyone's lists</button>
+    <button class="btn-print" onclick="printMyLists()">🖨 Print my list + shopping</button>
     <button class="btn-clear" onclick="clearAll()">↺ Clear all checks</button>
     <span style="font-size:10px;color:var(--muted);font-style:italic">Checks sync automatically across your devices</span>
   </div>
@@ -735,28 +735,48 @@ function clearAll() {
   saveMasterChecklist();
 }
 
-function printAllLists() {
+// Prints your own packing list and the shared shopping list — never anyone
+// else's personal list. A packing list is private to the person it belongs to,
+// so the print view has no business reaching across the roster.
+function printMyLists() {
   const old = document.getElementById('printAllView');
   if (old) old.remove();
   const container = document.createElement('div');
   container.id = 'printAllView';
   container.className = 'print-all-view';
-  const peopleIds = PEOPLE.length ? PEOPLE.map(p => p.id) : (CURRENT_PERSON ? [CURRENT_PERSON] : []);
-  container.innerHTML = peopleIds.map(pid => {
-    const items = PERSONAL_LISTS[pid] || [];
-    const bySection = {};
-    items.forEach(it => { (bySection[it.section || 'Added Items'] ||= []).push(it); });
-    const sectionsHtml = Object.entries(bySection).map(([section, its]) => `
+
+  const who = CURRENT_PERSON;
+  const mine = who ? (PERSONAL_LISTS[who] || []) : [];
+  const bySection = {};
+  mine.forEach(it => { (bySection[it.section || 'Added Items'] ||= []).push(it); });
+  const mySections = Object.entries(bySection).map(([section, its]) => `
       <div class="list-section">
-        <h3>${section}</h3>
+        <h3>${escHtml(section)}</h3>
         ${its.map(it => `<div class="check-item"><input type="checkbox" ${it.checked ? 'checked' : ''} disabled><label>${it.html}</label></div>`).join('')}
       </div>`).join('');
+
+  // The shared shopping list, grouped the way the screen groups it.
+  const cols = (typeof MC_COLUMNS !== 'undefined' ? MC_COLUMNS : mcColumns());
+  const sharedSections = cols.map(col => {
+    const items = MASTER_CHECKLIST.filter(it => it.column === col.id);
+    if (!items.length) return '';
     return `
-      <div class="list-card">
-        <div class="list-card-header hc-teal"><h2>${personName(pid)}'s Packing List</h2></div>
-        ${sectionsHtml || '<div class="personal-empty">No items yet.</div>'}
+      <div class="list-section">
+        <h3>${escHtml(col.label)}</h3>
+        ${items.map(it => `<div class="check-item"><input type="checkbox" ${it.checked ? 'checked' : ''} disabled><label>${it.text}</label></div>`).join('')}
       </div>`;
   }).join('');
+
+  container.innerHTML = `
+      <div class="list-card">
+        <div class="list-card-header hc-teal"><h2>${escHtml(personName(who))}'s Packing List</h2></div>
+        ${mySections || '<div class="personal-empty">No items yet.</div>'}
+      </div>
+      <div class="list-card">
+        <div class="list-card-header hc-teal"><h2>Shopping &amp; Shared</h2></div>
+        ${sharedSections || '<div class="personal-empty">Nothing on the shared list yet.</div>'}
+      </div>`;
+
   document.body.appendChild(container);
   document.body.classList.add('printing-all');
   window.print();
