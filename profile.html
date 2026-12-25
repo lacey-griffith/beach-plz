@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Profile · beach-plz</title>
+<style>
+:root {
+  --ocean: #0a7a6d; --ocean-d: #0b5f5f; --ocean-l: #0e8877;
+  --teal: #0e7a6d; --mint: #e2f3e8; --coral: #e8896a; --coral-d: #a04b31;
+  --sand: #f3ead6; --tan: #f7efdd; --tan-d: #cdbf9f; --sky: #dcf0f5;
+  --amber: #d99b3f; --amber-d: #8a5a1c; --amber-bg: #fbeed7;
+  --berry: #c96f8a; --berry-d: #964261; --berry-bg: #f8e6ec;
+  --green: #57a86f; --green-d: #2f6a48; --green-bg: #e6f2eb;
+  --blue: #56a9bd; --blue-d: #2a6b7c; --blue-bg: #dcf0f5;
+  --text: #143434; --muted: #5c6b66; --border: #ece2ca; --white: #fff;
+  --font-body: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; font-family: var(--font-body); color: var(--text);
+  background: linear-gradient(170deg, var(--sky) 0%, var(--sand) 55%, var(--tan) 100%);
+  min-height: 100vh; padding: 0 0 48px;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 720px; margin: 0 auto; padding: 0 16px; }
+.topbar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 16px 6px; max-width: 720px; margin: 0 auto;
+}
+.topbar a {
+  color: var(--ocean-d); text-decoration: none; font-weight: 800; font-size: 13px;
+  padding: 7px 12px; border-radius: 999px; background: rgba(255,255,255,.65);
+}
+.topbar a:hover { background: var(--white); }
+.spacer { flex: 1; }
+
+/* ── Who this is ─────────────────────────────────────────────── */
+.hero {
+  display: flex; align-items: center; gap: 16px; margin: 10px 0 18px;
+  background: var(--white); border: 1.5px solid var(--border); border-radius: 20px;
+  padding: 18px; box-shadow: 0 8px 22px rgba(10,122,109,.08);
+}
+.avatar {
+  flex: 0 0 auto; width: 68px; height: 68px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--white);
+  font-size: 30px; font-weight: 900; letter-spacing: -.02em;
+  box-shadow: inset 0 -3px 8px rgba(0,0,0,.14);
+}
+.who-name { font-size: 24px; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; }
+.who-sub { font-size: 12.5px; color: var(--muted); font-weight: 650; margin-top: 4px; }
+
+/* ── Numbers ─────────────────────────────────────────────────── */
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+.stat {
+  background: var(--white); border: 1.5px solid var(--border); border-radius: 16px;
+  padding: 13px 10px; text-align: center;
+}
+.stat-n { font-size: 25px; font-weight: 900; color: var(--ocean); line-height: 1; letter-spacing: -.02em; }
+.stat-l { font-size: 9.5px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; margin-top: 5px; }
+
+h2.sec {
+  font-size: 11px; font-weight: 850; color: var(--ocean-d); letter-spacing: .09em;
+  text-transform: uppercase; margin: 22px 0 10px;
+}
+
+/* ── A badge per trip ────────────────────────────────────────── */
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 11px; }
+.badge {
+  position: relative; overflow: hidden;
+  background: var(--white); border: 1.5px solid var(--border); border-radius: 18px;
+  padding: 15px 13px; text-align: center; text-decoration: none; color: inherit;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.badge:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(10,122,109,.13); }
+.badge-ring {
+  width: 54px; height: 54px; margin: 0 auto 9px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 26px;
+  box-shadow: inset 0 -3px 7px rgba(0,0,0,.1);
+}
+.badge-name { font-size: 13.5px; font-weight: 850; letter-spacing: -.01em; }
+.badge-meta { font-size: 10.5px; color: var(--muted); font-weight: 650; margin-top: 3px; line-height: 1.35; }
+.badge-role {
+  display: inline-block; margin-top: 7px; font-size: 8.5px; font-weight: 850;
+  text-transform: uppercase; letter-spacing: .07em;
+  padding: 3px 8px; border-radius: 999px; background: var(--mint); color: var(--ocean-d);
+}
+.badge-offline { background: var(--amber-bg); color: var(--amber-d); }
+
+/* ── Milestones ──────────────────────────────────────────────── */
+.marks { display: flex; flex-wrap: wrap; gap: 8px; }
+.mark {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--white); border: 1.5px solid var(--border); border-radius: 999px;
+  padding: 8px 13px; font-size: 11.5px; font-weight: 800;
+}
+.mark span.ico { font-size: 14px; }
+
+.empty {
+  background: var(--white); border: 1.5px dashed var(--tan-d); border-radius: 18px;
+  padding: 26px 18px; text-align: center; color: var(--muted);
+  font-size: 13px; font-weight: 650;
+}
+.empty a { color: var(--ocean); font-weight: 850; }
+.note { font-size: 11px; color: var(--muted); margin-top: 14px; line-height: 1.5; }
+.people-switch { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.people-switch button {
+  border: 1.5px solid var(--border); background: var(--white); color: var(--text);
+  font: inherit; font-size: 11.5px; font-weight: 800; padding: 6px 12px;
+  border-radius: 999px; cursor: pointer;
+}
+.people-switch button.on { background: var(--ocean); color: var(--white); border-color: var(--ocean); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a href="index.html">← Planner</a>
+  <a href="lists.html">Lists</a>
+  <div class="spacer"></div>
+</div>
+
+<div class="wrap">
+  <div class="hero">
+    <div class="avatar" id="avatar">?</div>
+    <div>
+      <div class="who-name" id="whoName">…</div>
+      <div class="who-sub" id="whoSub"></div>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-n" id="statTrips">–</div><div class="stat-l">Trips</div></div>
+    <div class="stat"><div class="stat-n" id="statNights">–</div><div class="stat-l">Nights away</div></div>
+    <div class="stat"><div class="stat-n" id="statPlaces">–</div><div class="stat-l">Places</div></div>
+  </div>
+
+  <div id="marksWrap" style="display:none">
+    <h2 class="sec">Milestones</h2>
+    <div class="marks" id="marks"></div>
+  </div>
+
+  <h2 class="sec">Trip badges</h2>
+  <div id="badgesWrap"></div>
+
+  <div class="note" id="note"></div>
+
+  <h2 class="sec" id="switchHead" style="display:none">Someone else on this device</h2>
+  <div class="people-switch" id="peopleSwitch"></div>
+</div>
+
+<script>
+const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
+const TRIPS_KEY = 'beachplz_trips';
+const WHO_KEY = 'portA_who';
+const TOKENS_KEY = 'bp_members';
+
+const $ = (id) => document.getElementById(id);
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function shade(hex, pct) {
+  let h = String(hex || '#1B7A8A').replace('#', '');
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  const num = parseInt(h, 16);
+  if (Number.isNaN(num)) return '#1B7A8A';
+  const cl = (v) => Math.min(255, Math.max(0, v + Math.round(2.55 * pct)));
+  const r = cl(num >> 16), g = cl((num >> 8) & 0xff), b = cl(num & 0xff);
+  return '#' + (0x1000000 + r * 0x10000 + g * 0x100 + b).toString(16).slice(1);
+}
+function manifest() {
+  try { return JSON.parse(localStorage.getItem(TRIPS_KEY) || 'null') || []; }
+  catch { return []; }
+}
+function tokenFor(path) {
+  try { return (JSON.parse(localStorage.getItem(TOKENS_KEY) || '{}') || {})[path] || null; }
+  catch { return null; }
+}
+function nightsBetween(a, b) {
+  if (!a || !b) return 0;
+  const n = Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+  return n > 0 ? n : 0;
+}
+// A trip over New Year ends in a different year from the one it starts in,
+// so the year can only be left off the start when both match.
+function fmtRange(a, b) {
+  if (!a) return '';
+  const f = (d) => new Date(d + 'T12:00:00')
+    .toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const y = (d) => new Date(d + 'T12:00:00').getFullYear();
+  if (!b) return `${f(a)} ${y(a)}`;
+  return y(a) === y(b) ? `${f(a)} – ${f(b)} ${y(a)}` : `${f(a)} ${y(a)} – ${f(b)} ${y(b)}`;
+}
+
+// Who the page is about: ?who= wins, else whoever is remembered on this device.
+const askedFor = new URLSearchParams(location.search).get('who');
+let WHO = askedFor || localStorage.getItem(WHO_KEY) || null;
+
+// A person is the same person across trips when the id matches — ids are
+// derived from the name the same way everywhere — or, failing that, when the
+// name does. Two trips that spell someone differently stay separate, which is
+// the safer error: it under-counts rather than merging two people.
+function matches(member, who, whoName) {
+  if (!member) return false;
+  if (who && member.id === who) return true;
+  if (whoName && String(member.name || '').trim().toLowerCase() === whoName) return true;
+  return false;
+}
+
+async function fetchTrip(entry) {
+  if (!entry.dataPath) return null;
+  try {
+    const token = tokenFor(entry.dataPath);
+    const res = await fetch(`${PROXY_BASE}/data/${encodeURIComponent(entry.dataPath)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) return null;
+    const { record } = await res.json();
+    return record || null;
+  } catch { return null; }
+}
+
+function rosterOf(record, entry) {
+  if (record) {
+    if (Array.isArray(record.members) && record.members.length) return record.members;
+    if (Array.isArray(record.people) && record.people.length) return record.people;
+  }
+  // Nothing on record: fall back to the crew names on the manifest, so the page
+  // still works offline.
+  return (Array.isArray(entry.crew) ? entry.crew : []).map((name, i) => ({
+    id: String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, ''),
+    name, color: null,
+  }));
+}
+
+function renderEmpty(msg) {
+  $('badgesWrap').innerHTML = `<div class="empty">${msg}</div>`;
+  $('statTrips').textContent = '0';
+  $('statNights').textContent = '0';
+  $('statPlaces').textContent = '0';
+}
+
+function renderPerson(name, color, trips, offlineCount) {
+  const c = color || '#1B7A8A';
+  $('avatar').textContent = (String(name || '?').trim()[0] || '?').toUpperCase();
+  $('avatar').style.background = `linear-gradient(150deg, ${shade(c, 28)}, ${shade(c, -16)})`;
+  $('whoName').textContent = name || 'Someone';
+  document.title = `${name || 'Profile'} · beach-plz`;
+
+  const nights = trips.reduce((n, t) => n + nightsBetween(t.startDate, t.endDate), 0);
+  const places = new Set(trips.map(t => (t.location || t.name || '').trim()).filter(Boolean));
+  $('statTrips').textContent = String(trips.length);
+  $('statNights').textContent = String(nights);
+  $('statPlaces').textContent = String(places.size);
+  $('whoSub').textContent = trips.length
+    ? `${trips.length} trip${trips.length === 1 ? '' : 's'} with the crew`
+    : 'No trips on this device yet';
+
+  // Milestones, from the trips above and nothing else.
+  const marks = [];
+  if (trips.length === 1) marks.push(['🌅', 'First trip']);
+  if (trips.length >= 2) marks.push(['🧭', `${trips.length} trips`]);
+  if (nights >= 7) marks.push(['🌙', `${nights} nights away`]);
+  if (places.size >= 2) marks.push(['🗺', `${places.size} places`]);
+  if (trips.some(t => t.role === 'owner')) marks.push(['⚓', 'Trip organiser']);
+  if (marks.length) {
+    $('marksWrap').style.display = '';
+    $('marks').innerHTML = marks
+      .map(([i, l]) => `<div class="mark"><span class="ico">${i}</span>${escHtml(l)}</div>`).join('');
+  }
+
+  if (!trips.length) {
+    renderEmpty(`Nothing to show yet. <a href="index.html">Open the planner</a> to set up a trip.`);
+    return;
+  }
+
+  // Newest first: a profile reads better starting from the most recent.
+  const sorted = trips.slice().sort((a, b) => String(b.startDate || '').localeCompare(String(a.startDate || '')));
+  $('badgesWrap').innerHTML = `<div class="badges">${sorted.map(t => {
+    const tc = t.color || c;
+    const n = nightsBetween(t.startDate, t.endDate);
+    return `
+      <a class="badge" href="index.html">
+        <div class="badge-ring" style="background:linear-gradient(150deg, ${escHtml(shade(tc, 30))}, ${escHtml(shade(tc, -14))})">${escHtml(t.emoji || '🌊')}</div>
+        <div class="badge-name">${escHtml(t.name || 'Trip')}</div>
+        <div class="badge-meta">${escHtml(t.location || '')}${t.location && t.startDate ? '<br>' : ''}${escHtml(fmtRange(t.startDate, t.endDate))}${n ? `<br>${n} night${n === 1 ? '' : 's'}` : ''}</div>
+        ${t.role === 'owner' ? '<div class="badge-role">Organiser</div>' : ''}
+        ${t.offline ? '<div class="badge-role badge-offline">From this device</div>' : ''}
+      </a>`;
+  }).join('')}</div>`;
+
+  if (offlineCount) {
+    $('note').textContent = offlineCount === trips.length
+      ? 'Offline — these come from this device, so dates or crew may be out of date.'
+      : `${offlineCount} of these couldn't be fetched, so their details come from this device.`;
+  }
+}
+
+function renderSwitch(allPeople) {
+  if (allPeople.length < 2) return;
+  $('switchHead').style.display = '';
+  $('peopleSwitch').innerHTML = allPeople.map(p =>
+    `<button data-who="${escHtml(p.id)}" class="${p.id === WHO ? 'on' : ''}">${escHtml(p.name)}</button>`
+  ).join('');
+  $('peopleSwitch').querySelectorAll('[data-who]').forEach(b => {
+    b.addEventListener('click', () => {
+      location.search = '?who=' + encodeURIComponent(b.dataset.who);
+    });
+  });
+}
+
+async function start() {
+  const trips = manifest();
+  if (!trips.length) {
+    $('whoName').textContent = 'No trips yet';
+    renderEmpty('This device has no trips on it. <a href="index.html">Open the planner</a> to start one.');
+    return;
+  }
+
+  const records = await Promise.all(trips.map(fetchTrip));
+
+  // Resolve the name once, from whichever trip knows this person, so the header
+  // is right even if the first trip doesn't have them.
+  let whoName = null, whoColor = null;
+  const everyone = new Map();
+  trips.forEach((entry, i) => {
+    rosterOf(records[i], entry).forEach(m => {
+      if (!m || !m.id) return;
+      if (!everyone.has(m.id)) everyone.set(m.id, { id: m.id, name: m.name, color: m.color });
+      if (m.id === WHO) { whoName = whoName || m.name; whoColor = whoColor || m.color; }
+    });
+  });
+  if (!WHO && everyone.size) WHO = [...everyone.keys()][0];
+  if (!whoName && WHO && everyone.has(WHO)) {
+    whoName = everyone.get(WHO).name;
+    whoColor = everyone.get(WHO).color;
+  }
+  const nameKey = whoName ? String(whoName).trim().toLowerCase() : null;
+
+  let offlineCount = 0;
+  const mine = [];
+  trips.forEach((entry, i) => {
+    const record = records[i];
+    const roster = rosterOf(record, entry);
+    const me = roster.find(m => matches(m, WHO, nameKey));
+    if (!me) return;
+    if (!record) offlineCount++;
+    const meta = (record && record.trip) || {};
+    mine.push({
+      name: meta.name || entry.name,
+      emoji: meta.emoji || entry.emoji,
+      location: meta.location || entry.location,
+      startDate: meta.startDate || entry.startDate,
+      endDate: meta.endDate || entry.endDate,
+      color: me.color,
+      role: me.role || null,
+      offline: !record,
+    });
+  });
+
+  renderPerson(whoName || WHO, whoColor, mine, offlineCount);
+  renderSwitch([...everyone.values()]);
+}
+
+start();
+</script>
+</body>
+</html>
