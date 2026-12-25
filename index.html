@@ -2030,9 +2030,15 @@ function startPolling() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshFromRemote(); });
 
 // ── WHO ───────────────────────────────────────────────────────────
-function setWho(who) {
+// `persist: false` is for the call on boot, which is only applying what is
+// already stored. Without it, booting with no identity read DELETED the stored
+// one — turning a momentary miss into a permanent sign-out. Only an explicit
+// choice should write, and only an explicit sign-out should clear.
+function setWho(who, { persist = true } = {}) {
   ui.currentWho = who;
-  if (who) localStorage.setItem('portA_who', who); else localStorage.removeItem('portA_who');
+  if (persist) {
+    if (who) localStorage.setItem('portA_who', who); else localStorage.removeItem('portA_who');
+  }
   document.body.classList.toggle('has-active', !!who);
   document.body.style.setProperty('--active-c', who ? personColor(who) : 'var(--ocean)');
   updateChatPlaceholder();
@@ -4327,7 +4333,8 @@ const Ambient = {
 // ── INIT ──────────────────────────────────────────────────────────
 hydrateHeader();
 setSyncState('busy');
-setWho(ui.currentWho);
+// Applying what is already stored — must not write, and must not clear.
+setWho(ui.currentWho, { persist: false });
 CONDO_FIELDS.forEach(([elId, field]) => {
   const el = document.getElementById(elId);
   if (el) el.addEventListener('change', e => saveCondoField(field, e.target.value));
