@@ -1955,11 +1955,36 @@ async function loadBin() {
   } catch { /* silent on poll errors */ }
 }
 
+// renderAll() rebuilds whole containers with innerHTML = '', which throws away
+// any field being typed inside them. A refresh that would land mid-edit waits
+// for the field to be left rather than being dropped, so remote changes still
+// arrive — just a moment later.
+let _refreshPending = false;
+function isTypingInBoard() {
+  const ae = document.activeElement;
+  if (!ae) return false;
+  return ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable === true;
+}
+function refreshFromRemote() {
+  if (isTypingInBoard()) { _refreshPending = true; return; }
+  loadBin();
+}
+// Tabbing from one field to the next fires focusout before focusin, so give the
+// next field a moment to take focus before deciding the edit is over.
+document.addEventListener('focusout', () => {
+  if (!_refreshPending) return;
+  setTimeout(() => {
+    if (!_refreshPending || isTypingInBoard()) return;
+    _refreshPending = false;
+    loadBin();
+  }, 200);
+});
+
 function startPolling() {
   clearInterval(ui.pollTimer);
-  ui.pollTimer = setInterval(() => { if (!document.hidden) loadBin(); }, 20000);
+  ui.pollTimer = setInterval(() => { if (!document.hidden) refreshFromRemote(); }, 20000);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) loadBin(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshFromRemote(); });
 
 // ── WHO ───────────────────────────────────────────────────────────
 function setWho(who) {
