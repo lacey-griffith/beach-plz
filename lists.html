@@ -301,7 +301,20 @@ body {
 
 <script>
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
-const TRIP_DATA_PATH = new URLSearchParams(location.search).get('trip') || 'port-a-2026.json';
+// ?trip= wins; otherwise follow the planner's active trip out of the shared
+// manifest, so opening Lists from a Hawaii planner doesn't land on Port A.
+function activeTripFromManifest() {
+  try {
+    const trips = JSON.parse(localStorage.getItem('beachplz_trips') || 'null') || [];
+    if (!trips.length) return null;
+    const id = localStorage.getItem('beachplz_activeTrip');
+    return trips.find(t => t.id === id) || trips[0];
+  } catch { return null; }
+}
+const ACTIVE_TRIP = activeTripFromManifest();
+const TRIP_DATA_PATH = new URLSearchParams(location.search).get('trip')
+  || (ACTIVE_TRIP && ACTIVE_TRIP.dataPath)
+  || 'port-a-2026.json';
 
 // Offered, not seeded. This used to be assigned to the member id `lacey` on
 // every load, which meant it was the only packing list the app could produce
@@ -361,6 +374,21 @@ function rebuildColumns() {
   MC_COLUMNS = [...peopleCols, ...FIXED_COLUMNS, ...orphans];
 }
 
+const FALLBACK_PALETTE = ['#C9798A','#6FCFC4','#E8A33D','#7C9D5C','#8B7BC7','#4FA8C9','#D97D5A','#5FB89C'];
+// Mirrors the planner's id derivation, so a person seeded here and the same
+// person seeded there share an id and their items stay in one column.
+function membersFromCrew(trip) {
+  const out = [];
+  (Array.isArray(trip && trip.crew) ? trip.crew : []).forEach(raw => {
+    const name = String(raw || '').trim();
+    if (!name) return;
+    let base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '') || 'guest';
+    let id = base, n = 2;
+    while (out.some(m => m.id === id)) { id = `${base}-${n++}`; }
+    out.push({ id, name, color: FALLBACK_PALETTE[out.length % FALLBACK_PALETTE.length] });
+  });
+  return out;
+}
 let PEOPLE = [];
 let PERSONAL_LISTS = {}; // { [personId]: [{id, section, html, checked}] }
 let MASTER_CHECKLIST = []; // [{id, text, column, checked, section}] — same shared list as the main planner
@@ -385,6 +413,7 @@ function applyRecord(record) {
     ? record.members
     : (Array.isArray(record.people) ? record.people : []);
   if (roster.length) PEOPLE = roster;
+  else if (!PEOPLE.length) PEOPLE = membersFromCrew(ACTIVE_TRIP);
   PERSONAL_LISTS = record.personalLists || PERSONAL_LISTS || {};
   MASTER_CHECKLIST = record.masterChecklist || MASTER_CHECKLIST || [];
   if (!CURRENT_PERSON) CURRENT_PERSON = PEOPLE[0]?.id || null;
@@ -399,7 +428,10 @@ function renderTripHeader(meta) {
   const crew = document.getElementById('tripCrew');
   const when = document.getElementById('tripWhen');
   const where = document.getElementById('tripWhere');
-  const m = meta || {};
+  // Layer the record's meta over the manifest rather than replacing it. A trip
+  // file written before `trip` travelled in the record carries none, and
+  // without this the header would blank out what the manifest already knew.
+  const m = Object.assign({}, ACTIVE_TRIP || {}, meta || {});
   if (place) place.textContent = m.location || m.name || '';
   if (m.name || m.location) document.title = `${m.name || m.location} Lists · beach-plz`;
   if (crew) crew.textContent = PEOPLE.map(p => p.name).join(' · ') || 'Just you so far';
@@ -750,6 +782,13 @@ async function pollRefresh() {
 }
 
 (async () => {
+  // Paint from the manifest first, so the page is readable offline and the
+  // header isn't blank while the fetch is in flight.
+  if (ACTIVE_TRIP) {
+    PEOPLE = membersFromCrew(ACTIVE_TRIP);
+    rebuildColumns();
+    renderTripHeader(ACTIVE_TRIP);
+  }
   await loadTripData();
   renderPersonalSub();
   renderPersonalItems();

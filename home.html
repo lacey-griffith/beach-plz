@@ -178,6 +178,23 @@ function renderChoices(members) {
   });
 }
 
+// Last resort when the record can't be read: the crew names on the manifest.
+// Offline, or before a trip's first sync, this is better than an empty
+// question. Ids match the planner's derivation so a choice still resolves.
+const FALLBACK_PALETTE = ['#C9798A','#6FCFC4','#E8A33D','#7C9D5C','#8B7BC7','#4FA8C9','#D97D5A','#5FB89C'];
+function membersFromCrew(trip) {
+  const out = [];
+  (Array.isArray(trip && trip.crew) ? trip.crew : []).forEach(raw => {
+    const name = String(raw || '').trim();
+    if (!name) return;
+    let base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '') || 'guest';
+    let id = base, n = 2;
+    while (out.some(p => p.id === id)) { id = `${base}-${n++}`; }
+    out.push({ id, name, color: FALLBACK_PALETTE[out.length % FALLBACK_PALETTE.length] });
+  });
+  return out;
+}
+
 async function start() {
   const trip = activeTrip();
   if (!trip || !trip.dataPath) { renderChoices([]); return; }
@@ -186,14 +203,16 @@ async function start() {
     const res = await fetch(`${PROXY_BASE}/data/${encodeURIComponent(trip.dataPath)}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
-    if (!res.ok) { renderChoices([]); return; }
+    if (!res.ok) { renderChoices(membersFromCrew(trip)); return; }
     const { record } = await res.json();
     const members = (Array.isArray(record.members) && record.members.length)
       ? record.members
-      : (Array.isArray(record.people) ? record.people : []);
+      : (Array.isArray(record.people) && record.people.length)
+        ? record.people
+        : membersFromCrew(trip);
     renderChoices(members);
   } catch {
-    renderChoices([]);
+    renderChoices(membersFromCrew(trip));
   }
 }
 </script>

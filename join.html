@@ -201,7 +201,9 @@ async function adoptTrip(token) {
   const manifest = getManifest();
   let entry = manifest.find(t => t.dataPath === TRIP);
   if (!entry) {
-    entry = { id: 'trip-' + Date.now(), dataPath: TRIP, createdAt: Date.now() };
+    // Reuse the inviter's own trip id where the record carries one, so both
+    // devices name the same trip.
+    entry = { id: meta.id || 'trip-' + Date.now(), dataPath: TRIP, createdAt: Date.now() };
     manifest.push(entry);
   }
   entry.name = meta.name || entry.name || 'Our trip';
@@ -212,6 +214,10 @@ async function adoptTrip(token) {
   entry.startDate = meta.startDate || entry.startDate || '';
   entry.endDate = meta.endDate || entry.endDate || '';
   if (Array.isArray(meta.days) && meta.days.length) entry.days = meta.days;
+  // Which activity library the planner offers. Without this a joiner opens the
+  // trip with no suggestions at all.
+  if (meta.actsKey) entry.actsKey = meta.actsKey;
+  if (Array.isArray(meta.crew) && meta.crew.length) entry.crew = meta.crew;
   saveManifest(manifest);
   localStorage.setItem(ACTIVE_TRIP_KEY, entry.id);
   // A trip whose record carries no days cannot be rendered by the planner.
