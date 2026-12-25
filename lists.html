@@ -358,6 +358,21 @@ function mcColumns() {
     .concat([{ id: 'all', label: 'All' }, { id: 'buythere', label: 'Buy There' }]);
 }
 
+const COLOR_PALETTE = ['#C9798A','#6FCFC4','#E8A33D','#7C9D5C','#8B7BC7','#4FA8C9','#D97D5A','#5FB89C','#C77DA8','#A8935C','#5C8FC7','#B85C6B'];
+// Mirrors the planner's derivation exactly, so a person seeded here and a
+// person seeded there get the same id and their items stay in one column.
+function crewToPeople(crew) {
+  const out = [];
+  (Array.isArray(crew) ? crew : []).forEach(raw => {
+    const name = String(raw || '').trim();
+    if (!name) return;
+    let base = name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-+|-+$)/g,'') || 'guest';
+    let id = base, n = 2;
+    while (out.some(p => p.id === id)) { id = `${base}-${n++}`; }
+    out.push({ id, name, color: COLOR_PALETTE[out.length % COLOR_PALETTE.length] });
+  });
+  return out;
+}
 let PEOPLE = [];
 let PERSONAL_LISTS = {}; // { [personId]: [{id, section, html, checked}] }
 let MASTER_CHECKLIST = []; // [{id, text, column, checked, section}] — same shared list as the main planner
@@ -368,6 +383,7 @@ let _fullRecord = null; // cached full trip record, so saves don't clobber other
 function applyRecord(record) {
   _fullRecord = record || {};
   if (record.people && record.people.length) PEOPLE = record.people;
+  else if (!PEOPLE.length) PEOPLE = crewToPeople(ACTIVE_TRIP && ACTIVE_TRIP.crew);
   PERSONAL_LISTS = record.personalLists || PERSONAL_LISTS || {};
   // Seed only on the trip it was written for — every other trip starts blank.
   const isPortA = TRIP_DATA_PATH === 'port-a-2026.json';
@@ -707,6 +723,7 @@ async function pollRefresh() {
 }
 
 (async () => {
+  PEOPLE = crewToPeople(ACTIVE_TRIP && ACTIVE_TRIP.crew);
   renderTripHeader(); // paint from the manifest first, so it still shows offline
   await loadTripData();
   renderTripHeader();

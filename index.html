@@ -5,6 +5,58 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>beach-plz</title>
+<script>
+/* ── CROSS-DEVICE TRIP JOIN ────────────────────────────────────────────────
+   The trip list lives in localStorage, so a trip created on one device was
+   invisible on every other one even though its calendar, lists and chat all
+   sync through the shared data file. A share link carries the trip's own
+   details, so the receiving device can write its manifest entry before any
+   app code reads it — no fetch, no reload, right on the first paint.
+   Days are regenerated from the dates rather than travelling in the link:
+   generateTripDays is deterministic, so both devices derive the same day ids
+   and the calendar data lines up. */
+(function () {
+  var raw = new URLSearchParams(location.search).get('join');
+  if (!raw) return;
+  try {
+    var json = new TextDecoder().decode(Uint8Array.from(
+      atob(raw.replace(/-/g, '+').replace(/_/g, '/')), function (c) { return c.charCodeAt(0); }));
+    var meta = JSON.parse(json);
+    if (!meta || !meta.id || !meta.dataPath) throw new Error('incomplete link');
+
+    var trips = [];
+    try { trips = JSON.parse(localStorage.getItem('beachplz_trips') || 'null') || []; } catch (e) {}
+
+    // Match on dataPath, not id: that is what actually names the shared file.
+    var existing = trips.filter(function (t) { return t.dataPath === meta.dataPath; })[0];
+    if (existing) {
+      // Already here — fill in anything this device is missing, overwrite nothing.
+      ['name','emoji','theme','location','address','startDate','endDate'].forEach(function (k) {
+        if (!existing[k] && meta[k]) existing[k] = meta[k];
+      });
+      if ((!existing.crew || !existing.crew.length) && meta.crew) existing.crew = meta.crew;
+      localStorage.setItem('beachplz_activeTrip', existing.id);
+    } else {
+      trips.push({
+        id: meta.id, name: meta.name, emoji: meta.emoji || '\uD83C\uDF0A',
+        theme: meta.theme, startDate: meta.startDate, endDate: meta.endDate,
+        location: meta.location, address: meta.address,
+        crew: Array.isArray(meta.crew) ? meta.crew : [],
+        actsKey: meta.actsKey || null, dataPath: meta.dataPath,
+        createdAt: meta.createdAt || Date.now(), days: null, // filled in below
+      });
+      localStorage.setItem('beachplz_activeTrip', meta.id);
+    }
+    localStorage.setItem('beachplz_trips', JSON.stringify(trips));
+    localStorage.setItem('beachplz_pendingJoin', meta.dataPath);
+  } catch (e) {
+    console.warn('Could not read that trip link:', e);
+  }
+  // Drop the token from the address bar so a reload or a shared screenshot of
+  // the URL doesn't carry it around.
+  try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+})();
+</script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -325,8 +377,8 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .modal-card h3 { font-family: var(--font-heading); font-size: 17px; color: var(--ocean-d); margin-bottom: 14px; display: flex; align-items: center; gap: 7px; }
 .mfield { margin-bottom: 10px; }
 .mfield label { display: block; font-size: 10px; font-weight: 800; color: var(--ocean); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 3px; }
-.mfield input, .mfield select { width: 100%; padding: 9px 11px; border: 1.5px solid var(--border); border-radius: 8px; font-family: var(--font-body); font-size: 13px; color: var(--text); background: var(--sand); outline: none; appearance: none; }
-.mfield input:focus, .mfield select:focus { border-color: var(--teal); }
+.mfield input, .mfield select, .mfield textarea { width: 100%; padding: 9px 11px; border: 1.5px solid var(--border); border-radius: 8px; font-family: var(--font-body); font-size: 13px; color: var(--text); background: var(--sand); outline: none; appearance: none; }
+.mfield input:focus, .mfield select:focus, .mfield textarea:focus { border-color: var(--teal); }
 .mrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mbtn-row { display: flex; gap: 8px; margin-top: 14px; }
 
@@ -838,6 +890,21 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
         <label class="edit-lbl">Theme</label>
         <div class="theme-pick-grid" id="tsThemeGrid"></div>
       </div>
+      <div class="edit-field">
+        <label class="edit-lbl">Activity library</label>
+        <select class="edit-inp" id="tsActs"></select>
+      </div>
+      <div class="edit-field">
+        <label class="edit-lbl">Open on another device</label>
+        <div class="edit-lbl" style="font-weight:600;color:var(--muted);margin-bottom:6px">
+          The calendar, lists and chat already sync. This link adds the trip itself
+          to a phone or laptop that hasn't seen it yet. Anyone with it can open the trip.
+        </div>
+        <div style="display:flex;gap:6px">
+          <input class="edit-inp" id="tsShareLink" readonly style="flex:1;font-size:11px" onclick="this.select()">
+          <button class="dm-btn edit-btn" style="flex:0 0 auto;padding:11px 14px" onclick="copyTripLink()">Copy</button>
+        </div>
+      </div>
       <div id="tsStatus" class="edit-lbl" style="color:var(--coral);min-height:16px"></div>
       <div class="dm-actions" style="margin-top:6px">
         <button class="dm-btn maps" onclick="saveTripSettings()">Save</button>
@@ -990,7 +1057,41 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
   <!-- MASTER CHECKLIST: house + food packing, drag between columns to assign -->
   <div class="checklist-outer">
+    <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+      <button type="button" class="dm-btn edit-btn" style="flex:0 0 auto;padding:8px 14px;font-size:12px"
+              onclick="openPasteList()">✎ Paste a list</button>
+    </div>
     <div class="checklist-grid" id="checklistGrid"></div>
+  </div>
+
+  <!-- PASTE A LIST: bulk-add from a note, message or email -->
+  <div class="modal-overlay" id="pasteModal" style="display:none" onclick="if(event.target===this)closePasteList()">
+    <div class="modal-card">
+      <h3>✎ Paste a list</h3>
+      <div class="edit-lbl" style="font-weight:600;color:var(--muted);margin-bottom:8px">
+        Paste from a note, a text or an email. Bullets, dashes, numbers and
+        <code>- [ ]</code> boxes are all understood; a line ending in a colon
+        becomes a heading, and <code>- [x]</code> comes in already ticked.
+      </div>
+      <div class="mfield">
+        <label>Add to</label>
+        <select id="pasteCol" class="edit-inp"></select>
+      </div>
+      <div class="mfield">
+        <label>Heading (optional)</label>
+        <input id="pasteSection" class="edit-inp" placeholder="e.g. Groceries" maxlength="40"/>
+      </div>
+      <div class="mfield">
+        <label>The list</label>
+        <textarea id="pasteText" class="edit-inp" rows="9" style="resize:vertical;font-family:inherit"
+                  placeholder="- [ ] Eggs&#10;- [ ] Butter&#10;- [ ] Bread"></textarea>
+      </div>
+      <div id="pasteStatus" class="edit-lbl" style="min-height:16px;color:var(--muted)"></div>
+      <div class="dm-actions" style="margin-top:6px">
+        <button class="dm-btn maps" onclick="commitPasteList()">Add items</button>
+        <button class="dm-btn edit-btn" onclick="closePasteList()">Cancel</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -1238,7 +1339,52 @@ function generateTripDays(startStr, endStr) {
   });
 }
 
-const _activeTrip = getActiveTripConfig();
+// A trip adopted from a share link arrives without days — they are derived
+// here, from the same dates, so both devices agree on the day ids.
+function ensureTripDays(trip) {
+  if (!trip || (trip.days && trip.days.length)) return trip;
+  if (!trip.startDate || !trip.endDate) return trip;
+  trip.days = generateTripDays(trip.startDate, trip.endDate);
+  const manifest = getTripManifest();
+  const row = manifest.find(t => t.id === trip.id);
+  if (row) { row.days = trip.days; saveTripManifest(manifest); }
+  return trip;
+}
+
+const _activeTrip = ensureTripDays(getActiveTripConfig());
+
+// The trip's own details ride along in the shared record as well as in a share
+// link, so a device that already has the trip picks up a rename or a date
+// change, and a device that joined from a stale link self-corrects.
+function tripMeta() {
+  const t = _activeTrip;
+  return {
+    id: t.id, name: t.name, emoji: t.emoji, theme: t.theme, location: t.location,
+    address: t.address, startDate: t.startDate, endDate: t.endDate,
+    crew: Array.isArray(t.crew) ? t.crew : [], actsKey: t.actsKey || null,
+    days: t.days,
+  };
+}
+// Only ever fills gaps, except for the plain text fields, which follow the
+// record. Days and dates are left alone once set: changing them under a live
+// session would point the calendar at days its placed data doesn't use.
+function adoptTripMeta(meta) {
+  if (!meta || typeof meta !== 'object') return;
+  const manifest = getTripManifest();
+  const t = manifest.find(x => x.dataPath === DATA_PATH);
+  if (!t) return;
+  let changed = false;
+  for (const key of ['name', 'emoji', 'theme', 'location', 'address']) {
+    if (meta[key] && meta[key] !== t[key]) { t[key] = meta[key]; changed = true; }
+  }
+  for (const key of ['startDate', 'endDate']) {
+    if (meta[key] && !t[key]) { t[key] = meta[key]; changed = true; }
+  }
+  if ((!t.crew || !t.crew.length) && Array.isArray(meta.crew) && meta.crew.length) { t.crew = meta.crew; changed = true; }
+  if (!t.actsKey && meta.actsKey) { t.actsKey = meta.actsKey; changed = true; }
+  if ((!t.days || !t.days.length) && Array.isArray(meta.days) && meta.days.length) { t.days = meta.days; changed = true; }
+  if (changed) saveTripManifest(manifest);
+}
 applyTheme(_activeTrip.theme || DEFAULT_THEME);
 renderAmbient((_activeTrip.theme && THEMES[_activeTrip.theme] && !THEMES[_activeTrip.theme].locked) ? _activeTrip.theme : DEFAULT_THEME);
 
@@ -1330,7 +1476,54 @@ const ACTS_PORT_A = [
 // Each trip names its activity library with `actsKey`; a trip with none starts
 // empty and fills up from "Add your own". Port A keeps its key for the trips
 // already in people's localStorage, which carry no actsKey at all.
-const ACT_LIBRARIES = { 'port-a': ACTS_PORT_A };
+// Generic Hawaii library: public places and unlabelled travel/lodging slots.
+// Booking references, confirmation numbers and the addresses people are
+// actually sleeping at are deliberately NOT here \u2014 this repository is public
+// and serves GitHub Pages, so anything in it is world-readable. Those details
+// go in each activity's own notes and the house card, which live in the trip's
+// synced record, not in source.
+const ACTS_HAWAII = [
+  // Travel \u2014 fill in flight numbers and times per trip
+  {id:'hi-fly-out',e:'\\u2708\\uFE0F',name:'Flight out',type:'travel',dur:9,cost:0,cl:[],
+   n:'Add the flight numbers and times in this activity\'s notes.'},
+  {id:'hi-fly-inter',e:'\\u2708\\uFE0F',name:'Inter-island flight',type:'travel',dur:2,cost:0,cl:[],
+   n:'Hopping between islands \\u00b7 add the details in the notes.'},
+  {id:'hi-fly-home',e:'\\u2708\\uFE0F',name:'Flight home',type:'travel',dur:3,cost:0,cl:[],
+   n:'Add the flight numbers and times in this activity\'s notes.'},
+  // Car
+  {id:'hi-car-pickup',e:'\\uD83D\\uDE97',name:'Rental car pick up',type:'drive',dur:1,cost:0,cl:[],
+   n:'Keep the booking reference in the notes, not in the name.'},
+  {id:'hi-car-return',e:'\\uD83D\\uDE97',name:'Return rental car',type:'drive',dur:1,cost:0,cl:[],
+   n:'Allow time to refuel before you drop it off.'},
+  // Lodging
+  {id:'hi-checkin',e:'\\uD83C\\uDFE0',name:'Check in',type:'other',dur:2,cost:0,cl:[],
+   n:'Unpack, claim beds. Address and door code go on the house card.'},
+  {id:'hi-checkout',e:'\\uD83C\\uDFE0',name:'Check out',type:'other',dur:2,cost:0,cl:[],
+   n:'Pack up, tidy, leave on time.'},
+  // Oahu
+  {id:'hi-luau',e:'\\uD83D\\uDD25',name:'Luau',type:'food',dur:4,cost:0,cl:[],
+   n:'Book ahead \\u00b7 check the price when you book',
+   addr:'Oahu, HI'},
+  {id:'hi-pcc',e:'\\uD83D\\uDDFF',name:'Polynesian Cultural Center',type:'other',dur:6,cost:0,cl:[],
+   n:'Check opening days and ticket price before booking',
+   addr:'Polynesian Cultural Center, Laie, HI'},
+  {id:'hi-waimea',e:'\\uD83C\\uDF3A',name:'Waimea Valley Botanical Gardens',type:'nature',dur:3,cost:0,cl:[],
+   n:'North Shore \\u00b7 check hours and entry fee',
+   addr:'Waimea Valley, Haleiwa, HI'},
+  {id:'hi-haleiwa',e:'\\uD83C\\uDFC4',name:'Haleiwa',type:'beach',dur:4,cost:0,cl:[],
+   n:'Surf town on the North Shore',
+   addr:'Haleiwa, HI'},
+  {id:'hi-beach',e:'\\uD83C\\uDFD6\\uFE0F',name:'Beach day',type:'beach',dur:4,cost:0,cl:[],
+   n:'Drop it wherever it fits.'},
+  // Big Island
+  {id:'hi-volcano',e:'\\uD83C\\uDF0B',name:'Volcano National Park',type:'nature',dur:6,cost:0,cl:[],
+   n:'Big Island \\u00b7 check park hours and entry fee before you go',
+   addr:'Hawai\\u02BBi Volcanoes National Park, HI'},
+];
+
+const ACT_LIBRARIES = { 'port-a': ACTS_PORT_A, 'hawaii': ACTS_HAWAII };
+// Shown in the Trip Settings picker; the blank entry means "no library".
+const ACT_LIBRARY_LABELS = { '': 'None \u2014 build my own', 'port-a': 'Port Aransas', 'hawaii': 'Hawaii' };
 function tripActsKey(trip) {
   if (trip && trip.actsKey) return trip.actsKey;
   return trip && trip.id === 'port-a-2026' ? 'port-a' : null;
@@ -1409,6 +1602,11 @@ function seedPeopleForTrip() {
   if (_activeTrip.id === 'port-a-2026') return LEGACY_PORT_A_PEOPLE.slice();
   return crewToPeople(_activeTrip.crew, []);
 }
+
+// Fill the roster from the crew straight away, so the login gate and the
+// calendar columns are right even before the first sync, or without one.
+// A record that does carry people overrides this in loadBin.
+state.people = seedPeopleForTrip();
 function shadeColor(hex, percent) {
   hex = (hex || '#6E949E').replace('#', '');
   if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
@@ -1550,7 +1748,7 @@ function setSyncState(s) {
 async function saveBin() {
   setSyncState('busy');
   try {
-    const payload = { placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist };
+    const payload = { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist };
     const putRes = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -1644,6 +1842,7 @@ async function loadBin() {
     const etag = r.headers.get('ETag');
     ui.lastEtag = etag;
     const { record } = await r.json();
+    adoptTripMeta(record.trip);
     if (record.placed) {
       const incomingCount = DAYS.reduce((sum, d) => sum + Object.keys(record.placed[d.id] || {}).length, 0);
       const localCount = DAYS.reduce((sum, d) => sum + Object.keys(state.placed[d.id] || {}).length, 0);
@@ -1674,9 +1873,11 @@ async function loadBin() {
         const withCrew = crewToPeople(_activeTrip.crew, state.people);
         if (withCrew.length !== state.people.length) { state.people = withCrew; saveBin(); }
       }
-    } else if (!state.people.length) {
-      // First load with no roster on record — build it from the trip's crew.
-      state.people = seedPeopleForTrip();
+    } else {
+      // No roster on record yet. state.people was already seeded from the crew
+      // at init, so publish that, and fall back to seeding here if the trip had
+      // no crew then but has one now.
+      if (!state.people.length) state.people = seedPeopleForTrip();
       if (state.people.length) saveBin();
     }
     if (record.chat) {
@@ -2799,6 +3000,96 @@ function renderMasterChecklist() {
   });
 }
 
+// ── PASTE A LIST ───────────────────────────────────────────────────────
+// Shopping and packing lists arrive as a note or a text from someone else, and
+// retyping twenty lines on a phone is how they end up not being in here at all.
+// Accepts the shapes those notes actually come in rather than one strict format.
+function parsePastedList(raw) {
+  const out = [];
+  let section = '';
+  const lines = String(raw || '').split(/\r?\n/);
+  const isBulletLine = t => /^([-*\u2022\u00b7]|\d+[.)])\s/.test(t) || /^\[[ xX]\]/.test(t);
+  // Notes are usually a title, then bullets. So when the paste has bullets at
+  // all, a line without one is a heading \u2014 that is what makes "Hawaii shopping"
+  // and "Grocery list" headings rather than two things to buy. A paste with no
+  // bullets anywhere is a plain list, and every line is an item.
+  const hasBullets = lines.some(l => isBulletLine(l.trim()));
+  lines.forEach(line => {
+    let t = line.trim();
+    if (!t) return;
+    const isBullet = isBulletLine(t);
+    if (hasBullets && !isBullet) {
+      section = t.replace(/^#{1,6}\s*/, '').replace(/:$/, '').trim();
+      return;
+    }
+    // Without bullets, a line ending in a colon still reads as a heading.
+    if (!hasBullets && (t.endsWith(':') || /^#{1,6}\s/.test(t))) {
+      section = t.replace(/^#{1,6}\s*/, '').replace(/:$/, '').trim();
+      return;
+    }
+    let checked = false;
+    t = t.replace(/^([-*\u2022\u00b7]|\d+[.)])\s+/, '');      // bullet or number
+    const box = t.match(/^\[([ xX])\]\s*(.*)$/);               // - [ ] / - [x]
+    if (box) { checked = box[1].toLowerCase() === 'x'; t = box[2]; }
+    t = t.replace(/^[-*\u2022\u00b7]\s+/, '').trim();          // a second bullet layer
+    t = t.replace(/\s*\*$/, '').trim();                        // trailing * used as emphasis
+    if (!t || t === '*') return;
+    out.push({ text: t, checked, section });
+  });
+  return out;
+}
+
+function openPasteList() {
+  const sel = document.getElementById('pasteCol');
+  if (sel) {
+    sel.innerHTML = checklistColumns()
+      .map(c => `<option value="${c.id}">${escHtml(c.label)}</option>`).join('');
+    // Groceries bought on arrival are the common case for a pasted list.
+    const buy = [...sel.options].find(o => o.value === 'buythere');
+    if (buy) buy.selected = true;
+  }
+  document.getElementById('pasteText').value = '';
+  document.getElementById('pasteSection').value = '';
+  document.getElementById('pasteStatus').textContent = '';
+  document.getElementById('pasteModal').style.display = 'flex';
+  setTimeout(() => document.getElementById('pasteText').focus(), 60);
+}
+function closePasteList() { document.getElementById('pasteModal').style.display = 'none'; }
+
+function commitPasteList() {
+  const statusEl = document.getElementById('pasteStatus');
+  const column = document.getElementById('pasteCol').value;
+  const override = document.getElementById('pasteSection').value.trim();
+  const parsed = parsePastedList(document.getElementById('pasteText').value);
+  if (!parsed.length) { statusEl.style.color = 'var(--coral)'; statusEl.textContent = 'Nothing to add \u2014 paste some lines first.'; return; }
+
+  // Don't duplicate what's already in that column, so pasting an updated
+  // version of the same note tops it up instead of doubling it.
+  const have = new Set(state.masterChecklist
+    .filter(it => it.column === column)
+    .map(it => it.text.replace(/<[^>]+>/g, '').trim().toLowerCase()));
+
+  let added = 0, skipped = 0;
+  parsed.forEach(item => {
+    const key = item.text.toLowerCase();
+    if (have.has(key)) { skipped++; return; }
+    have.add(key);
+    state.masterChecklist.push({
+      id: 'mc' + Date.now() + Math.random().toString(36).slice(2, 6),
+      text: escHtml(item.text),
+      column,
+      checked: item.checked,
+      section: override || item.section || '',
+    });
+    added++;
+  });
+
+  renderMasterChecklist();
+  saveBin();
+  closePasteList();
+  toast(added + ' item' + (added === 1 ? '' : 's') + ' added' + (skipped ? ` \u00b7 ${skipped} already there` : ''), 's');
+}
+
 function addChecklistItem(column) {
   const input = document.getElementById(`checklistAdd-${column}`);
   const text = input.value.trim();
@@ -3602,6 +3893,8 @@ async function submitNewTrip() {
       }])),
       masterChecklist: [],
       enrichment: {},
+      trip: { name, emoji: '\uD83C\uDF0A', theme: ntSelectedTheme, location, address,
+              startDate: startStr, endDate: endStr, crew, days },
     };
     const newPath = `trip-${Date.now()}.json`;
     const res = await fetch(`${PROXY_BASE}/data/${newPath}`, {
@@ -3628,6 +3921,40 @@ async function submitNewTrip() {
   }
 }
 
+// Share link: carries the trip's own details so the receiving device can add it
+// to its manifest offline, before the app reads the manifest. Days are left out
+// and regenerated from the dates, which keeps the link short.
+function buildTripLink() {
+  const t = _activeTrip;
+  const meta = {
+    id: t.id, name: t.name, emoji: t.emoji, theme: t.theme,
+    location: t.location, address: t.address,
+    startDate: t.startDate, endDate: t.endDate,
+    crew: Array.isArray(t.crew) ? t.crew : [],
+    actsKey: t.actsKey || null, dataPath: t.dataPath, createdAt: t.createdAt,
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(meta));
+  let bin = '';
+  bytes.forEach(b => { bin += String.fromCharCode(b); });
+  const token = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${location.origin}${location.pathname}?join=${token}`;
+}
+async function copyTripLink() {
+  const link = buildTripLink();
+  const statusEl = document.getElementById('tsStatus');
+  try {
+    await navigator.clipboard.writeText(link);
+    if (statusEl) { statusEl.style.color = 'var(--teal)'; statusEl.textContent = 'Link copied — open it on the other device.'; }
+    toast('Trip link copied', 's');
+  } catch {
+    // Clipboard is blocked outside a secure context or without permission —
+    // the field is already selectable, so point at it instead of failing quietly.
+    const el = document.getElementById('tsShareLink');
+    if (el) { el.focus(); el.select(); }
+    if (statusEl) { statusEl.style.color = 'var(--coral)'; statusEl.textContent = 'Copy it from the box above.'; }
+  }
+}
+
 // ── TRIP SETTINGS (edit an existing trip's meta + theme) ───────────
 let tsSelectedTheme = DEFAULT_THEME;
 function openTripSettings() {
@@ -3640,6 +3967,14 @@ function openTripSettings() {
   document.getElementById('tsLocation').value = t.location || '';
   document.getElementById('tsAddress').value = t.address || '';
   document.getElementById('tsCrew').value = Array.isArray(t.crew) ? t.crew.join(', ') : (t.crew || '');
+  const actsEl = document.getElementById('tsActs');
+  if (actsEl) {
+    const cur = t.actsKey || (t.id === 'port-a-2026' ? 'port-a' : '');
+    actsEl.innerHTML = Object.entries(ACT_LIBRARY_LABELS)
+      .map(([k, label]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${label}</option>`).join('');
+  }
+  const shareEl = document.getElementById('tsShareLink');
+  if (shareEl) shareEl.value = buildTripLink();
   tsSelectedTheme = t.theme || DEFAULT_THEME;
   renderThemePicker('tsThemeGrid', tsSelectedTheme, (id) => { tsSelectedTheme = id; });
   document.getElementById('tsStatus').textContent = '';
@@ -3671,6 +4006,7 @@ function saveTripSettings() {
     address: document.getElementById('tsAddress').value.trim(),
     crew: document.getElementById('tsCrew').value.split(',').map(s => s.trim()).filter(Boolean),
     theme: tsSelectedTheme,
+    actsKey: (document.getElementById('tsActs') || {}).value || null,
     days: datesChanged ? generateTripDays(startStr, endStr) : manifest[idx].days,
   };
   saveTripManifest(manifest);
