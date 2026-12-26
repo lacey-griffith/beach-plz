@@ -144,6 +144,7 @@ body {
 .day-tab { flex: 1; min-width: 60px; padding: 7px 4px; text-align: center; cursor: pointer; border-bottom: 3px solid transparent; transition: all .14s; user-select: none; }
 .day-tab .dt-name { font-size: 11px; font-weight: 800; color: var(--muted); }
 .day-tab .dt-date { font-size: 9px; color: var(--muted); margin-top: 1px; }
+.day-tab .dt-wx { font-size: 9px; font-weight: 800; margin-top: 1px; white-space: nowrap; }
 .day-tab .dt-cost { font-size: 9px; font-weight: 800; color: var(--coral); margin-top: 1px; }
 .day-tab.on { border-bottom-color: var(--teal); }
 .day-tab.on .dt-name { color: var(--ocean-d); }
@@ -2258,11 +2259,13 @@ function renderDayTabs() {
   const el = document.getElementById('dayTabs');
   if (!el) return;
   el.innerHTML = '';
-  DAYS.forEach(d => {
+  DAYS.forEach((d, i) => {
     const tab = document.createElement('div');
     tab.className = 'day-tab' + (d.id === ui.curDay ? ' on' : '');
     tab.dataset.dayId = d.id;
-    tab.innerHTML = `<div class="dt-name">${d.name}</div><div class="dt-date">${d.date}</div>`;
+    const twx = wxLineFor(i, i === 0 || i === DAYS.length - 1);
+    tab.innerHTML = `<div class="dt-name">${d.name}</div><div class="dt-date">${d.date}</div>`
+      + (twx ? `<div class="dt-wx">${twx}</div>` : '');
     tab.onclick = () => { ui.curDay = d.id; renderAll(); };
     el.appendChild(tab);
   });
@@ -3479,9 +3482,19 @@ function queueDayNoteSave() {
   _dayNoteTimer = setTimeout(() => saveBin(), 900);
 }
 function autoGrowNote(el) {
+  if (!el) return;
   el.style.height = 'auto';
   el.style.height = Math.min(el.scrollHeight, 220) + 'px';
 }
+function regrowAllNotes() {
+  document.querySelectorAll('textarea.day-note').forEach(autoGrowNote);
+}
+// Web fonts land after the first paint and the text reflows wider, so a note
+// measured before then is left too short and its last line is hidden.
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(regrowAllNotes).catch(() => {});
+}
+window.addEventListener('resize', regrowAllNotes);
 
 function renderMeals() {
   const container = document.getElementById('dinnerSection');
@@ -3520,9 +3533,9 @@ function renderMeals() {
 
     card.innerHTML = `
       <div class="dinner-hdr">
-        <div class="dinner-day-row">
+        ${desktop ? `<div class="dinner-day-row">
           <div class="dinner-day">${day.name} <span class="dinner-date">${day.date}</span></div>
-        </div>
+        </div>` : ''}
       </div>
       <div class="day-note-wrap">
         <label class="day-note-lbl" for="dayNote-${day.id}">Things to do today</label>
@@ -4106,6 +4119,7 @@ async function loadWeather() {
   if (!d && !h) return;
   WX = { dest: d, home: h };
   renderCalendar();
+  renderDayTabs();   // the phone reads the tabs, not the desktop grid
 }
 
 // ── RESIZE HANDLER ────────────────────────────────────────────────
