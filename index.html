@@ -497,7 +497,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .w-spider-deco { position: fixed; top: 0; left: 22%; width: 34px; opacity: .5; animation: witchyDangle 5s ease-in-out infinite; transform-origin: top center; }
 @keyframes witchyDangle { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .w-sparkle, .w-raven, .w-raven-drift, .w-spider-deco { animation: none !important; }
+  .w-sparkle, .w-raven, .w-spider-deco { animation: none !important; }
 }
 
 /* ── DINNER PLANNING ── */
@@ -1421,8 +1421,8 @@ renderAmbient((_activeTrip.theme && THEMES[_activeTrip.theme] && !THEMES[_active
 // Builds ambient decoration markup for ONE theme only — the inactive theme's
 // images are never added to the DOM, so the browser never fetches them.
 // Also trimmed to fewer continuously-animated elements (was: turtle + 5 school
-// fish + 2 curious fish + seahorse for ocean; 3 sparkles + raven + raven-drift
-// + cat + spider for witchy) to cut per-frame JS work on mobile.
+// fish + 2 curious fish + seahorse for ocean; 3 sparkles + 2 ravens + cat
+// + spider for witchy) to cut per-frame JS work on mobile.
 function renderAmbient(themeId) {
   const root = document.getElementById('ambientRoot');
   if (!root) return;
