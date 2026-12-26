@@ -14,7 +14,7 @@ Nicole · RJ · Tyler · Gracie · Lacey
 
 ## Planner Features
 - Live shared calendar — tap to place activities
-- Real-time sync between planners (JSONBin)
+- Real-time sync between planners (Cloudflare Worker → data repo)
 - Closed-day warnings & conflict detection
 - Cost tracking per person
 - Custom activity builder
@@ -62,22 +62,4 @@ Nicole · RJ · Tyler · Gracie · Lacey
 
 ---
 
-*Built with Claude · Hosted on GitHub Pages · Synced via JSONBin*
-
-<!-- redeploy trigger -->
-<!-- trigger 2 -->
-<!-- nudge -->
-<!-- n4 -->
-<!-- n5 -->
-<!-- n6 -->
-<!-- n7 -->
-<!-- n8 -->
-<!-- n9 -->
-<!-- n10 -->
-<!-- n12 -->
-<!-- n13 -->
-
-<!-- trigger rebuild -->
-<!-- retry deploy -->
-<!-- retry deploy 2 -->
-<!-- retry deploy -->
+*Built with Claude · Hosted on GitHub Pages · Synced via Cloudflare Worker*
