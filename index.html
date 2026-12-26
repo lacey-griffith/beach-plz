@@ -204,6 +204,7 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 .col-hdr .dn { font-size: 12px; font-weight: 800; }
 .col-hdr .dd { font-size: 8.5px; font-weight: 600; color: var(--muted); }
 .col-hdr .dc { font-size: 8.5px; font-weight: 800; color: var(--coral); margin-top: 1px; }
+.col-hdr .wx { font-size: 9px; font-weight: 800; margin-top: 1px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tlabel { font-size: 8.5px; font-weight: 700; color: var(--muted); text-align: right; padding: 0 5px; height: 40px; display: flex; align-items: flex-start; padding-top: 3px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--white); flex-shrink: 0; position: relative; }
 .tlabel .tick15 { position: absolute; right: 5px; bottom: 2px; font-size: 6.5px; font-weight: 700; color: #6B95A0; }
 .tlabel .tick15::before { content: ''; position: absolute; right: -5px; bottom: 3px; width: 5px; height: 1px; background: #6B95A0; }
@@ -2847,7 +2848,10 @@ function renderCalendar() {
       if (isArrival) { h.style.background = 'var(--green-bg)'; h.style.color = 'var(--green-d)'; }
       if (isCheckout) { h.style.background = 'var(--coral-bg)'; h.style.color = 'var(--coral-d)'; }
       const dc = dayCost(day.id);
-      h.innerHTML = `<div class="dn">${day.name}</div><div class="dd">${day.date} · ${day.label}</div>${dc > 0 ? `<div class="dc">$${dc}/p</div>` : ''}`;
+      const wx = wxLineFor(i, isArrival || isCheckout);
+      h.innerHTML = `<div class="dn">${day.name}</div><div class="dd">${day.date} · ${day.label}</div>`
+        + (wx ? `<div class="wx">${wx}</div>` : '')
+        + (dc > 0 ? `<div class="dc">$${dc}/p</div>` : '');
       grid.appendChild(h);
     });
   }
@@ -3993,6 +3997,101 @@ document.getElementById('chatInput').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); Chat.send(); }
 });
 
+// ── WEATHER ───────────────────────────────────────────────────────
+// Fetched per device straight from Open-Meteo: no key, no account, and CORS is
+// open. It is NOT written into the trip record — it goes stale, everyone can
+// fetch their own, and keeping it out means one less key that a full-record
+// save could drop.
+const WX_BASE = 'https://api.open-meteo.com/v1';
+const WX_TTL = 3 * 60 * 60 * 1000;   // three hours is plenty for a daily high
+let WX = { dest: null, home: null };
+
+// WMO codes, grouped the way a weather app shows them.
+function wxIcon(code) {
+  if (code === 0) return '\u2600\uFE0F';                        // clear
+  if (code === 1 || code === 2) return '\u26C5';                 // mostly sunny
+  if (code === 3) return '\u2601\uFE0F';                        // overcast
+  if (code === 45 || code === 48) return '\uD83C\uDF2B\uFE0F';  // fog
+  if (code >= 51 && code <= 57) return '\uD83C\uDF26\uFE0F';    // drizzle
+  if (code >= 61 && code <= 67) return '\uD83C\uDF27\uFE0F';    // rain
+  if (code >= 71 && code <= 77) return '\uD83C\uDF28\uFE0F';    // snow
+  if (code >= 80 && code <= 82) return '\uD83C\uDF26\uFE0F';    // showers
+  if (code >= 85 && code <= 86) return '\uD83C\uDF28\uFE0F';    // snow showers
+  if (code >= 95) return '\u26C8\uFE0F';                        // thunderstorm
+  return '';
+}
+function wxCacheKey(place) { return 'bp_wx_' + String(place || '').toLowerCase(); }
+function wxFromCache(place) {
+  try {
+    const raw = localStorage.getItem(wxCacheKey(place));
+    if (!raw) return null;
+    const c = JSON.parse(raw);
+    if (!c || !c.at || Date.now() - c.at > WX_TTL) return null;
+    return c.days || null;
+  } catch { return null; }
+}
+async function wxFetch(place) {
+  if (!place) return null;
+  const cached = wxFromCache(place);
+  if (cached) return cached;
+  try {
+    const g = await fetch(`${WX_BASE.replace('/v1','')}/v1/search?name=${encodeURIComponent(place)}&count=1`);
+    if (!g.ok) return null;
+    const hit = ((await g.json()).results || [])[0];
+    if (!hit) return null;
+    const q = new URLSearchParams({
+      latitude: hit.latitude, longitude: hit.longitude,
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min',
+      temperature_unit: 'fahrenheit', timezone: hit.timezone || 'auto', forecast_days: '16',
+    });
+    const r = await fetch(`${WX_BASE}/forecast?${q}`);
+    if (!r.ok) return null;
+    const d = (await r.json()).daily || {};
+    if (!Array.isArray(d.time)) return null;
+    const days = {};
+    d.time.forEach((iso, i) => {
+      days[iso] = { code: d.weather_code[i], hi: Math.round(d.temperature_2m_max[i]),
+                    lo: Math.round(d.temperature_2m_min[i]) };
+    });
+    try { localStorage.setItem(wxCacheKey(place), JSON.stringify({ at: Date.now(), days })); } catch {}
+    return days;
+  } catch { return null; }
+}
+// A trip day's calendar date, so a forecast can be looked up by ISO date.
+function dayIsoDate(index) {
+  const t = _activeTrip;
+  if (!t || !t.startDate) return null;
+  const d = new Date(t.startDate + 'T12:00:00');
+  d.setDate(d.getDate() + index);
+  return d.toISOString().slice(0, 10);
+}
+function wxChip(days, iso) {
+  const w = days && iso ? days[iso] : null;
+  if (!w) return '';
+  return `${wxIcon(w.code)} ${w.hi}\u00B0/${w.lo}\u00B0`;
+}
+// Travel days show home as well as the destination: on those two days you are
+// dressing for both ends of the flight.
+function wxLineFor(index, isTravelDay) {
+  const iso = dayIsoDate(index);
+  const dest = wxChip(WX.dest, iso);
+  if (!dest) return '';
+  if (isTravelDay && WX.home) {
+    const home = wxChip(WX.home, iso);
+    if (home) return `\uD83C\uDFE0 ${home} \u00B7 \uD83C\uDFDD\uFE0F ${dest}`;
+  }
+  return dest;
+}
+async function loadWeather() {
+  const t = _activeTrip || {};
+  const dest = t.location || t.name;
+  const home = t.homeLocation || null;     // optional; no home set means no home column
+  const [d, h] = await Promise.all([wxFetch(dest), home ? wxFetch(home) : Promise.resolve(null)]);
+  if (!d && !h) return;
+  WX = { dest: d, home: h };
+  renderCalendar();
+}
+
 // ── RESIZE HANDLER ────────────────────────────────────────────────
 let resizeTimer;
 window.addEventListener('resize', () => {
@@ -4450,7 +4549,9 @@ updateFilterLabels();
 if (!ui.curDay || !DAYS.some(d => d.id === ui.curDay)) ui.curDay = defaultDayId();
 startCountdown();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }
-loadBin().then(() => { startPolling(); setSyncState('ok'); }).catch(() => { setSyncState('err'); renderAll(); });
+loadBin()
+  .then(() => { startPolling(); setSyncState('ok'); loadWeather(); })
+  .catch(() => { setSyncState('err'); renderAll(); });
 </script>
 </body>
 </html>
