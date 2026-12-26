@@ -257,6 +257,24 @@ body {
 .personal-sub { padding: 0 14px 6px; font-size: 10.5px; font-weight: 800; color: var(--ocean-d); text-transform: uppercase; letter-spacing: .06em; }
 .personal-empty { padding: 10px 14px; font-size: 11px; color: var(--muted); font-style: italic; }
 .personal-add-row { display: flex; gap: 8px; padding: 10px 14px 14px; }
+/* Private lists that cannot be saved from this device say so, and lose their
+   add boxes, rather than accepting an item that is gone on the next reload. */
+.private-note { margin: 0 0 16px; padding: 14px 16px; border-radius: 14px; background: #fff7e6;
+  border: 1.5px solid #e8b34a; color: #4a3a12; font-size: 14px; line-height: 1.45; }
+.private-note strong { display: block; font-size: 15px; margin-bottom: 4px; }
+.private-note a.private-go { display: inline-block; margin-top: 10px; padding: 11px 18px; min-height: 44px;
+  box-sizing: border-box; border-radius: 12px; background: #0a7a6d; color: #fff; font-weight: 800;
+  text-decoration: none; font-size: 14px; }
+.private-note a.private-go[hidden] { display: none; }
+.private-note.flash { animation: privateFlash .6s ease 2; }
+@keyframes privateFlash { 50% { background: #ffe2a8; } }
+.list-card.locked .personal-add-row,
+.list-card.locked .personal-tools,
+.list-card.locked .personal-paste,
+.list-card.locked .dp-add,
+.list-card.locked .personal-empty { display: none; }
+.list-card.locked .locked-line { display: block; }
+.locked-line { display: none; padding: 4px 14px 14px; font-size: 12.5px; font-weight: 700; color: var(--coral-d); }
 .personal-tools { display: flex; gap: 8px; padding: 0 14px 14px; flex-wrap: wrap; }
 .ptool { font: inherit; font-size: 13px; padding: 9px 14px; min-height: 40px;
   border: 1px solid #cfe0e4; background: #fff; color: #27565f; border-radius: 10px; cursor: pointer; }
@@ -359,6 +377,7 @@ body {
   <a href="profile.html" id="listsProfileLink" style="color:var(--ocean);text-decoration:none;font-weight:800;font-size:13px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.7)">Me</a>
 </div>
 <div id="saveStatus" role="status" aria-live="polite"><span id="saveStatusText"></span></div>
+<script src="assets/merge3.js"></script>
 <div class="page">
 
   <!-- TOP ACTIONS -->
@@ -381,6 +400,14 @@ body {
     </div>
   </div>
 
+  <!-- Shown only when this device cannot save private lists. Filled in by
+       renderPrivateNote(). -->
+  <div class="private-note no-print" id="privateNote" role="status" hidden>
+    <strong id="privateNoteTitle"></strong>
+    <span id="privateNoteText"></span>
+    <div><a class="private-go" id="privateNoteGo" href="#" hidden>Set up my lists →</a></div>
+  </div>
+
   <!-- GRID -->
   <div class="lists-grid">
 
@@ -390,6 +417,7 @@ body {
         <h2 id="personalHeading">Personal Packing</h2>
       </div>
       <div id="personalItems"></div>
+      <div class="locked-line">Can’t be changed on this device yet — see the note at the top of the page.</div>
       <div class="personal-add-row">
         <input type="text" id="personalAddInput" placeholder="Add an item…" />
         <button type="button" id="personalAddBtn">+</button>
@@ -419,6 +447,7 @@ body {
       </div>
       <div class="personal-sub" id="privateSub"></div>
       <div id="privateItems"></div>
+      <div class="locked-line">Not available on this device yet — see the note at the top of the page.</div>
       <div class="personal-add-row">
         <input type="text" id="privateAddInput" placeholder="Add something just for you…" />
         <button type="button" id="privateAddBtn">+</button>
@@ -436,6 +465,7 @@ body {
       <div class="personal-sub" id="dayPlanSub"></div>
       <div id="dayPlanTally" class="dp-tally"></div>
       <div id="dayPlanDays"></div>
+      <div class="locked-line">Not available on this device yet — see the note at the top of the page.</div>
     </div>
 
     <!-- PLANNED SOUVENIRS — same per-person private file as the list above, so
@@ -446,6 +476,7 @@ body {
       </div>
       <div class="personal-sub" id="souvenirSub"></div>
       <div id="souvenirItems"></div>
+      <div class="locked-line">Not available on this device yet — see the note at the top of the page.</div>
       <div class="personal-add-row">
         <input type="text" id="souvenirAddInput" placeholder="e.g. magnet for Mom…" />
         <button type="button" id="souvenirAddBtn">+</button>
@@ -581,7 +612,16 @@ function myDates() {
   };
 }
 
+// The shared record exactly as the server last gave it, kept apart from
+// _fullRecord because the lists below are edited in place inside that one.
+// A save compares the two to find what THIS page changed, and sends only that
+// on top of whatever the server holds by then (assets/merge3.js).
+let _sharedBase = null;
 function applyRecord(record) {
+  _sharedBase = BeachMerge.clone(record || {});
+  adoptRecord(record || {});
+}
+function adoptRecord(record) {
   _fullRecord = record || {};
   MEMBERS = record.members || [];
   if (record.people && record.people.length) PEOPLE = record.people;
@@ -636,41 +676,98 @@ window.addEventListener('beforeunload', (e) => {
   if (_unsaved > 0) { e.preventDefault(); e.returnValue = ''; }
 });
 
-async function saveRecord(patch) {
-  if (!_fullRecord) return; // never successfully loaded — don't risk overwriting
+// Saving the shared record used to send this page's whole copy of the trip —
+// the calendar, the house card, everybody's everything — as it stood when the
+// page last refreshed. Ticking one item off the shopping list therefore undid
+// whatever anyone had done in the planner since. Now each save reads the
+// server's copy first and lays only this page's own changes over it; if
+// someone else saves in the gap, the Worker refuses ours (409) and it merges
+// again rather than overwriting them.
+let _sharedSaving = null;   // promise while a save is running
+let _sharedWanted = false;  // another change arrived while it ran
+let _sharedDirty = false;   // a change here has not reached the server yet
+let _sharedGen = 0;         // counts our completed writes
+
+function saveRecord(patch) {
+  if (!_fullRecord) return Promise.resolve(); // never successfully loaded — don't risk overwriting
   Object.assign(_fullRecord, patch);
+  _sharedWanted = true;
+  _sharedDirty = true;
+  if (!_sharedSaving) {
+    _sharedSaving = (async () => {
+      try {
+        while (_sharedWanted) {
+          _sharedWanted = false;
+          await saveSharedOnce();
+        }
+      } finally { _sharedSaving = null; }
+    })();
+  }
+  return _sharedSaving;
+}
+
+function renderSharedLists() {
+  // Rebuilding a list throws away a field being typed in it; the next refresh
+  // redraws once the field has been left.
+  if (isEditingSomething()) return;
+  renderTripHeader();
+  renderPersonalSub(); renderPersonalItems(); renderMasterChecklist();
+  renderPrivateNote();
+}
+
+async function saveSharedOnce() {
   _unsaved++;
   const slow = setTimeout(() => setSaveState('busy'), 600);
+  const url = `${PROXY_BASE}/data/${TRIP_DATA_PATH}`;
+  let ok = false, why = 'Not saved';
   try {
-    const res = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, {
-      method: 'PUT',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(_fullRecord),
-    });
-    clearTimeout(slow);
-    if (!res.ok) {
-      // fetch resolves for 4xx and 5xx, so without this check the change looked
-      // saved when the server had refused it.
-      if (res.status === 409) {
-        // Somebody saved first. Take their version, then say so rather than
-        // overwriting them.
-        await loadTripData();
-        renderPersonalSub(); renderPersonalItems(); renderMasterChecklist();
-        _unsaved = Math.max(0, _unsaved - 1);
-        setSaveState('err', 'Someone else saved first — reloaded');
-        return;
+    let theirs = null, sha = null;
+    for (let attempt = 0; attempt < 6 && !ok; attempt++) {
+      if (!theirs) {
+        const r = await fetch(url, { headers: authHeaders(), cache: 'no-store' });
+        if (!r.ok) { why = `Not saved (${r.status})`; break; }
+        const body = await r.json();
+        theirs = body.record || {};
+        sha = typeof body.sha === 'string' ? body.sha : null;
       }
-      _unsaved = Math.max(0, _unsaved - 1);
-      setSaveState('err', `Not saved (${res.status})`);
-      return;
+      const sent = BeachMerge.clone(_fullRecord);
+      const merged = BeachMerge.merge3(_sharedBase || {}, sent, theirs);
+      delete merged._sha;
+      const res = await fetch(url, {
+        method: 'PUT',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(sha ? Object.assign({}, merged, { _sha: sha }) : merged),
+      });
+      if (res.ok) {
+        // `merged` is the server's copy now. Anything ticked or typed while it
+        // was on its way differs from `sent`, and is carried across on top.
+        const next = BeachMerge.merge3(sent, _fullRecord, merged);
+        const changedOnScreen = !BeachMerge.deepEqual(next, _fullRecord);
+        _sharedBase = BeachMerge.clone(merged);
+        _sharedGen++;
+        adoptRecord(next);
+        if (changedOnScreen) renderSharedLists();
+        ok = true;
+      } else if (res.status === 409) {
+        // Somebody saved first: merge with theirs and go again.
+        let body = null;
+        try { body = await res.json(); } catch { /* fall through to a fresh read */ }
+        if (body && body.record && typeof body.sha === 'string') { theirs = body.record; sha = body.sha; }
+        else { theirs = null; sha = null; }
+      } else {
+        // fetch resolves for 4xx and 5xx, so without this check the change
+        // looked saved when the server had refused it.
+        why = `Not saved (${res.status})`;
+        break;
+      }
     }
-    _unsaved = Math.max(0, _unsaved - 1);
-    setSaveState('ok');
   } catch (e) {
-    clearTimeout(slow);
-    _unsaved = Math.max(0, _unsaved - 1);
-    setSaveState('err', 'Not saved — no connection');
+    why = 'Not saved — no connection';
   }
+  clearTimeout(slow);
+  _unsaved = Math.max(0, _unsaved - 1);
+  if (ok) { if (!_sharedWanted) _sharedDirty = false; setSaveState('ok'); }
+  else setSaveState('err', why);
 }
 let _packingMigrated = false;
 // Packing is private now, so it is saved to this person's own file, never to
@@ -728,6 +825,7 @@ function addPastedPacking(raw) {
 // they each open the page, because this device has no right to clear theirs.
 async function retirePackingFromSharedRecord() {
   if (_packingMigrated) return;
+  if (_privateState !== 'ok') return; // nowhere private to move it to from this device
   if (!_fullRecord || !CURRENT_PERSON) return;
   const shared = _fullRecord.personalLists;
   if (!shared || !shared[CURRENT_PERSON]) return;
@@ -964,20 +1062,96 @@ function privatePathFor(personId) {
   return `${base}--private-${personId}.json`;
 }
 
+// Whether this device can use private lists right now, and if not, why. The
+// Worker only hands a private file to a device holding that person's member
+// token, which a device gets by claiming a name from an invite link. Before
+// this, a device without one — the organiser's own, or anyone sent the
+// "another device" link — could add to these lists, watch them appear, and
+// lose them on the next reload, because the save was skipped without a word.
+//   ok       loaded, and saves will land
+//   nobody   no person chosen on this device
+//   signin   this device holds no (valid) member token for the trip
+//   other    it holds one, but for a different person than the one showing
+//   error    could not be read just now — and must not be written over
+let _privateState = 'loading';
+function tokenMemberId() {
+  const t = tokenFor(TRIP_DATA_PATH);
+  if (!t) return null;
+  try {
+    const b64 = t.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
+    const json = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+    return JSON.parse(json).m || null;
+  } catch { return null; }
+}
+function renderPrivateNote(flash) {
+  const note = document.getElementById('privateNote');
+  if (!note) return;
+  const locked = _privateState !== 'ok' && _privateState !== 'loading';
+  ['personalCard', 'privateCard', 'dayPlanCard', 'souvenirCard'].forEach(id => {
+    const card = document.getElementById(id);
+    if (card) card.classList.toggle('locked', locked);
+  });
+  note.hidden = !locked;
+  if (!locked) return;
+  const title = document.getElementById('privateNoteTitle');
+  const text = document.getElementById('privateNoteText');
+  const go = document.getElementById('privateNoteGo');
+  go.hidden = true;
+  const invite = _fullRecord && _fullRecord.inviteEnabled !== false && _fullRecord.inviteToken;
+  if (_privateState === 'signin') {
+    title.textContent = 'Your private lists are not set up on this device yet';
+    if (invite) {
+      text.textContent = 'Packing, private shopping and souvenirs are saved just for you, so this device needs to know which person you are. It takes one tap. (Already joined on another phone? Your private lists stay on that one.)';
+      go.href = `join.html?trip=${encodeURIComponent(TRIP_DATA_PATH)}&invite=${encodeURIComponent(invite)}&back=lists`;
+      go.hidden = false;
+    } else {
+      text.textContent = 'Packing, private shopping and souvenirs are saved just for you, so this device needs to know which person you are. Ask whoever planned the trip for an invite link (Planner → Trip Settings → Invite) and open it here. The shared Shopping & Packing list below works as usual.';
+    }
+  } else if (_privateState === 'other') {
+    const who = tokenMemberId();
+    title.textContent = `The private lists on this device are ${personName(who)}’s`;
+    text.textContent = `You are looking at ${personName(CURRENT_PERSON)}. Switch back to ${personName(who)} in the Planner to see and change them.`;
+  } else if (_privateState === 'nobody') {
+    title.textContent = 'Pick who you are first';
+    text.textContent = 'Open the Planner and choose your name, then come back for your own packing, shopping and souvenir lists.';
+  } else {
+    title.textContent = 'Your private lists could not be loaded';
+    text.textContent = 'Nothing has been lost. Check your connection and reload the page — until then they cannot be changed from here.';
+  }
+  if (flash) {
+    note.classList.remove('flash');
+    void note.offsetWidth; // restart the animation
+    note.classList.add('flash');
+    note.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}
+
 async function loadPrivateList() {
+  try { await loadPrivateListInner(); }
+  finally { renderPrivateNote(); }
+}
+async function loadPrivateListInner() {
   const path = privatePathFor(CURRENT_PERSON);
-  if (!path) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; return; }
+  if (!path) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; _privateState = 'nobody'; return; }
+  // No token: the Worker would answer 401, so don't ask.
+  if (!tokenFor(TRIP_DATA_PATH)) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; _privateState = 'signin'; return; }
   try {
     const r = await fetch(`${PROXY_BASE}/data/${path}`, { headers: typeof authHeaders === 'function' ? authHeaders() : {} });
     if (r.status === 404) {
       PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; _packingMigrated = false;
       _privateLoadedFor = CURRENT_PERSON;
       _privateSha = null;        // nothing on the server yet, so no sha to match
+      _privateState = 'ok';
       return;
     }
     // Leave _privateLoadedFor unset on a failure: don't save over a list that
     // is really there.
-    if (!r.ok) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; return; }
+    if (!r.ok) {
+      PRIVATE_ITEMS = []; SOUVENIR_ITEMS = [];
+      _privateState = r.status === 401 ? 'signin' : r.status === 403 ? 'other' : 'error';
+      return;
+    }
     const body = await r.json();
     const record = body && body.record;
     _privateSha = (body && body.sha) || null;
@@ -995,17 +1169,23 @@ async function loadPrivateList() {
       _packingMigrated = false;
     }
     _privateLoadedFor = CURRENT_PERSON;
+    _privateState = 'ok';
   } catch (e) {
     PRIVATE_ITEMS = [];
     SOUVENIR_ITEMS = [];
+    _privateState = 'error';
   }
 }
 
 async function savePrivateList() {
   const path = privatePathFor(CURRENT_PERSON);
   // Never write before a successful read for this same person, or a failed
-  // load would blank a list that is really there.
-  if (!path || _privateLoadedFor !== CURRENT_PERSON) return;
+  // load would blank a list that is really there. But never refuse in silence
+  // either: point at the note that says why, and what to do about it.
+  if (!path || _privateLoadedFor !== CURRENT_PERSON) {
+    if (_privateState !== 'loading') renderPrivateNote(true);
+    return;
+  }
   _unsaved++;
   const slow = setTimeout(() => setSaveState('busy'), 600);
   try {
@@ -1474,16 +1654,22 @@ function isEditingSomething() {
   return !!ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA');
 }
 async function pollRefresh() {
-  if (document.hidden || isEditingSomething()) return;
+  // A save in progress reads the server itself, and a reply fetched across one
+  // of our own writes may describe the record from before it.
+  if (document.hidden || isEditingSomething() || _sharedSaving) return;
+  const gen = _sharedGen;
   try {
     const r = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, { headers: authHeaders() });
     if (!r.ok) return;
     const { record } = await r.json();
-    if (!record) return;
-    applyRecord(record);
-    renderPersonalSub();
-    renderPersonalItems();
-    renderMasterChecklist();
+    if (!record || _sharedSaving || gen !== _sharedGen) return;
+    // Keep anything changed here that has not reached the server (a save that
+    // failed while the connection was down) on top of what came back.
+    const merged = _sharedBase ? BeachMerge.merge3(_sharedBase, _fullRecord, record) : record;
+    _sharedBase = BeachMerge.clone(record);
+    adoptRecord(merged);
+    renderSharedLists();
+    if (_sharedDirty) saveRecord({});
   } catch (e) { /* silent — retries next tick */ }
 }
 

@@ -281,25 +281,37 @@ function askPin(label) {
 }
 
 async function saveLock(entry, personId, hash) {
-  const res = await fetch(`${PROXY_BASE}/data/${encodeURIComponent(entry.dataPath)}`, {
-    cache: 'no-store',
-    headers: (() => { const t = tokenFor(entry.dataPath); return t ? { Authorization: `Bearer ${t}` } : {}; })(),
-  });
-  if (!res.ok) throw new Error('could not read the trip');
-  const { record, sha } = await res.json();
-  const rec = record || {};
-  const list = Array.isArray(rec.members) && rec.members.length ? rec.members
-             : Array.isArray(rec.people) ? rec.people : [];
-  const m = list.find(x => x && x.id === personId);
-  if (!m) throw new Error('that person is not on the trip');
-  if (hash === null) delete m.pinHash; else m.pinHash = hash;
+  const url = `${PROXY_BASE}/data/${encodeURIComponent(entry.dataPath)}`;
   const t = tokenFor(entry.dataPath);
-  const put = await fetch(`${PROXY_BASE}/data/${encodeURIComponent(entry.dataPath)}`, {
-    method: 'PUT',
-    headers: Object.assign({ 'Content-Type': 'application/json' }, t ? { Authorization: `Bearer ${t}` } : {}),
-    body: JSON.stringify(Object.assign({}, rec, { members: list }, sha ? { sha } : {})),
-  });
-  if (!put.ok) throw new Error('could not save (' + put.status + ')');
+  const auth = t ? { Authorization: `Bearer ${t}` } : {};
+  // Read, change one field, write back — with the sha that was read, so the
+  // Worker refuses the write if anyone saved in between and it is done again
+  // on their copy. It sent the sha under the wrong name before, which the
+  // Worker ignored (and stored in the trip file as a stray "sha" key), so a
+  // passcode saved at the wrong moment could undo someone else's change.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch(url, { cache: 'no-store', headers: auth });
+    if (!res.ok) throw new Error('could not read the trip');
+    const { record, sha } = await res.json();
+    const rec = record || {};
+    delete rec.sha;
+    const list = Array.isArray(rec.members) && rec.members.length ? rec.members
+               : Array.isArray(rec.people) ? rec.people : [];
+    const m = list.find(x => x && x.id === personId);
+    if (!m) throw new Error('that person is not on the trip');
+    if (hash === null) delete m.pinHash; else m.pinHash = hash;
+    const put = await fetch(url, {
+      method: 'PUT',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, auth),
+      // `members: list` is deliberate: the home page reads passcodes from
+      // `members` only, so a trip that still keeps its roster under `people`
+      // gets it written there as well.
+      body: JSON.stringify(Object.assign({}, rec, { members: list }, sha ? { _sha: sha } : {})),
+    });
+    if (put.ok) return;
+    if (put.status !== 409) throw new Error('could not save (' + put.status + ')');
+  }
+  throw new Error('could not save — the trip kept changing, try again');
 }
 
 function renderLockCard(entry, member, iAmOwner) {

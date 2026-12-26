@@ -78,6 +78,9 @@ h1{font-family:'Playfair Display',serif;font-size:32px;color:var(--ocean-d);marg
 .note{font-size:10px;color:var(--muted);line-height:1.5}
 .status{font-size:13px;font-weight:700;color:var(--muted);margin:10px 0 0;min-height:18px}
 .status.err{color:var(--ruby)}
+.skip{margin:14px 0 0;font-size:13px;font-weight:700}
+.skip a{color:var(--ocean);display:inline-block;padding:10px 6px}
+.or{font-size:12px;font-weight:800;color:var(--muted);margin:2px 0 8px;text-transform:uppercase;letter-spacing:.05em}
 .spinner{
   width:34px;height:34px;margin:8px auto 0;border-radius:50%;
   border:3px solid rgba(27,122,138,.2);border-top-color:var(--ocean);
@@ -103,6 +106,7 @@ h1{font-family:'Playfair Display',serif;font-size:32px;color:var(--ocean-d);marg
   <p class="prompt" id="prompt" style="display:none">Who are you?</p>
   <div class="choices" id="choices"></div>
 
+  <p class="or" id="orLine" style="display:none">Not on the list? Add yourself</p>
   <div class="namebox" id="namebox">
     <input type="text" id="newName" placeholder="Your name" maxlength="60" autocomplete="name">
     <button class="go" id="newGo" type="button">Join the trip</button>
@@ -110,6 +114,7 @@ h1{font-family:'Playfair Display',serif;font-size:32px;color:var(--ocean-d);marg
 
   <p class="status" id="status"></p>
   <p class="note" id="note" style="display:none">🐚 Remembered on this device.</p>
+  <p class="skip" id="skip" style="display:none"><a href="#" id="skipLink">Already joined on another phone? Just open the trip →</a></p>
 </div>
 
 <div class="wave-footer">
@@ -138,6 +143,8 @@ const COLOR_PALETTE = ['#C9798A','#6FCFC4','#E8A33D','#7C9D5C','#8B7BC7','#4FA8C
 const params = new URLSearchParams(location.search);
 const TRIP = params.get('trip') || '';
 const INVITE = params.get('invite') || '';
+// Where to go once joined: back to the Lists page when that is what sent us.
+const DEST = params.get('back') === 'lists' ? 'lists.html' : 'index.html';
 
 const $ = (id) => document.getElementById(id);
 function escHtml(str) {
@@ -193,7 +200,7 @@ async function postRedeem(body) {
 // never heard of.
 async function adoptTrip(token) {
   const res = await fetch(`${PROXY_BASE}/data/${encodeURIComponent(TRIP)}`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) return false;
   const { record } = await res.json();
@@ -235,6 +242,23 @@ async function finish(token, memberId) {
     setStatus('Joined, but this trip has no dates saved yet. Ask whoever invited you to open it once.', true);
     return;
   }
+  location.replace(DEST);
+}
+
+// For a second device of someone who has already claimed their name: the trip
+// opens, and the planner asks who they are in its usual way. Their private
+// lists stay on the device they joined with.
+async function skipJoin(e) {
+  if (e) e.preventDefault();
+  lockButtons(true);
+  setStatus('Opening the trip…');
+  let ready = false;
+  try { ready = await adoptTrip(null); } catch { ready = false; }
+  if (!ready) {
+    lockButtons(false);
+    setStatus('Could not open the trip just now. Check your connection and try again.', true);
+    return;
+  }
   location.replace('index.html');
 }
 
@@ -265,7 +289,12 @@ function renderChoices(unclaimed) {
 
   if (!unclaimed.length) {
     $('prompt').textContent = 'What should we call you?';
+  } else {
+    // With names to tap, the box below is for someone who is not among them —
+    // say so, or people type the name they could have tapped and join twice.
+    $('orLine').style.display = 'block';
   }
+  $('skip').style.display = 'block';
 }
 
 function lockButtons(on) {
@@ -317,7 +346,7 @@ async function start() {
     const entry = manifest.find(t => t.dataPath === TRIP);
     if (entry) {
       localStorage.setItem(ACTIVE_TRIP_KEY, entry.id);
-      location.replace('index.html');
+      location.replace(DEST);
       return;
     }
   }
@@ -337,6 +366,7 @@ async function start() {
   renderChoices(Array.isArray(data.unclaimed) ? data.unclaimed : []);
 }
 
+$('skipLink').addEventListener('click', skipJoin);
 $('newGo').addEventListener('click', joinAsNew);
 $('newName').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinAsNew(); });
 start();
