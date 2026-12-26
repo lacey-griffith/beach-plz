@@ -326,11 +326,10 @@ function renderLockCard(entry, member, iAmOwner) {
   }
 
   $('lockNote').innerHTML = isMe
-    ? 'A passcode stops someone tapping your name on a shared phone. Letters and '
-      + 'capitals are allowed and make it far harder to guess. It is still a latch, '
-      + 'not a lock: it will not stop anyone who knows their way around a browser.'
-    : 'You are the organiser, so you can clear this lock if the PIN is forgotten. '
-      + 'You cannot see it or set a new one — only they can do that.';
+    ? 'Stops someone tapping your name on a shared phone. Letters and capitals '
+      + 'allowed. A latch, not a lock — it won\'t stop anyone who knows browsers.'
+    : 'You set this trip up, so you can clear this lock if the passcode is '
+      + 'forgotten. You can\'t see it or set a new one.';
 
   const run = async (fn) => {
     try { await fn(); location.reload(); }
@@ -389,12 +388,12 @@ function renderPerson(name, color, trips, offlineCount) {
     : 'No trips on this device yet';
 
   // Milestones, from the trips above and nothing else.
+  // Only things the three tiles above don't already say. Repeating "2 trips",
+  // "17 nights away" and "2 places" under tiles reading 2 / 17 / 2 is the same
+  // figure twice, in two shapes.
   const marks = [];
   if (trips.length === 1) marks.push(['🌅', 'First trip']);
-  if (trips.length >= 2) marks.push(['🧭', `${trips.length} trips`]);
-  if (nights >= 7) marks.push(['🌙', `${nights} nights away`]);
-  if (places.size >= 2) marks.push(['🗺', `${places.size} places`]);
-  if (trips.some(t => t.role === 'owner')) marks.push(['⚓', 'Trip organiser']);
+  if (trips.some(t => t.organiser)) marks.push(['⚓', 'Trip organiser']);
   if (marks.length) {
     $('marksWrap').style.display = '';
     $('marks').innerHTML = marks
@@ -416,7 +415,7 @@ function renderPerson(name, color, trips, offlineCount) {
         <div class="badge-ring" style="background:linear-gradient(150deg, ${escHtml(shade(tc, 30))}, ${escHtml(shade(tc, -14))})">${escHtml(t.emoji || '🌊')}</div>
         <div class="badge-name">${escHtml(t.name || 'Trip')}</div>
         <div class="badge-meta">${escHtml(t.location || '')}${t.location && t.startDate ? '<br>' : ''}${escHtml(fmtRange(t.startDate, t.endDate))}${n ? `<br>${n} night${n === 1 ? '' : 's'}` : ''}</div>
-        ${t.role === 'owner' ? '<div class="badge-role">Organiser</div>' : ''}
+        ${t.organiser ? '<div class="badge-role">Organiser</div>' : ''}
         ${t.offline ? '<div class="badge-role badge-offline">From this device</div>' : ''}
       </a>`;
   }).join('')}</div>`;
@@ -488,6 +487,8 @@ async function start() {
       endDate: meta.endDate || entry.endDate,
       color: me.color,
       role: me.role || null,
+      // Credit, not permission. Whoever actually organised this trip.
+      organiser: !!(meta.organiser && me.id && meta.organiser === me.id),
       offline: !record,
     });
   });
