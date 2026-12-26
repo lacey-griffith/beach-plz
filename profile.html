@@ -416,6 +416,7 @@ function renderPerson(name, color, trips, offlineCount) {
         <div class="badge-name">${escHtml(t.name || 'Trip')}</div>
         <div class="badge-meta">${escHtml(t.location || '')}${t.location && t.startDate ? '<br>' : ''}${escHtml(fmtRange(t.startDate, t.endDate))}${n ? `<br>${n} night${n === 1 ? '' : 's'}` : ''}</div>
         ${t.organiser ? '<div class="badge-role">Organiser</div>' : ''}
+        ${t.partial ? '<div class="badge-role">Your dates</div>' : ''}
         ${t.offline ? '<div class="badge-role badge-offline">From this device</div>' : ''}
       </a>`;
   }).join('')}</div>`;
@@ -483,8 +484,12 @@ async function start() {
       name: meta.name || entry.name,
       emoji: meta.emoji || entry.emoji,
       location: meta.location || entry.location,
-      startDate: meta.startDate || entry.startDate,
-      endDate: meta.endDate || entry.endDate,
+      // A person's own dates when they differ: not everyone is on the whole
+      // trip, so "17 nights away" should count the nights they were away.
+      startDate: me.joinDate  || meta.startDate || entry.startDate,
+      endDate:   me.leaveDate || meta.endDate   || entry.endDate,
+      partial: !!((me.leaveDate && me.leaveDate !== meta.endDate) ||
+                  (me.joinDate  && me.joinDate  !== meta.startDate)),
       color: me.color,
       role: me.role || null,
       // Credit, not permission. Whoever actually organised this trip.

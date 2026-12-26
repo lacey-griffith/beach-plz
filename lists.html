@@ -565,8 +565,24 @@ function authHeaders(extra = {}) {
 
 let _fullRecord = null; // cached full trip record, so saves don't clobber other fields
 
+let MEMBERS = [];
+// Not everyone is on the whole trip: her mum and dad stay to the 8th while she
+// and Tyler leave on the 3rd. A member carries their own leaveDate when it
+// differs; without one they are there for the whole trip.
+function myDates() {
+  const t = ACTIVE_TRIP || {};
+  const me = MEMBERS.find(m => m && m.id === CURRENT_PERSON) || {};
+  return {
+    start: me.joinDate  || t.startDate,
+    end:   me.leaveDate || t.endDate,
+    partial: !!((me.leaveDate && me.leaveDate !== t.endDate) ||
+                (me.joinDate  && me.joinDate  !== t.startDate)),
+  };
+}
+
 function applyRecord(record) {
   _fullRecord = record || {};
+  MEMBERS = record.members || [];
   if (record.people && record.people.length) PEOPLE = record.people;
   else if (!PEOPLE.length) PEOPLE = crewToPeople(ACTIVE_TRIP && ACTIVE_TRIP.crew);
   // Kept only so an older record can be migrated across; the private file is
@@ -743,9 +759,13 @@ function renderTripHeader() {
   set('hdrCrew', crew.length ? crew.join(' · ') : '—');
   if (t.startDate && t.endDate) {
     const f = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
-    const nights = Math.max(0, Math.round((new Date(t.endDate) - new Date(t.startDate)) / 86400000));
-    const yr = new Date(t.endDate + 'T12:00:00').getFullYear();
-    set('hdrDates', `${f(t.startDate)}–${f(t.endDate)}, ${yr}` + (nights ? ` · ${nights} night${nights === 1 ? '' : 's'}` : ''));
+    // Her own stay, not the trip's, because that is what she packs for.
+    const mine = myDates();
+    const nights = Math.max(0, Math.round((new Date(mine.end) - new Date(mine.start)) / 86400000));
+    const yr = new Date(mine.end + 'T12:00:00').getFullYear();
+    set('hdrDates', `${f(mine.start)}–${f(mine.end)}, ${yr}`
+      + (nights ? ` · ${nights} night${nights === 1 ? '' : 's'}` : '')
+      + (mine.partial ? ' · your dates' : ''));
   }
   set('hdrAddress', t.address || '');
 }
@@ -1535,8 +1555,11 @@ document.getElementById('personalPasteAdd').addEventListener('click', () => {
 // being one person's list baked into the page.
 function suggestedPacking() {
   const t = ACTIVE_TRIP || {};
-  const start = t.startDate ? new Date(t.startDate + 'T12:00:00') : null;
-  const end   = t.endDate   ? new Date(t.endDate   + 'T12:00:00') : null;
+  // Count the nights this person is actually away for: suggesting fourteen
+  // days of clothes to someone leaving on the third is just wrong.
+  const mine  = myDates();
+  const start = mine.start ? new Date(mine.start + 'T12:00:00') : null;
+  const end   = mine.end   ? new Date(mine.end   + 'T12:00:00') : null;
   const nights = (start && end) ? Math.max(1, Math.round((end - start) / 864e5)) : 7;
   const place  = `${t.location || ''} ${t.name || ''}`.toLowerCase();
   const beach  = /beach|island|hawaii|coast|keys|maui|oahu|gulf|shore/.test(place) || t.theme === 'ocean';
