@@ -49,6 +49,8 @@
     }
     localStorage.setItem('beachplz_trips', JSON.stringify(trips));
     localStorage.setItem('beachplz_pendingJoin', meta.dataPath);
+    // Read once the trip has loaded: see maybeRouteToJoin().
+    localStorage.setItem('beachplz_joinVia', meta.dataPath);
   } catch (e) {
     console.warn('Could not read that trip link:', e);
   }
@@ -57,6 +59,7 @@
   try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
 })();
 </script>
+<script src="assets/merge3.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -358,6 +361,17 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .edit-inp.center { text-align: center; font-size: 22px; padding: 6px; }
 .edit-ta { resize: vertical; min-height: 70px; }
 .dm-btn.site { background: #fff; color: var(--ocean-d); border: 1.5px solid var(--ocean); }
+/* Trip Settings → sharing. Everything stacks: a link is one long word, and in
+   a row beside its own label it was squeezed to a 24px sliver on a phone. */
+.ts-invite, .ts-device { min-width: 0; }
+.ts-help { font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.45; margin-bottom: 6px; }
+.ts-state { font-size: 12px; font-weight: 800; margin-bottom: 6px; }
+.ts-link { font-size: 11px; margin-bottom: 6px; }
+.ts-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.ts-btns .dm-btn { flex: 1 1 140px; min-height: 44px; font-family: inherit; }
+.ts-btns .dm-btn.maps { border: 0; }
+.ts-device { border-top: 1px solid var(--border); padding-top: 10px; }
+.ts-device summary { cursor: pointer; font-size: 12px; font-weight: 800; color: var(--muted); padding: 6px 0; min-height: 32px; }
 .dm-closed-note { background: rgba(184,84,58,.1); color: var(--coral); border-radius: 10px; padding: 8px 10px; font-size: 11.5px; font-weight: 700; }
 .modal-card { background: var(--white); border-radius: 20px 24px 18px 22px / 22px 18px 24px 20px; width: 100%; max-width: 480px; padding: 20px 18px 32px; max-height: 88vh; overflow-y: auto; }
 .modal-card h3 { font-family: var(--font-heading); font-size: 17px; color: var(--ocean-d); margin-bottom: 14px; display: flex; align-items: center; gap: 7px; }
@@ -931,34 +945,42 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
         <label class="edit-lbl">Activity library</label>
         <select class="edit-inp" id="tsActs"></select>
       </div>
-      <div class="edit-field">
-        <label class="edit-lbl">Open on another device</label>
-        <div class="edit-lbl" style="font-weight:600;color:var(--muted);margin-bottom:6px">
-          The calendar, lists and chat already sync. This link adds the trip itself
-          to a phone or laptop that hasn't seen it yet. Anyone with it can open the trip.
+      <!-- Inviting people comes first and gets the big buttons: it is what this
+           part of the page is nearly always opened for. It used to sit below
+           the "another device" link, whose Copy button was the first one a
+           thumb met, so that link is what got sent to people — and it brings
+           them in without private lists of their own. -->
+      <div class="edit-field ts-invite">
+        <label class="edit-lbl">Invite your crew</label>
+        <div class="ts-help">
+          Send this link to each person coming. They tap their name and they are in,
+          with their own private packing and shopping lists. It works until you turn
+          it off, so text it to people rather than posting it anywhere public.
         </div>
-        <div style="display:flex;gap:6px">
-          <input class="edit-inp" id="tsShareLink" readonly style="flex:1;font-size:11px" onclick="this.select()">
-          <button class="dm-btn edit-btn" style="flex:0 0 auto;padding:11px 14px" onclick="copyTripLink()">Copy</button>
+        <div id="tsInviteState" class="ts-state"></div>
+        <div id="tsInviteWrap" style="display:none">
+          <input class="edit-inp ts-link" id="tsInviteLink" readonly aria-label="Invite link" onclick="this.select()">
+          <div class="ts-btns">
+            <button type="button" class="dm-btn maps" id="tsInviteShare" onclick="shareInviteLink()">Send invite…</button>
+            <button type="button" class="dm-btn edit-btn" id="tsInviteCopy" onclick="copyInviteLink()">Copy invite link</button>
+          </div>
         </div>
-      </div>
-      <div class="edit-row">
-        <label class="edit-lbl">Invite someone to this trip</label>
-        <div class="edit-lbl" style="font-weight:600;color:var(--muted);margin-bottom:6px">
-          An invite link lets someone claim their own name here and get their own
-          private lists. Anyone holding it can join until you turn it off, so send
-          it to one person at a time rather than posting it anywhere.
-        </div>
-        <div id="tsInviteState" class="edit-lbl" style="font-weight:700;margin-bottom:6px"></div>
-        <div id="tsInviteWrap" style="display:none;gap:6px">
-          <input class="edit-inp" id="tsInviteLink" readonly style="flex:1;font-size:11px" onclick="this.select()">
-          <button class="dm-btn edit-btn" style="flex:0 0 auto;padding:11px 14px" onclick="copyInviteLink()">Copy</button>
-        </div>
-        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
-          <button class="dm-btn maps" id="tsInviteMake" style="flex:1 1 auto" onclick="createInvite()">Create an invite link</button>
-          <button class="dm-btn site" id="tsInviteOff" style="flex:0 1 auto;display:none" onclick="disableInvite()">Turn invites off</button>
+        <div class="ts-btns">
+          <button type="button" class="dm-btn maps" id="tsInviteMake" onclick="createInvite()">Create an invite link</button>
+          <button type="button" class="dm-btn site" id="tsInviteOff" style="display:none" onclick="disableInvite()">Turn invites off</button>
         </div>
       </div>
+      <details class="ts-device">
+        <summary>Open on another device of your own</summary>
+        <div class="ts-help">
+          For your own second phone or laptop: it adds this trip to a device that has
+          not seen it yet. To bring someone else in, use the invite link above.
+        </div>
+        <input class="edit-inp ts-link" id="tsShareLink" readonly aria-label="Link for your own other device" onclick="this.select()">
+        <div class="ts-btns">
+          <button type="button" class="dm-btn edit-btn" onclick="copyTripLink()">Copy my-device link</button>
+        </div>
+      </details>
       <div id="tsStatus" class="edit-lbl" style="color:var(--coral);min-height:16px"></div>
       <div class="dm-actions" style="margin-top:6px">
         <button class="dm-btn maps" onclick="saveTripSettings()">Save</button>
@@ -971,7 +993,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 <div id="loginGate" class="login-gate" style="display:none">
   <div class="login-card">
     <div class="login-wave"></div>
-    <h2>Port A Planner</h2>
+    <h2 id="loginTitle">Trip Planner</h2>
     <p>Who's checking in?</p>
     <div class="login-opts" id="loginOpts"></div>
     <p class="login-note">Remembered on this device — no need to choose again.</p>
@@ -1859,27 +1881,166 @@ function setSyncState(s) {
   if (lbl) lbl.textContent = s === 'busy' ? 'Saving...' : s === 'err' ? 'Sync error' : 'Live · synced';
 }
 
-// The last full record read from the server. The Worker REPLACES a record
-// with whatever is PUT, so sending only the keys this page knows about would
-// delete every other key — members and their PINs, the invite token, and the
-// packing lists of anyone who has not yet opened the Lists page. The planner
-// writes its own fields over the top of what it last read instead.
+// ── SAVING WITHOUT OVERWRITING EACH OTHER ─────────────────────────
+// The Worker REPLACES a record with whatever is PUT. Sending this page's copy
+// of everything therefore put back its own older version of whatever anybody
+// else had changed since it last refreshed: Mom saving a day note wiped the
+// flight Lacey had added a moment before.
+//
+// So a save is now: take the server's current copy, lay only what THIS page
+// changed on top of it (assets/merge3.js), and send that with the sha it was
+// read at. If someone else saved in between, the Worker answers 409 with their
+// copy, and the same merge runs again.
+//
+//   _fullRecord  the server's record, plus this page's own edits to keys the
+//                planner does not model (the invite token)
+//   _baseRaw     the record exactly as last read: what those keys are compared to
+//   _snap        the planner's own fields as they stood straight after showing
+//                that record — anything different in `state` now is an edit
+//                made here that the server has not seen
+//   _serverSha   the sha that record carried; forgotten after our own write,
+//                because the Worker does not report the new one
 let _fullRecord = null;
+let _baseRaw = null;
+let _snap = null;
+let _serverSha = null;
+let _savePromise = null;   // set while a save is running
+let _saveWanted = false;   // another change arrived while it ran
+let _unsaved = false;      // a change has not reached the server yet
+let _writeGen = 0;         // counts our completed writes; a read begun before one is stale
+let _renderPending = false;
 
-async function saveBin() {
+const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes'];
+function plannerFields() {
+  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes };
+}
+function setPlannerFields(f) {
+  // `trip` is not here on purpose: it is read from this device's trip list.
+  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes']
+    .forEach(k => { if (f[k] !== undefined) state[k] = f[k]; });
+}
+function withoutPlannerKeys(rec) {
+  const out = Object.assign({}, rec || {});
+  PLANNER_KEYS.forEach(k => { delete out[k]; });
+  delete out._sha;
+  return out;
+}
+// Trip Settings are kept in this device's trip list, and used to be sent with
+// every save from every device — so a phone holding last week's crew list put
+// it back. Now only the device that actually changed them sends them.
+const TRIP_DIRTY_KEY = 'beachplz_tripDirty';
+function tripDirty() { return localStorage.getItem(TRIP_DIRTY_KEY) === DATA_PATH; }
+function markTripDirty() { localStorage.setItem(TRIP_DIRTY_KEY, DATA_PATH); }
+function clearTripDirty() { if (tripDirty()) localStorage.removeItem(TRIP_DIRTY_KEY); }
+
+function buildPayload() {
+  const fields = plannerFields();
+  const serverTrip = _fullRecord && _fullRecord.trip;
+  const sentOwnTrip = !serverTrip || tripDirty();
+  if (!sentOwnTrip) fields.trip = serverTrip;
+  const payload = Object.assign({}, _fullRecord || {}, fields);
+  delete payload._sha;
+  return { payload, sentOwnTrip };
+}
+
+// Folds a copy of the record from the server into this page. Whatever was
+// changed here since the last one is kept on top. Returns true when showing
+// it meant repairing or extending it, which the caller follows with a save.
+function absorbRemote(theirsRaw, sha) {
+  const first = !_snap;
+  const mineNow = first ? null : BeachMerge.clone(plannerFields());
+  const mineRest = first ? null : withoutPlannerKeys(_fullRecord);
+
+  const needsSave = applyRecordToState(BeachMerge.clone(theirsRaw));
+  const theirsNow = BeachMerge.clone(plannerFields());
+
+  if (first) {
+    _fullRecord = BeachMerge.clone(theirsRaw);
+  } else {
+    // All three are in the shape this page keeps them in, so the only
+    // differences between _snap and mineNow are edits made here.
+    setPlannerFields(BeachMerge.merge3(_snap, mineNow, theirsNow));
+    const rest = BeachMerge.merge3(withoutPlannerKeys(_baseRaw), mineRest, withoutPlannerKeys(theirsRaw));
+    const next = {};
+    PLANNER_KEYS.forEach(k => { if (theirsRaw[k] !== undefined) next[k] = BeachMerge.clone(theirsRaw[k]); });
+    _fullRecord = Object.assign(next, rest);
+  }
+  _baseRaw = BeachMerge.clone(theirsRaw);
+  _snap = theirsNow;
+  _serverSha = (typeof sha === 'string' && sha) ? sha : null;
+  return needsSave;
+}
+
+// Every caller gets the same promise, and it settles only once everything
+// asked for so far has been sent — including a change made while an earlier
+// save was still on its way.
+function saveBin() {
+  _saveWanted = true;
+  _unsaved = true;
+  if (!_savePromise) {
+    _savePromise = (async () => {
+      try {
+        while (_saveWanted) {
+          _saveWanted = false;
+          await saveOnce();
+        }
+      } finally { _savePromise = null; }
+    })();
+  }
+  return _savePromise;
+}
+
+async function saveOnce() {
   setSyncState('busy');
+  let ok = false;
   try {
-    const mine = { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes };
-    const payload = Object.assign({}, _fullRecord || {}, mine);
-    delete payload._sha;
-    const putRes = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, {
-      method: 'PUT',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(payload),
-    });
-    if (putRes.ok) Object.assign(_fullRecord || (_fullRecord = {}), payload);
-    setSyncState(putRes.ok ? 'ok' : 'err');
-  } catch { setSyncState('err'); }
+    const url = `${PROXY_BASE}/data/${DATA_PATH}`;
+    // A handful of tries is plenty: each one only fails when somebody else's
+    // save landed in the half second ours was in the air.
+    for (let attempt = 0; attempt < 6 && !ok; attempt++) {
+      let shaUnknown = false;
+      if (!_serverSha) {
+        const r = await fetch(url, { headers: authHeaders(), cache: 'no-store' });
+        if (!r.ok) break;
+        const body = await r.json();
+        ui.lastEtag = r.headers.get('ETag');
+        takeRemote(body.record || {}, body.sha);
+        shaUnknown = !_serverSha;   // an older Worker that sends none: save as before
+      }
+      const { payload, sentOwnTrip } = buildPayload();
+      // Both frozen now, before the wait: `payload` points at the live state,
+      // which can be edited while the request is in the air.
+      const sentJson = JSON.stringify(payload);
+      const sentSnap = BeachMerge.clone(plannerFields());
+      const res = await fetch(url, {
+        method: 'PUT',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: shaUnknown ? sentJson : JSON.stringify(Object.assign({}, payload, { _sha: _serverSha })),
+      });
+      if (res.ok) {
+        // What we sent is the server's copy now. Edits made while it was on
+        // its way still differ from sentSnap, so they stay "ours to send".
+        _baseRaw = JSON.parse(sentJson);
+        _snap = sentSnap;
+        if (!_fullRecord) _fullRecord = JSON.parse(sentJson);
+        else PLANNER_KEYS.forEach(k => { _fullRecord[k] = BeachMerge.clone(_baseRaw[k]); });
+        _serverSha = null;
+        _writeGen++;
+        if (sentOwnTrip) clearTripDirty();
+        ok = true;
+      } else if (res.status === 409) {
+        // Somebody saved first. Take theirs, keep ours on top, go again.
+        let body = null;
+        try { body = await res.json(); } catch { /* fall through to a fresh read */ }
+        if (body && body.record && typeof body.sha === 'string') takeRemote(body.record, body.sha);
+        else _serverSha = null;
+      } else {
+        break;
+      }
+    }
+  } catch { ok = false; }
+  if (ok && !_saveWanted) _unsaved = false;
+  setSyncState(ok ? 'ok' : 'err');
 }
 
 function reconcileOwnership() {
@@ -1956,91 +2117,141 @@ function repairSpanCorruption() {
   return changed;
 }
 
+// The state half of a refresh: makes `state` show `record`. No rendering and
+// no saving — returns true when the record needed repairing or extending,
+// which the caller follows with a save.
+function applyRecordToState(record) {
+  let needsSave = false;
+  // Not while this device has Trip Settings changes of its own still to send:
+  // adopting would write the server's older name back over them first.
+  if (!tripDirty()) adoptTripMeta(record.trip);
+  if (record.placed) {
+    const incomingCount = DAYS.reduce((sum, d) => sum + Object.keys(record.placed[d.id] || {}).length, 0);
+    const localCount = DAYS.reduce((sum, d) => sum + Object.keys(state.placed[d.id] || {}).length, 0);
+    if (incomingCount === 0 && localCount > 0) {
+      console.warn('Skipped suspicious empty sync read — kept local calendar data.');
+    } else {
+      DAYS.forEach(d => { state.placed[d.id] = record.placed[d.id] || {}; });
+    }
+  }
+  if (record.customActs) state.customActs = record.customActs;
+  if (record.hiddenBase) state.hiddenBase = record.hiddenBase;
+  if (record.condoInfo)  mergeCondoInfo(record.condoInfo);
+  if (record.meals) {
+    migrateSnacks(record.meals);
+    DAYS.forEach(d => {
+      state.meals[d.id] = record.meals[d.id] || state.meals[d.id] || newDayMeals();
+    });
+  }
+  if (record.enrichment) state.enrichment = { ...state.enrichment, ...record.enrichment };
+  if (record.masterChecklist) state.masterChecklist = migrateBuyThere(record.masterChecklist);
+  if (record.dayNotes) {
+    // Don't blow away what someone is typing right now: the poll runs every
+    // 20s and would otherwise yank the textarea out from under them.
+    const typingIn = document.activeElement && document.activeElement.dataset
+      ? document.activeElement.dataset.dayNote : null;
+    Object.entries(record.dayNotes).forEach(([dayId, text]) => {
+      if (dayId !== typingIn) state.dayNotes[dayId] = text;
+    });
+  }
+  if (record.people && record.people.length) {
+    state.people = record.people;
+    // Crew added in Trip Settings after the roster was first written still has
+    // to appear. Only ever adds — someone who made their own account, or who
+    // was taken off the crew list, keeps their record and their calendar slots.
+    // Port A is left exactly as recorded: it is a finished trip, and widening
+    // its roster would write three new people into the shared file for nothing.
+    if (_activeTrip.id !== 'port-a-2026') {
+      const withCrew = crewToPeople(_activeTrip.crew, state.people);
+      if (withCrew.length !== state.people.length) { state.people = withCrew; needsSave = true; }
+    }
+  } else {
+    // No roster on record yet. state.people was already seeded from the crew
+    // at init, so publish that, and fall back to seeding here if the trip had
+    // no crew then but has one now.
+    if (!state.people.length) state.people = seedPeopleForTrip();
+    if (state.people.length) needsSave = true;
+  }
+  if (record.chat) state.chat = record.chat;
+  if (reconcileOwnership()) needsSave = true;
+  if (migrateActIds()) needsSave = true;
+  if (repairSpanCorruption()) needsSave = true;
+  return needsSave;
+}
+
+// The screen half. Rebuilding the board throws away any field being typed in,
+// so while someone is mid-word the redraw waits for them to leave the field.
+function renderRemote() {
+  ensureVisibleIds();
+  updateFilterLabels();
+  updateChatPlaceholder();
+  renderAll();
+  Chat.renderMessages();
+}
+
+// Someone who arrived by the "another device" link has the trip but no member
+// token, and without one the Worker will not keep private lists for them: they
+// could add to their packing list and find it gone after a reload. While
+// invites are on, the trip record carries the invite itself, so send them
+// through the same "which one are you?" page an invite link opens. Whichever
+// link a person was sent, they end up in the same place. Once per arrival.
+const JOIN_VIA_KEY = 'beachplz_joinVia';
+function maybeRouteToJoin() {
+  if (localStorage.getItem(JOIN_VIA_KEY) !== DATA_PATH) return false;
+  localStorage.removeItem(JOIN_VIA_KEY);
+  if (tokenFor(DATA_PATH)) return false;
+  const token = _fullRecord && _fullRecord.inviteToken;
+  if (!token || _fullRecord.inviteEnabled === false) return false;
+  location.replace(inviteLinkFor(token));
+  return true;
+}
+
+// One copy of the record from the server, start to finish: fold it in, redraw
+// if it changed what is on screen, and send anything it left us owing.
+function takeRemote(record, sha) {
+  const first = !_snap;
+  const before = first ? null : BeachMerge.clone(plannerFields());
+  const prevChatLen = state.chat.length;
+  const needsSave = absorbRemote(record || {}, sha);
+  if (first && maybeRouteToJoin()) return;
+  if (state.chat.length > prevChatLen) {
+    const latest = state.chat[state.chat.length - 1];
+    if (latest && latest.who !== ui.currentWho && !ui.chatOpen) {
+      document.getElementById('chatFab')?.classList.add('has-unread');
+    }
+  }
+  if (first || !BeachMerge.deepEqual(before, plannerFields())) {
+    if (!first && isTypingInBoard()) _renderPending = true;
+    else renderRemote();
+  }
+  maybeShowLoginGate();
+  // A save already running sends the state as it is now, repairs included.
+  if ((needsSave || (first && tripDirty())) && !_savePromise) saveBin();
+}
+
 async function loadBin() {
+  // A save in progress reads the server itself, and anything fetched across
+  // one of our own writes may describe the record from before it.
+  if (_savePromise) return;
+  const gen = _writeGen;
   try {
     const headers = {};
     if (ui.lastEtag) headers['If-None-Match'] = ui.lastEtag;
     const r = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, { headers: authHeaders(headers) });
-    if (r.status === 304) { setSyncState('ok'); return; }
+    if (_savePromise || gen !== _writeGen) return;
+    if (r.status === 304) {
+      setSyncState(_unsaved ? 'err' : 'ok');
+      if (_unsaved) saveBin();   // an earlier save failed — the connection is back
+      return;
+    }
     if (!r.ok) return;
     const etag = r.headers.get('ETag');
+    const { record, sha } = await r.json();
+    if (_savePromise || gen !== _writeGen) return;
     ui.lastEtag = etag;
-    const { record } = await r.json();
-    // Keep the whole thing, not just the parts this page renders, so a save
-    // cannot drop a key that belongs to another page.
-    _fullRecord = record || {};
-    adoptTripMeta(record.trip);
-    if (record.placed) {
-      const incomingCount = DAYS.reduce((sum, d) => sum + Object.keys(record.placed[d.id] || {}).length, 0);
-      const localCount = DAYS.reduce((sum, d) => sum + Object.keys(state.placed[d.id] || {}).length, 0);
-      if (incomingCount === 0 && localCount > 0) {
-        console.warn('Skipped suspicious empty sync read — kept local calendar data.');
-      } else {
-        DAYS.forEach(d => { state.placed[d.id] = record.placed[d.id] || {}; });
-      }
-    }
-    if (record.customActs) state.customActs = record.customActs;
-    if (record.hiddenBase) state.hiddenBase = record.hiddenBase;
-    if (record.condoInfo)  mergeCondoInfo(record.condoInfo);
-    if (record.meals) {
-      migrateSnacks(record.meals);
-      DAYS.forEach(d => {
-        state.meals[d.id] = record.meals[d.id] || state.meals[d.id] || newDayMeals();
-      });
-    }
-    if (record.enrichment) state.enrichment = { ...state.enrichment, ...record.enrichment };
-    if (record.masterChecklist) state.masterChecklist = migrateBuyThere(record.masterChecklist);
-    if (record.dayNotes) {
-      // Don't blow away what someone is typing right now: the poll runs every
-      // 20s and would otherwise yank the textarea out from under them.
-      const typingIn = document.activeElement && document.activeElement.dataset
-        ? document.activeElement.dataset.dayNote : null;
-      Object.entries(record.dayNotes).forEach(([dayId, text]) => {
-        if (dayId !== typingIn) state.dayNotes[dayId] = text;
-      });
-    }
-    if (record.people && record.people.length) {
-      state.people = record.people;
-      // Crew added in Trip Settings after the roster was first written still has
-      // to appear. Only ever adds — someone who made their own account, or who
-      // was taken off the crew list, keeps their record and their calendar slots.
-      // Port A is left exactly as recorded: it is a finished trip, and widening
-      // its roster would write three new people into the shared file for nothing.
-      if (_activeTrip.id !== 'port-a-2026') {
-        const withCrew = crewToPeople(_activeTrip.crew, state.people);
-        if (withCrew.length !== state.people.length) { state.people = withCrew; saveBin(); }
-      }
-    } else {
-      // No roster on record yet. state.people was already seeded from the crew
-      // at init, so publish that, and fall back to seeding here if the trip had
-      // no crew then but has one now.
-      if (!state.people.length) state.people = seedPeopleForTrip();
-      if (state.people.length) saveBin();
-    }
-    if (record.chat) {
-      const prevLen = state.chat.length;
-      state.chat = record.chat;
-      if (state.chat.length > prevLen) {
-        const latest = state.chat[state.chat.length - 1];
-        if (latest.who !== ui.currentWho && !ui.chatOpen) {
-          document.getElementById('chatFab')?.classList.add('has-unread');
-        }
-      }
-    }
-    ensureVisibleIds();
-    updateFilterLabels();
-    updateChatPlaceholder();
-    renderAll();
-    Chat.renderMessages();
-    setSyncState('ok');
-    const ownershipChanged = reconcileOwnership();
-    const idsChanged = migrateActIds();
-    const spansChanged = repairSpanCorruption();
-    if (ownershipChanged || idsChanged || spansChanged) {
-      renderAll();
-      saveBin();
-    }
-    maybeShowLoginGate();
+    takeRemote(record || {}, sha);
+    setSyncState(_unsaved ? 'err' : 'ok');
+    if (_unsaved) saveBin();
   } catch { /* silent on poll errors */ }
 }
 
@@ -2061,11 +2272,11 @@ function refreshFromRemote() {
 // Tabbing from one field to the next fires focusout before focusin, so give the
 // next field a moment to take focus before deciding the edit is over.
 document.addEventListener('focusout', () => {
-  if (!_refreshPending) return;
+  if (!_refreshPending && !_renderPending) return;
   setTimeout(() => {
-    if (!_refreshPending || isTypingInBoard()) return;
-    _refreshPending = false;
-    loadBin();
+    if (isTypingInBoard()) return;
+    if (_renderPending) { _renderPending = false; renderRemote(); }
+    if (_refreshPending) { _refreshPending = false; loadBin(); }
   }, 200);
 });
 
@@ -2205,6 +2416,9 @@ function submitAccount() {
 function renderLoginGate() {
   const opts = document.getElementById('loginOpts');
   if (!opts) return;
+  // The heading said "Port A Planner" on every trip, Hawaii included.
+  const title = document.getElementById('loginTitle');
+  if (title) title.textContent = _activeTrip.name || 'Trip Planner';
   opts.innerHTML = state.people.map(p => `
     <button class="login-opt" style="background:${ownerBg([p.id])}" onclick="completeLogin('${p.id}')">
       <span class="login-glass"></span>${p.name}
@@ -4747,11 +4961,16 @@ async function submitNewTrip() {
               startDate: startStr, endDate: endStr, crew, days },
     };
     const newPath = `trip-${Date.now()}.json`;
-    const res = await fetch(`${PROXY_BASE}/data/${newPath}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+    // POST creates; PUT only updates a file that is already there, and answers
+    // 404 for one that is not — which is every new trip. The PUT is kept as a
+    // second try for a Worker from before it told the two apart.
+    const send = (method) => fetch(`${PROXY_BASE}/data/${newPath}`, {
+      method,
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(initialState),
     });
+    let res = await send('POST');
+    if (res.status === 404 || res.status === 405) res = await send('PUT');
     if (!res.ok) {
       let detail = '';
       try { detail = await res.text(); } catch {}
@@ -4834,10 +5053,15 @@ function renderInviteRow() {
   }
   const token = _fullRecord.inviteToken;
   const on = !!token && _fullRecord.inviteEnabled !== false;
-  wrap.style.display = on ? 'flex' : 'none';
+  wrap.style.display = on ? '' : 'none';
   offBtn.style.display = on ? '' : 'none';
   makeBtn.style.display = '';
   makeBtn.textContent = on ? 'Replace with a new link' : 'Create an invite link';
+  // Once there is a link, sending it is the main thing; replacing it is rare
+  // and cuts off anyone who has not joined yet, so it stops being the bold one.
+  makeBtn.className = on ? 'dm-btn site' : 'dm-btn maps';
+  const shareBtn = document.getElementById('tsInviteShare');
+  if (shareBtn) shareBtn.style.display = navigator.share ? '' : 'none';
   if (on) {
     document.getElementById('tsInviteLink').value = inviteLinkFor(token);
     stateEl.style.color = 'var(--teal)';
@@ -4864,6 +5088,23 @@ async function disableInvite() {
   await saveBin();
   renderInviteRow();
   toast('Invites turned off', 's');
+}
+// Straight to the phone's share sheet, so the link goes to Messages without a
+// copy-and-paste in between. Where there is no share sheet the button is
+// hidden and Copy is the way.
+async function shareInviteLink() {
+  const el = document.getElementById('tsInviteLink');
+  if (!el || !el.value) return;
+  if (!navigator.share) { copyInviteLink(); return; }
+  try {
+    await navigator.share({
+      title: _activeTrip.name || 'Our trip',
+      text: `Join ${_activeTrip.name || 'our trip'} on beach-plz — tap your name and you are in:`,
+      url: el.value,
+    });
+  } catch (err) {
+    if (err && err.name !== 'AbortError') copyInviteLink();
+  }
 }
 async function copyInviteLink() {
   const el = document.getElementById('tsInviteLink');
@@ -4934,6 +5175,8 @@ function saveTripSettings() {
     days: datesChanged ? generateTripDays(startStr, endStr) : manifest[idx].days,
   };
   saveTripManifest(manifest);
+  // Sent to everyone else by the first save after the reload below.
+  markTripDirty();
   closeTripSettings();
   // Reload so DAYS/theme/etc regenerate cleanly off the updated trip config.
   window.location.reload();
