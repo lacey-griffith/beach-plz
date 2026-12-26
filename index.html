@@ -243,6 +243,7 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 /* A phone has no drag-and-drop, so the column needs only enough body to read.
    Desktop keeps 200px, where the column is a drop target. */
 @media (max-width: 767px) { .cc-col-body { min-height: 96px; } }
+.cc-note { background: var(--card-glass-grad); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; padding: 8px 9px; margin-bottom: 7px; box-shadow: 0 3px 9px rgba(15,90,106,.13), inset 0 1px 0 rgba(255,255,255,.6); border: 1px solid rgba(255,255,255,.6); backdrop-filter: blur(3px); }
 .cc-empty { text-align: center; font-size: 10px; color: var(--muted); padding: 16px 4px; }
 .cc-empty.tappable { cursor: pointer; padding: 10px 4px; border-radius: 8px; border: 1px dashed rgba(27,122,138,.33); margin: 2px; }
 .cc-empty.tappable:active { background: rgba(27,122,138,.1); }
@@ -383,7 +384,6 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .dm-closed-note { background: rgba(184,84,58,.1); color: var(--coral); border-radius: 10px; padding: 8px 10px; font-size: 11.5px; font-weight: 700; }
 .modal-card { background: var(--white); border-radius: 20px 24px 18px 22px / 22px 18px 24px 20px; width: 100%; max-width: 480px; padding: 20px 18px 32px; max-height: 88vh; overflow-y: auto; }
 .modal-card h3 { font-family: var(--font-heading); font-size: 17px; color: var(--ocean-d); margin-bottom: 14px; display: flex; align-items: center; gap: 7px; }
-.day-note-wrap { padding: 0 12px 10px; }
 .day-note-lbl { display: block; font-size: 9px; font-weight: 800; color: var(--ocean); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
 .day-note { width: 100%; min-height: 38px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 10px; font-family: var(--font-body); font-size: 12.5px; line-height: 1.45; color: var(--text); background: var(--sand); outline: none; resize: none; overflow-y: auto; }
 .day-note:focus { border-color: var(--teal); background: var(--white); }
@@ -2765,6 +2765,19 @@ function renderCardCalendar(grid) {
     const body = document.createElement('div');
     body.className = 'cc-col-body';
 
+    // "Things to do today" sits at the top of the day's own column, so one
+    // place answers what is happening today instead of two boxes a scroll
+    // apart. Same stored field as before (state.dayNotes) — only its home
+    // moved, so nothing needed migrating.
+    const noteCard = document.createElement('div');
+    noteCard.className = 'cc-note';
+    noteCard.innerHTML = `
+      <label class="day-note-lbl" for="dayNote-${day.id}">Things to do today</label>
+      <textarea class="day-note" id="dayNote-${day.id}" data-day-note="${day.id}" rows="2"
+                placeholder="Flights, bookings, anything for this day…"></textarea>`;
+    wireDayNote(noteCard.querySelector('textarea'), day.id);
+    body.appendChild(noteCard);
+
     let count = 0;
     for (let s = 0; s < TOTAL_SLOTS; s++) {
       const entry = state.placed[day.id][s];
@@ -3498,6 +3511,21 @@ function autoGrowNote(el) {
   el.style.height = 'auto';
   el.style.height = Math.min(el.scrollHeight, 220) + 'px';
 }
+// Loads a day note and keeps it saved. One helper because the note is built
+// in the day column now and nowhere else; it used to be wired inline in the
+// meals card.
+function wireDayNote(el, dayId) {
+  if (!el) return;
+  el.value = state.dayNotes[dayId] || '';
+  autoGrowNote(el);
+  el.addEventListener('input', () => {
+    state.dayNotes[dayId] = el.value;
+    autoGrowNote(el);
+    queueDayNoteSave();
+  });
+  // Flush immediately on blur, so stepping away doesn't lose the last edit.
+  el.addEventListener('blur', () => { clearTimeout(_dayNoteTimer); saveBin(); });
+}
 function regrowAllNotes() {
   document.querySelectorAll('textarea.day-note').forEach(autoGrowNote);
 }
@@ -3550,11 +3578,6 @@ function renderMeals() {
           <div class="dinner-day">${day.name} <span class="dinner-date">${day.date}</span></div>
         </div>` : ''}
       </div>
-      <div class="day-note-wrap">
-        <label class="day-note-lbl" for="dayNote-${day.id}">Things to do today</label>
-        <textarea class="day-note" id="dayNote-${day.id}" data-day-note="${day.id}" rows="2"
-                  placeholder="Flights, bookings, anything for this day…"></textarea>
-      </div>
       <div id="mealSlots-${day.id}"></div>
       <div class="dinner-add-row">
         <input type="text" class="dinner-add-input" id="addItemInput-${day.id}" placeholder="Add an item…" maxlength="60" />
@@ -3564,19 +3587,6 @@ function renderMeals() {
         <button class="dinner-add-btn" id="addItemBtn-${day.id}" type="button" aria-label="Add item">＋</button>
       </div>
     `;
-    const noteEl = card.querySelector(`#dayNote-${day.id}`);
-    if (noteEl) {
-      noteEl.value = state.dayNotes[day.id] || '';
-      autoGrowNote(noteEl);
-      noteEl.addEventListener('input', () => {
-        state.dayNotes[day.id] = noteEl.value;
-        autoGrowNote(noteEl);
-        queueDayNoteSave();
-      });
-      // Flush immediately on blur, so stepping away doesn't lose the last edit.
-      noteEl.addEventListener('blur', () => { clearTimeout(_dayNoteTimer); saveBin(); });
-    }
-
     const slotsEl = card.querySelector(`#mealSlots-${day.id}`);
 
     MEAL_SLOTS.forEach(slotDef => {
