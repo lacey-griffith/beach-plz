@@ -1843,11 +1843,22 @@ function dayCost(dayId) {
 }
 
 // ── TOAST ─────────────────────────────────────────────────────────
-function toast(msg, type = 's', dur = 2200) {
+function toast(msg, type = 's', dur = 2200, action = null) {
   const c = document.getElementById('toastContainer');
   const el = document.createElement('div');
   el.className = `toast toast-${type}`;
   el.textContent = msg;
+  // action: { label, fn } — draws a button in the toast. Used by Remove so a
+  // mistap is recoverable; the jelly menu spawns Remove a thumb's width from
+  // Move, and the delete was instant and final.
+  if (action) {
+    const btn = document.createElement('button');
+    btn.className = 'toast-action';
+    btn.type = 'button';
+    btn.textContent = action.label;
+    btn.onclick = () => { el.remove(); action.fn(); };
+    el.appendChild(btn);
+  }
   c.appendChild(el);
   setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .25s'; setTimeout(() => el.remove(), 280); }, dur);
 }
@@ -2417,10 +2428,21 @@ function placeAct(dayId, slot, actId) {
 }
 
 function removeAct(dayId, slot, span) {
-  for (let i = slot; i < slot + span; i++) delete state.placed[dayId][i];
-  toast('Removed', 'w', 1400);
+  const undo = {};
+  for (let i = slot; i < slot + span; i++) { undo[i] = state.placed[dayId][i]; delete state.placed[dayId][i]; }
+  const name = getAct(undo[slot]?.actId)?.name || 'Item';
   renderAll();
   saveBin();
+  toast(`${name} removed`, 'w', 6000, { label: 'Undo', fn: () => {
+    // Only if the slots are still free — something may have been dropped there
+    // in the six seconds the offer was up.
+    const clash = Object.keys(undo).some(i => state.placed[dayId][i]);
+    if (clash) { toast('Cannot undo — something else is there now.', 'e', 2600); return; }
+    Object.entries(undo).forEach(([i, e]) => { if (e) state.placed[dayId][i] = e; });
+    toast(`${name} back`, 's', 1600);
+    renderAll();
+    saveBin();
+  }});
 }
 
 function moveAct(fromDay, fromSlot, toDay, toSlot, actId, span, who, attendees) {
@@ -2582,7 +2604,10 @@ function renderMoveSlots(fromDayId, fromSlot, entry, targetDayId) {
   for (let s = 0; s < TOTAL_SLOTS; s++) {
     const btn = document.createElement('div');
     const isCurrent = targetDayId === fromDayId && s >= fromSlot && s < fromSlot + entry.span;
-    const conflict = !isCurrent && (hasConflict(targetDayId, s, entry.span) || s + entry.span > TOTAL_SLOTS);
+    // Skip the event being moved: moveAct clears the source before it tests,
+    // so without this the picker greys out times the move would accept —
+    // you could not nudge a 2hr block half an hour earlier.
+    const conflict = !isCurrent && (hasConflict(targetDayId, s, entry.span, entry.actId) || s + entry.span > TOTAL_SLOTS);
     btn.className = 'tp-slot' + (isCurrent ? ' current' : conflict ? ' taken' : '');
     btn.textContent = slotToTime(s);
     if (!isCurrent && !conflict) {
@@ -2610,6 +2635,9 @@ function startSidebarDrag(e, actId, sourceEl) {
   const holdTimer = setTimeout(() => {
     if (cancelled) return;
     dragging = true;
+    // Let the calendar underneath be hit-tested for the length of the drag.
+    const ov = document.getElementById('sheetOverlay');
+    if (ov) ov.style.pointerEvents = 'none';
     ghost = sourceEl.cloneNode(true);
     ghost.className = 'ac-drag-ghost';
     ghost.style.left = rect.left + 'px';
@@ -2640,16 +2668,19 @@ function startSidebarDrag(e, actId, sourceEl) {
 
   const onEnd = (ev) => {
     clearTimeout(holdTimer);
+    // Resolve the drop while the overlay is still transparent to hit-testing;
+    // cleanup() puts it back.
+    const endTouch = ev.changedTouches && ev.changedTouches[0];
+    const dropCol = (dragging && endTouch)
+      ? document.elementFromPoint(endTouch.clientX, endTouch.clientY)?.closest('.cc-col')
+      : null;
     cleanup();
     if (!dragging) return;
     sourceEl.classList.remove('ac-dragging');
     if (isSheetOpen) sheet.style.transform = '';
     document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
     if (ghost) ghost.remove();
-    const t = ev.changedTouches[0];
-    const under = document.elementFromPoint(t.clientX, t.clientY);
-    const col = under?.closest('.cc-col');
-    const targetDayId = col?.dataset.dayId;
+    const targetDayId = dropCol?.dataset.dayId;
     if (targetDayId) {
       const a = getAct(actId);
       if (!a) return;
@@ -2661,6 +2692,8 @@ function startSidebarDrag(e, actId, sourceEl) {
   };
 
   function cleanup() {
+    const ov = document.getElementById('sheetOverlay');
+    if (ov) ov.style.pointerEvents = '';
     document.removeEventListener('touchmove', onMove);
     document.removeEventListener('touchend', onEnd);
     document.removeEventListener('touchcancel', onEnd);
@@ -4065,6 +4098,10 @@ document.getElementById('chatInput').addEventListener('keydown', e => {
 // fetch their own, and keeping it out means one less key that a full-record
 // save could drop.
 const WX_BASE = 'https://api.open-meteo.com/v1';
+// Geocoding is a separate Open-Meteo host. The forecast host answers 404 for
+// /v1/search, so every place lookup failed and the console carried a dead
+// request on each load.
+const WX_GEO_BASE = 'https://geocoding-api.open-meteo.com/v1';
 const WX_TTL = 3 * 60 * 60 * 1000;   // three hours is plenty for a daily high
 let WX = { dest: null, home: null };
 
@@ -4097,7 +4134,7 @@ async function wxFetch(place) {
   const cached = wxFromCache(place);
   if (cached) return cached;
   try {
-    const g = await fetch(`${WX_BASE.replace('/v1','')}/v1/search?name=${encodeURIComponent(place)}&count=1`);
+    const g = await fetch(`${WX_GEO_BASE}/search?name=${encodeURIComponent(place)}&count=1`);
     if (!g.ok) return null;
     const hit = ((await g.json()).results || [])[0];
     if (!hit) return null;
