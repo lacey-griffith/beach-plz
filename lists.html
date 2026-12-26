@@ -130,6 +130,70 @@ body {
 
 .list-card-header .icon { display: none; }
 
+/* A phone shows these five cards in one column, which ran to nine screens with
+   her real list in it. Each card folds to its header, so the top of the page is
+   a contents page she can take in at once and open the one she wants. */
+.list-card-header { cursor: pointer; }
+.list-card-header .ch-count {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  opacity: .72;
+  white-space: nowrap;
+}
+.list-card-header .ch-chev {
+  flex-shrink: 0;
+  width: 16px;
+  text-align: center;
+  font-size: 12px;
+  opacity: .66;
+  transition: transform .15s ease;
+}
+.list-card[data-collapsed="1"] .ch-chev { transform: rotate(-90deg); }
+.list-card[data-collapsed="1"] > *:not(.list-card-header) { display: none !important; }
+
+/* Section headings inside a card fold the same way, which is what tames the
+   packing list: seven bag names instead of 138 rows. */
+.list-section > h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 11.5px;
+  letter-spacing: .08em;
+  margin: 0;
+  padding: 9px 0 8px;
+  min-height: 40px;
+  box-sizing: border-box;
+}
+.list-section > h3 .ls-count { margin-left: auto; font-weight: 800; opacity: .8; }
+.list-section > h3 .ls-chev { width: 14px; text-align: center; font-size: 12px; opacity: .66; transition: transform .15s ease; }
+.list-section[data-collapsed="1"] > h3 .ls-chev { transform: rotate(-90deg); }
+.list-section[data-collapsed="1"] > h3 { padding-bottom: 9px; }
+.list-section[data-collapsed="1"] .check-item { display: none !important; }
+
+/* Thumb-sized targets. The ✎ and ✕ sat at 18px right beside each other, which
+   is a coin toss on a phone across this many rows. */
+@media (max-width: 639px) {
+  .check-item { padding: 7px 0; gap: 10px; }
+  .check-item input[type="checkbox"] { width: 22px; height: 22px; margin-top: 0; }
+  .check-item label { font-size: 14px; padding: 2px 0; }
+  .check-item .item-del, .check-item .item-edit, .check-item .item-dup {
+    width: 32px; height: 32px; font-size: 14px; opacity: .6;
+  }
+  .list-section { padding: 2px 14px; }
+  .list-card-header { padding: 13px 14px 12px; }
+  .list-card-header h2 { font-size: 15px; }
+}
+
+/* Paper gets everything, whatever is folded on screen. */
+@media print {
+  .list-card[data-collapsed="1"] > *:not(.list-card-header) { display: revert !important; }
+  .list-section[data-collapsed="1"] .check-item { display: flex !important; }
+  .ch-chev, .ls-chev { display: none !important; }
+}
+
 /* Header accent colors (category-token based, matches main planner) */
 .hc-ocean { background: linear-gradient(135deg, var(--ocean-d), var(--ocean)); color: white; }
 .hc-teal { background: var(--blue-bg); color: var(--blue-d); border-bottom: 1.5px solid var(--border); }
@@ -321,7 +385,7 @@ body {
   <div class="lists-grid">
 
     <!-- PERSONAL PACKING (auto-detects who's logged in on this device) -->
-    <div class="list-card">
+    <div class="list-card" id="personalCard">
       <div class="list-card-header hc-teal">
         <h2 id="personalHeading">Personal Packing</h2>
       </div>
@@ -706,8 +770,8 @@ function renderPersonalItems() {
   const bySection = {};
   items.forEach(it => { (bySection[it.section || 'Added Items'] ||= []).push(it); });
   el.innerHTML = Object.entries(bySection).map(([section, its]) => `
-    <div class="list-section">
-      <h3>${section}</h3>
+    <div class="list-section" data-section="${escHtml(section)}">
+      <h3><span class="ls-chev">\u25bc</span>${section}<span class="ls-count">${its.filter(i => i.checked).length}/${its.length}</span></h3>
       ${its.map(it => `
         <div class="check-item" data-id="${it.id}">
           <input type="checkbox" ${it.checked ? 'checked' : ''}>
@@ -734,6 +798,108 @@ function renderPersonalItems() {
       startEditPersonalItem(item, row.querySelector('label'));
     });
   });
+  applyFolds(el);
+  refreshFoldCounts();
+}
+
+// ── FOLDING ───────────────────────────────────────────────────────────────
+// Five cards in one column came to nine phone screens, so each card and each
+// section inside it folds to its heading. Choices are remembered per trip, and
+// print overrides the folds in CSS so paper still gets the whole list.
+const FOLD_KEY = 'beachplz_folds';
+function foldState() {
+  try { return JSON.parse(localStorage.getItem(FOLD_KEY) || '{}'); } catch { return {}; }
+}
+function setFold(key, collapsed) {
+  const all = foldState();
+  all[key] = collapsed ? 1 : 0;
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify(all)); } catch {}
+}
+const isPhone = () => window.matchMedia('(max-width: 639px)').matches;
+
+// Checkbox rows are the honest measure of "how much is in here" across all five
+// cards. Day Plan has none, so it falls back to counting its day rows.
+function countFor(card) {
+  const boxes = card.querySelectorAll('.check-item input[type="checkbox"]');
+  if (boxes.length) {
+    let done = 0;
+    boxes.forEach(b => { if (b.checked) done++; });
+    return `${done}/${boxes.length}`;
+  }
+  const rows = card.querySelectorAll('.dp-day, .mc-item, .personal-empty').length;
+  return rows ? String(rows) : '';
+}
+
+function refreshFoldCounts() {
+  document.querySelectorAll('.list-card').forEach(card => {
+    const out = card.querySelector('.list-card-header .ch-count');
+    if (out) out.textContent = countFor(card);
+  });
+  document.querySelectorAll('.list-section[data-section]').forEach(sec => {
+    const out = sec.querySelector('h3 .ls-count');
+    if (!out) return;
+    const boxes = sec.querySelectorAll('.check-item input[type="checkbox"]');
+    let done = 0;
+    boxes.forEach(b => { if (b.checked) done++; });
+    out.textContent = `${done}/${boxes.length}`;
+  });
+}
+
+// Sections are rebuilt by innerHTML on every render, so their fold has to be
+// put back each time. A long list starts folded; a short one is left open.
+function applyFolds(scope) {
+  const saved = foldState();
+  (scope || document).querySelectorAll('.list-section[data-section]').forEach(sec => {
+    const key = 'sec:' + sec.dataset.section;
+    const many = (scope || document).querySelectorAll('.check-item').length > 25;
+    const val = saved[key] !== undefined ? saved[key] : (isPhone() && many ? 1 : 0);
+    sec.dataset.collapsed = val ? '1' : '0';
+  });
+}
+
+function setupFolds() {
+  document.querySelectorAll('.list-card').forEach(card => {
+    const hdr = card.querySelector('.list-card-header');
+    if (!hdr || hdr.querySelector('.ch-chev')) return;
+    const key = 'card:' + (card.id || (hdr.querySelector('h2') || {}).textContent || '?').trim();
+    const chev = document.createElement('span');
+    chev.className = 'ch-chev';
+    chev.textContent = '\u25bc';
+    hdr.insertBefore(chev, hdr.firstChild);
+    const count = document.createElement('span');
+    count.className = 'ch-count';
+    hdr.appendChild(count);
+    const saved = foldState();
+    // Her packing list is the one she is actually working in, so it opens; the
+    // rest start folded on a phone and are one tap away.
+    const dflt = isPhone() && card.id !== 'personalCard' ? 1 : 0;
+    card.dataset.collapsed = (saved[key] !== undefined ? saved[key] : dflt) ? '1' : '0';
+    hdr.setAttribute('role', 'button');
+    hdr.tabIndex = 0;
+    const toggle = () => {
+      const next = card.dataset.collapsed !== '1';
+      card.dataset.collapsed = next ? '1' : '0';
+      setFold(key, next);
+    };
+    hdr.addEventListener('click', toggle);
+    hdr.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+    });
+  });
+  // One delegated handler, because sections are replaced on every render.
+  document.addEventListener('click', e => {
+    const h3 = e.target.closest('.list-section[data-section] > h3');
+    if (!h3) return;
+    const sec = h3.parentElement;
+    const next = sec.dataset.collapsed !== '1';
+    sec.dataset.collapsed = next ? '1' : '0';
+    setFold('sec:' + sec.dataset.section, next);
+  });
+  document.addEventListener('change', e => {
+    if (e.target.matches('.check-item input[type="checkbox"]')) refreshFoldCounts();
+  });
+  applyFolds();
+  refreshFoldCounts();
 }
 
 function startEditPersonalItem(item, labelEl) {
@@ -891,6 +1057,7 @@ function renderPrivateList() {
       savePrivateList();
     });
   });
+  refreshFoldCounts();
 }
 
 // ── DAY PLAN ──────────────────────────────────────────────────────
@@ -1005,6 +1172,7 @@ function renderDayPlan() {
       if (sel && sel.value) assignToDay(sel.value, b.dataset.assignGo);
     }));
   renderDayPlanTally();
+  refreshFoldCounts();
 }
 
 function renderSouvenirList() {
@@ -1039,6 +1207,7 @@ function renderSouvenirList() {
       savePrivateList();
     });
   });
+  refreshFoldCounts();
 }
 
 function addSouvenirItem() {
@@ -1169,6 +1338,7 @@ function renderMasterChecklist() {
     addInput.addEventListener('keydown', e => { if (e.key === 'Enter') addMcItem(col.id); });
     document.querySelector(`[data-mc-add="${col.id}"]`).addEventListener('click', () => addMcItem(col.id));
   });
+  refreshFoldCounts();
 }
 
 function addMcItem(col) {
@@ -1313,6 +1483,8 @@ async function pollRefresh() {
   renderPersonalSub();
   renderPersonalItems();
   renderMasterChecklist();
+  // After the first paint, so every card has its rows to count.
+  setupFolds();
   setInterval(pollRefresh, 20000);
 })();
 

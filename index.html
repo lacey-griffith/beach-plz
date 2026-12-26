@@ -1982,7 +1982,7 @@ async function loadBin() {
     }
     if (record.customActs) state.customActs = record.customActs;
     if (record.hiddenBase) state.hiddenBase = record.hiddenBase;
-    if (record.condoInfo)  state.condoInfo  = { ...state.condoInfo, ...record.condoInfo };
+    if (record.condoInfo)  mergeCondoInfo(record.condoInfo);
     if (record.meals) {
       migrateSnacks(record.meals);
       DAYS.forEach(d => {
@@ -3073,9 +3073,27 @@ function condoDetailsText() {
    .map(([k, v]) => `${k}: ${String(v).trim()}`)
    .join('\n');
 }
+// Fields typed into the house card whose write the server has not echoed back
+// yet. The 20s poll can issue its GET before our PUT lands, so its record still
+// carries the old value; applying that blanks the box she just typed in, and
+// the next save then persists the blank. Holding the field until the server
+// agrees with us fixes both halves.
+const _pendingCondo = new Set();
 function saveCondoField(field, value) {
   state.condoInfo[field] = value;
+  _pendingCondo.add(field);
   saveBin();
+}
+// Drops any incoming value for a field with a write still unacknowledged, and
+// releases a field as soon as the server's copy matches ours — so a genuine
+// change by someone else is still picked up once we are back in step.
+function mergeCondoInfo(incomingRaw) {
+  const incoming = { ...(incomingRaw || {}) };
+  [..._pendingCondo].forEach(f => {
+    if (String(incoming[f] ?? '') === String(state.condoInfo[f] ?? '')) _pendingCondo.delete(f);
+    else delete incoming[f];
+  });
+  state.condoInfo = { ...state.condoInfo, ...incoming };
 }
 
 // ── MASTER CHECKLIST (house + food, drag between columns to assign) ──
