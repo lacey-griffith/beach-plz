@@ -68,6 +68,20 @@ h1{
 .choice-name{font-size:17px;font-weight:800}
 .choice-sub{font-size:10px;opacity:.85;font-weight:600;margin-top:1px}
 .note{font-size:10px;color:var(--muted);line-height:1.5}
+.signin{display:none;text-align:left;margin-bottom:18px}
+.signin.on{display:block}
+.signin-as{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.signin-initial{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;font-size:15px;flex-shrink:0}
+.signin-name{font-size:15px;font-weight:800;color:var(--text)}
+.signin-sub{font-size:10px;font-weight:600;color:var(--muted)}
+.signin-lbl{display:block;font-size:10px;font-weight:800;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-bottom:5px}
+.signin-input{width:100%;padding:11px 12px;font-size:16px;font-family:inherit;border:1.5px solid var(--tan-d,#d9c9ad);border-radius:10px;background:#fff;color:var(--text);outline:none;box-sizing:border-box}
+.signin-input:focus{border-color:var(--lacey-d,#1B7A8A)}
+.signin-err{font-size:11px;font-weight:700;color:#B4442F;margin-top:7px;min-height:14px}
+.signin-row{display:flex;gap:8px;margin-top:11px}
+.signin-btn{flex:1;padding:11px;border:none;border-radius:10px;font-family:inherit;font-size:14px;font-weight:800;color:#fff;background:linear-gradient(150deg,#AEE8E0,#1F7A6F);cursor:pointer}
+.signin-btn:active{transform:scale(.98)}
+.signin-cancel{flex:0 0 auto;padding:11px 14px;border-radius:10px;border:1.5px solid var(--tan-d,#d9c9ad);background:transparent;font-family:inherit;font-size:13px;font-weight:700;color:var(--muted);cursor:pointer}
 
 /* Animated wave footer */
 .wave-footer{position:fixed;bottom:0;left:0;right:0;height:48px;overflow:hidden;pointer-events:none}
@@ -81,9 +95,28 @@ h1{
   <span class="wave">🌊</span>
   <h1>beach-plz</h1>
   <p class="tagline">your trip planner</p>
-  <p class="prompt">Who are you?</p>
+  <p class="prompt" id="prompt">Sign in</p>
   <p class="which-trip" id="whichTrip"></p>
   <div class="choices" id="choices"></div>
+  <!-- Shown in place of the roster once a locked profile is picked. Replaces a
+       window.prompt(), which looked like the browser asking, not the app. -->
+  <div class="signin" id="signin">
+    <div class="signin-as">
+      <div class="signin-initial" id="signinInitial"></div>
+      <div>
+        <div class="signin-name" id="signinName"></div>
+        <div class="signin-sub">Passcode required</div>
+      </div>
+    </div>
+    <label class="signin-lbl" for="signinPin">Passcode</label>
+    <input class="signin-input" id="signinPin" type="password" inputmode="text"
+           autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="Enter passcode">
+    <div class="signin-err" id="signinErr"></div>
+    <div class="signin-row">
+      <button type="button" class="signin-btn" id="signinGo">Sign in</button>
+      <button type="button" class="signin-cancel" id="signinBack">Back</button>
+    </div>
+  </div>
   <p class="note">🐚 Remembered on this device — no need to choose again next time.</p>
 </div>
 
@@ -187,21 +220,64 @@ async function loadLocks() {
   LOCKS_LOADED = true;
 }
 
-// Returns true when the person may proceed.
-async function passesLock(who) {
+// Returns true when the person may proceed. The passcode is asked for in the
+// card itself; it used to be a window.prompt(), which reads as the browser
+// interrupting rather than the app signing you in. Same hash, same three
+// tries, same door latch — only the asking changed.
+function passesLock(who) {
   const want = LOCKS[who];
-  if (!want) return true;
-  const name = (PEOPLE.find(p => p.id === who) || {}).name || 'this profile';
-  for (let tries = 3; tries > 0; tries--) {
-    const pin = window.prompt(
-      `${name} locked this profile.\nEnter their passcode${tries < 3 ? `  (${tries} left)` : ''}:`);
-    if (pin === null) return false;
-    // Trimmed, but NOT lower-cased: capitals are part of the passcode.
-    const got = await pinHash(pin.trim(), who, (TRIP && TRIP.id) || '');
-    if (got === want) return true;
-  }
-  alert('That passcode did not match.');
-  return false;
+  if (!want) return Promise.resolve(true);
+
+  const person = PEOPLE.find(p => p.id === who) || {};
+  const panel = document.getElementById('signin');
+  const pin   = document.getElementById('signinPin');
+  const err   = document.getElementById('signinErr');
+  const go    = document.getElementById('signinGo');
+  const back  = document.getElementById('signinBack');
+  const prompt = document.getElementById('prompt');
+  const initial = document.getElementById('signinInitial');
+
+  document.getElementById('signinName').textContent = person.name || 'this profile';
+  initial.textContent = ((person.name || '?').trim()[0] || '?').toUpperCase();
+  initial.style.background = who === 'lacey'
+    ? 'linear-gradient(150deg,var(--lacey-l),var(--lacey-d))'
+    : who === 'nicole'
+      ? 'linear-gradient(150deg,var(--nicole-l),var(--nicole-d))'
+      : 'linear-gradient(150deg,#AEE8E0,#1F7A6F)';
+
+  document.getElementById('choices').style.display = 'none';
+  if (prompt) prompt.textContent = 'Sign in';
+  panel.classList.add('on');
+  pin.value = ''; err.textContent = '';
+  setTimeout(() => pin.focus(), 50);
+
+  return new Promise(resolve => {
+    let tries = 3;
+    const close = (result) => {
+      panel.classList.remove('on');
+      document.getElementById('choices').style.display = '';
+      go.removeEventListener('click', submit);
+      back.removeEventListener('click', cancel);
+      pin.removeEventListener('keydown', onKey);
+      pin.value = '';
+      resolve(result);
+    };
+    const cancel = () => close(false);
+    const onKey = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
+    async function submit() {
+      // Trimmed, but NOT lower-cased: capitals are part of the passcode.
+      const got = await pinHash(pin.value.trim(), who, (TRIP && TRIP.id) || '');
+      if (got === want) return close(true);
+      tries--;
+      pin.value = '';
+      if (tries <= 0) { err.textContent = 'That passcode did not match.'; return close(false); }
+      err.textContent = `That passcode did not match — ${tries} ${tries === 1 ? 'try' : 'tries'} left.`;
+      pin.focus();
+    }
+    go.addEventListener('click', submit);
+    back.addEventListener('click', cancel);
+    pin.addEventListener('keydown', onKey);
+  });
 }
 
 function choose(who) {

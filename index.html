@@ -123,6 +123,11 @@ body {
 /* ── WHO BAR (mobile only) ── */
 .who-bar { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: var(--sky-l); border-bottom: 1px solid var(--border); flex-shrink: 0; position: relative; z-index: 2; }
 .who-row2 { display: flex; align-items: center; gap: 8px; }
+.clocks { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.clock { display: flex; align-items: baseline; gap: 5px; font-size: 11px; padding: 4px 10px; border-radius: 20px; border: 1.5px solid var(--tan-d); background: var(--sand); white-space: nowrap; }
+.clock-city { font-weight: 800; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; font-size: 9px; }
+.clock-time { font-weight: 800; color: var(--ocean-d); font-variant-numeric: tabular-nums; }
+@media (max-width: 400px) { .clocks { gap: 4px; } .clock { padding: 3px 7px; gap: 3px; } }
 .filter-toggle-btn { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; border: 1.5px solid var(--tan-d); background: var(--sand); color: var(--ocean-d); cursor: pointer; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
 
 /* ── DAY TABS (mobile only) ── */
@@ -228,6 +233,7 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 /* A phone has no drag-and-drop, so the column needs only enough body to read.
    Desktop keeps 200px, where the column is a drop target. */
 @media (max-width: 767px) { .cc-col-body { min-height: 96px; } }
+.cc-note { background: var(--card-glass-grad); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; padding: 8px 9px; margin-bottom: 7px; box-shadow: 0 3px 9px rgba(15,90,106,.13), inset 0 1px 0 rgba(255,255,255,.6); border: 1px solid rgba(255,255,255,.6); backdrop-filter: blur(3px); }
 .cc-empty { text-align: center; font-size: 10px; color: var(--muted); padding: 16px 4px; }
 .cc-empty.tappable { cursor: pointer; padding: 10px 4px; border-radius: 8px; border: 1px dashed rgba(27,122,138,.33); margin: 2px; }
 .cc-empty.tappable:active { background: rgba(27,122,138,.1); }
@@ -355,7 +361,6 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .dm-closed-note { background: rgba(184,84,58,.1); color: var(--coral); border-radius: 10px; padding: 8px 10px; font-size: 11.5px; font-weight: 700; }
 .modal-card { background: var(--white); border-radius: 20px 24px 18px 22px / 22px 18px 24px 20px; width: 100%; max-width: 480px; padding: 20px 18px 32px; max-height: 88vh; overflow-y: auto; }
 .modal-card h3 { font-family: var(--font-heading); font-size: 17px; color: var(--ocean-d); margin-bottom: 14px; display: flex; align-items: center; gap: 7px; }
-.day-note-wrap { padding: 0 12px 10px; }
 .day-note-lbl { display: block; font-size: 9px; font-weight: 800; color: var(--ocean); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
 .day-note { width: 100%; min-height: 38px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 10px; font-family: var(--font-body); font-size: 12.5px; line-height: 1.45; color: var(--text); background: var(--sand); outline: none; resize: none; overflow-y: auto; }
 .day-note:focus { border-color: var(--teal); background: var(--white); }
@@ -515,7 +520,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .cb-kicker { font-size: 10px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; opacity: .82; }
 .cb-copy { margin-left: auto; border: 1.5px solid rgba(255,255,255,.4); background: rgba(255,255,255,.14); color: #fff; font-family: var(--font-body); font-size: 11px; font-weight: 800; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
 .cb-copy:hover { background: rgba(255,255,255,.26); }
-.cb-grid { display: grid; gap: 7px; }
+.cb-grid { display: grid; gap: 6px; }
 .cb-row { display: flex; align-items: center; gap: 10px; }
 .cb-label { flex: 0 0 82px; font-size: 10.5px; font-weight: 850; letter-spacing: .05em; text-transform: uppercase; opacity: .78; }
 .cb-row input { flex: 1 1 auto; min-width: 0; padding: 8px 11px; border-radius: 10px; border: none; background: rgba(255,255,255,.17); color: #fff; font-family: var(--font-body); font-size: 14px; font-weight: 800; letter-spacing: .01em; }
@@ -523,6 +528,30 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .cb-row input:focus { outline: 2px solid rgba(255,255,255,.6); background: rgba(255,255,255,.26); }
 .cb-maplink { display: inline-block; margin-top: 10px; color: #fff; font-size: 11.5px; font-weight: 800; text-decoration: none; opacity: .9; }
 .cb-maplink:hover { text-decoration: underline; }
+/* Two places to stay on this trip, so the card holds a block per place. */
+.cb-stay + .cb-stay { margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(255,255,255,.22); }
+.cb-stay-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+.cb-stay-name { flex: 1 1 auto; min-width: 0; padding: 3px 7px; margin-left: -7px; border: none; border-radius: 7px;
+  background: transparent; color: #fff; font-family: var(--font-head, inherit); font-size: 12.5px;
+  font-weight: 850; letter-spacing: .06em; text-transform: uppercase; }
+.cb-stay-name::placeholder { color: rgba(255,255,255,.5); font-weight: 700; }
+.cb-stay-name:focus { outline: 2px solid rgba(255,255,255,.6); background: rgba(255,255,255,.2); }
+.cb-stay-drop { flex: 0 0 auto; border: none; background: transparent; color: rgba(255,255,255,.72);
+  font-size: 15px; line-height: 1; cursor: pointer; padding: 6px 8px; border-radius: 8px; }
+.cb-stay-drop:hover { background: rgba(255,255,255,.18); color: #fff; }
+.cb-stay-links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 9px; }
+.cb-addstay { margin-top: 8px; border: none; background: transparent; color: #fff;
+  font: inherit; font-size: 11.5px; font-weight: 800; padding: 4px 0; cursor: pointer;
+  opacity: .78; text-decoration: underline; text-underline-offset: 3px; }
+.cb-addstay:hover { opacity: 1; }
+@media (max-width: 767px) {
+  .cb-label { flex-basis: 74px; font-size: 10px; }
+  .cb-row input { padding: 7px 10px; font-size: 13.5px; }
+  .cb-grid { gap: 4px; }
+  .cb-head { margin-bottom: 6px; }
+  .cb-addstay { margin-top: 5px; font-size: 11px; }
+  .cb-stay-links { margin-top: 6px; gap: 12px; }
+}
 @media print { .cb-copy { display: none; } }
 .safety-banner { background: var(--safety-bg); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); border: 1px solid var(--safety-border); box-shadow: 0 8px 24px rgba(16,58,70,.16); color: var(--text); }
 .sb-flags { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 2px; margin-bottom: 8px; }
@@ -998,6 +1027,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 <div class="who-bar">
   <div class="who-row2">
     <button class="filter-toggle-btn" onclick="openFilterPopover(event)">Show: <span id="mFilterLbl">Everyone</span></button>
+    <div class="clocks" id="clocks"></div>
   </div>
 </div>
 
@@ -1014,17 +1044,8 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
         <div class="cb-kicker">Where we're staying</div>
         <button type="button" class="cb-copy" id="condoCopyBtn" title="Copy these details to paste into a text">Copy</button>
       </div>
-      <div class="cb-grid">
-        <label class="cb-row"><span class="cb-label">Address</span>
-          <input type="text" id="condoAddr" placeholder="Add the address"></label>
-        <label class="cb-row"><span class="cb-label">Door code</span>
-          <input type="text" id="condoDoor" placeholder="Add the door code"></label>
-        <label class="cb-row"><span class="cb-label">WiFi</span>
-          <input type="text" id="condoWifi" placeholder="Add the network"></label>
-        <label class="cb-row"><span class="cb-label">Password</span>
-          <input type="text" id="condoWifiPw" placeholder="Add the password"></label>
-      </div>
-      <a class="cb-maplink" id="condoAddrLink" href="#" target="_blank" rel="noopener" style="display:none">Open in Maps →</a>
+      <div id="condoStays"></div>
+      <button type="button" class="cb-addstay" id="condoAddStay">+ Add another place</button>
     </div>
     <div class="info-banner safety-banner">
       <div class="sb-title">🩹 Beach Safety</div>
@@ -1794,11 +1815,22 @@ function nextAvailableSlot(dayId, dur) {
 
 
 // ── TOAST ─────────────────────────────────────────────────────────
-function toast(msg, type = 's', dur = 2200) {
+function toast(msg, type = 's', dur = 2200, action = null) {
   const c = document.getElementById('toastContainer');
   const el = document.createElement('div');
   el.className = `toast toast-${type}`;
   el.textContent = msg;
+  // action: { label, fn } — draws a button in the toast. Used by Remove so a
+  // mistap is recoverable; the jelly menu spawns Remove a thumb's width from
+  // Move, and the delete was instant and final.
+  if (action) {
+    const btn = document.createElement('button');
+    btn.className = 'toast-action';
+    btn.type = 'button';
+    btn.textContent = action.label;
+    btn.onclick = () => { el.remove(); action.fn(); };
+    el.appendChild(btn);
+  }
   c.appendChild(el);
   setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .25s'; setTimeout(() => el.remove(), 280); }, dur);
 }
@@ -1933,7 +1965,7 @@ async function loadBin() {
     }
     if (record.customActs) state.customActs = record.customActs;
     if (record.hiddenBase) state.hiddenBase = record.hiddenBase;
-    if (record.condoInfo)  state.condoInfo  = { ...state.condoInfo, ...record.condoInfo };
+    if (record.condoInfo)  mergeCondoInfo(record.condoInfo);
     if (record.meals) {
       migrateSnacks(record.meals);
       DAYS.forEach(d => {
@@ -2368,10 +2400,21 @@ function placeAct(dayId, slot, actId) {
 }
 
 function removeAct(dayId, slot, span) {
-  for (let i = slot; i < slot + span; i++) delete state.placed[dayId][i];
-  toast('Removed', 'w', 1400);
+  const undo = {};
+  for (let i = slot; i < slot + span; i++) { undo[i] = state.placed[dayId][i]; delete state.placed[dayId][i]; }
+  const name = getAct(undo[slot]?.actId)?.name || 'Item';
   renderAll();
   saveBin();
+  toast(`${name} removed`, 'w', 6000, { label: 'Undo', fn: () => {
+    // Only if the slots are still free — something may have been dropped there
+    // in the six seconds the offer was up.
+    const clash = Object.keys(undo).some(i => state.placed[dayId][i]);
+    if (clash) { toast('Cannot undo — something else is there now.', 'e', 2600); return; }
+    Object.entries(undo).forEach(([i, e]) => { if (e) state.placed[dayId][i] = e; });
+    toast(`${name} back`, 's', 1600);
+    renderAll();
+    saveBin();
+  }});
 }
 
 function moveAct(fromDay, fromSlot, toDay, toSlot, actId, span, who, attendees) {
@@ -2533,7 +2576,10 @@ function renderMoveSlots(fromDayId, fromSlot, entry, targetDayId) {
   for (let s = 0; s < TOTAL_SLOTS; s++) {
     const btn = document.createElement('div');
     const isCurrent = targetDayId === fromDayId && s >= fromSlot && s < fromSlot + entry.span;
-    const conflict = !isCurrent && (hasConflict(targetDayId, s, entry.span) || s + entry.span > TOTAL_SLOTS);
+    // Skip the event being moved: moveAct clears the source before it tests,
+    // so without this the picker greys out times the move would accept —
+    // you could not nudge a 2hr block half an hour earlier.
+    const conflict = !isCurrent && (hasConflict(targetDayId, s, entry.span, entry.actId) || s + entry.span > TOTAL_SLOTS);
     btn.className = 'tp-slot' + (isCurrent ? ' current' : conflict ? ' taken' : '');
     btn.textContent = slotToTime(s);
     if (!isCurrent && !conflict) {
@@ -2561,6 +2607,9 @@ function startSidebarDrag(e, actId, sourceEl) {
   const holdTimer = setTimeout(() => {
     if (cancelled) return;
     dragging = true;
+    // Let the calendar underneath be hit-tested for the length of the drag.
+    const ov = document.getElementById('sheetOverlay');
+    if (ov) ov.style.pointerEvents = 'none';
     ghost = sourceEl.cloneNode(true);
     ghost.className = 'ac-drag-ghost';
     ghost.style.left = rect.left + 'px';
@@ -2591,16 +2640,19 @@ function startSidebarDrag(e, actId, sourceEl) {
 
   const onEnd = (ev) => {
     clearTimeout(holdTimer);
+    // Resolve the drop while the overlay is still transparent to hit-testing;
+    // cleanup() puts it back.
+    const endTouch = ev.changedTouches && ev.changedTouches[0];
+    const dropCol = (dragging && endTouch)
+      ? document.elementFromPoint(endTouch.clientX, endTouch.clientY)?.closest('.cc-col')
+      : null;
     cleanup();
     if (!dragging) return;
     sourceEl.classList.remove('ac-dragging');
     if (isSheetOpen) sheet.style.transform = '';
     document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
     if (ghost) ghost.remove();
-    const t = ev.changedTouches[0];
-    const under = document.elementFromPoint(t.clientX, t.clientY);
-    const col = under?.closest('.cc-col');
-    const targetDayId = col?.dataset.dayId;
+    const targetDayId = dropCol?.dataset.dayId;
     if (targetDayId) {
       const a = getAct(actId);
       if (!a) return;
@@ -2612,6 +2664,8 @@ function startSidebarDrag(e, actId, sourceEl) {
   };
 
   function cleanup() {
+    const ov = document.getElementById('sheetOverlay');
+    if (ov) ov.style.pointerEvents = '';
     document.removeEventListener('touchmove', onMove);
     document.removeEventListener('touchend', onEnd);
     document.removeEventListener('touchcancel', onEnd);
@@ -2620,6 +2674,38 @@ function startSidebarDrag(e, actId, sourceEl) {
   document.addEventListener('touchmove', onMove, { passive: false });
   document.addEventListener('touchend', onEnd);
   document.addEventListener('touchcancel', onEnd);
+}
+
+// Reads a drop position as a time.
+//
+// The phone column is a stacked list, not a pixel time-grid, so there is no
+// "4pm" at a given height to land on. What the list does carry is order: the
+// cards are in time order, so dropping between two of them means "put it
+// between these", and the gap between their times is where it goes. The
+// earliest half-hour in that gap that the event fits is the answer.
+//
+// Returns null when nothing fits, and the caller falls back to the picker
+// rather than guessing.
+function slotFromDrop(dayId, clientY, span, skipActId) {
+  const col = document.querySelector(`.cc-col[data-day-id="${dayId}"]`);
+  if (!col) return null;
+
+  const cards = [...col.querySelectorAll('.cc-card')]
+    .filter(c => !c.classList.contains('dragging') && getAct(state.placed[dayId][+c.dataset.slot]?.actId))
+    .map(c => ({ slot: +c.dataset.slot, span: +c.dataset.span || 1, mid: c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2 }))
+    .sort((a, b) => a.slot - b.slot);
+
+  // The neighbours either side of the drop, by where the finger landed.
+  const below = cards.find(c => clientY < c.mid);
+  const above = [...cards].reverse().find(c => clientY >= c.mid);
+
+  const gapStart = above ? above.slot + above.span : 0;
+  const gapEnd   = below ? below.slot : TOTAL_SLOTS;
+
+  for (let sIdx = gapStart; sIdx + span <= gapEnd && sIdx + span <= TOTAL_SLOTS; sIdx++) {
+    if (!hasConflict(dayId, sIdx, span, skipActId)) return sIdx;
+  }
+  return null;
 }
 
 // ── TOUCH DRAG-AND-DROP BETWEEN COLUMNS ───────────────────────────
@@ -2643,21 +2729,42 @@ function startCardDrag(e, dayId, slot, entry, act) {
 
   card.classList.add('dragging');
 
-  // Freeze horizontal scroll while dragging
+  // A phone shows one column at a time and touchmove is prevented for the
+  // drag, so without this there is no way to reach another day: the finger
+  // can never be over one. Holding near an edge scrolls the carousel instead.
+  // Scroll snap is turned off for the drag, otherwise each nudge snaps
+  // straight back to a whole column.
   const wrap = document.querySelector('.cc-wrap');
-  if (wrap) wrap.style.overflowX = 'hidden';
+  if (wrap) wrap.style.scrollSnapType = 'none';
 
   _drag = { dayId, slot, entry, act, card, ghost, wrap,
-    offX: touch.clientX - rect.left, offY: touch.clientY - rect.top };
+    offX: touch.clientX - rect.left, offY: touch.clientY - rect.top,
+    x: touch.clientX, y: touch.clientY, edgeRaf: null };
+  if (wrap) _dragEdgeScroll();
 
   document.addEventListener('touchmove', _onDragMove, { passive: false });
   document.addEventListener('touchend',  _onDragEnd);
   document.addEventListener('touchcancel', _onDragEnd);
 }
 
+// While a drag is live, holding the finger near the left or right edge of the
+// carousel scrolls it, so days that are off-screen can be reached. Speed rises
+// as the finger gets closer to the edge.
+function _dragEdgeScroll() {
+  if (!_drag || !_drag.wrap) return;
+  const EDGE = 46, MAX = 14;
+  const r = _drag.wrap.getBoundingClientRect();
+  let dx = 0;
+  if (_drag.x < r.left + EDGE)       dx = -MAX * Math.min(1, (r.left + EDGE - _drag.x) / EDGE);
+  else if (_drag.x > r.right - EDGE) dx =  MAX * Math.min(1, (_drag.x - (r.right - EDGE)) / EDGE);
+  if (dx) _drag.wrap.scrollLeft += dx;
+  _drag.edgeRaf = requestAnimationFrame(_dragEdgeScroll);
+}
+
 function _onDragMove(e) {
   if (!_drag) return; e.preventDefault();
   const t = e.touches[0];
+  _drag.x = t.clientX; _drag.y = t.clientY;
   _drag.ghost.style.left = (t.clientX - _drag.offX) + 'px';
   _drag.ghost.style.top  = (t.clientY - _drag.offY) + 'px';
 
@@ -2683,14 +2790,26 @@ function _onDragEnd(e) {
   const targetDayId = col?.dataset.dayId;
 
   // Cleanup
+  if (_drag.edgeRaf) cancelAnimationFrame(_drag.edgeRaf);
   _drag.ghost.remove();
   _drag.card.classList.remove('dragging');
   document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
-  if (_drag.wrap) _drag.wrap.style.overflowX = '';
+  if (_drag.wrap) _drag.wrap.style.scrollSnapType = '';
 
   if (targetDayId) {
     const act = getAct(_drag.entry.actId);
-    openMoveTpicker(_drag.dayId, _drag.slot, _drag.entry, act, targetDayId);
+    const e = _drag.entry;
+    const toSlot = slotFromDrop(targetDayId, t.clientY, e.span, e.actId);
+    if (toSlot === null) {
+      // No room where it was dropped — ask, rather than silently putting it
+      // somewhere the drop did not mean.
+      toast('No room there — pick a time', 'w', 2200);
+      openMoveTpicker(_drag.dayId, _drag.slot, e, act, targetDayId);
+    } else if (targetDayId === _drag.dayId && toSlot === _drag.slot) {
+      // Dropped back where it started.
+    } else {
+      moveAct(_drag.dayId, _drag.slot, targetDayId, toSlot, e.actId, e.span, e.who, e.attendees);
+    }
   }
   _drag = null;
 }
@@ -2716,6 +2835,19 @@ function renderCardCalendar(grid) {
     const body = document.createElement('div');
     body.className = 'cc-col-body';
 
+    // "Things to do today" sits at the top of the day's own column, so one
+    // place answers what is happening today instead of two boxes a scroll
+    // apart. Same stored field as before (state.dayNotes) — only its home
+    // moved, so nothing needed migrating.
+    const noteCard = document.createElement('div');
+    noteCard.className = 'cc-note';
+    noteCard.innerHTML = `
+      <label class="day-note-lbl" for="dayNote-${day.id}">Things to do today</label>
+      <textarea class="day-note" id="dayNote-${day.id}" data-day-note="${day.id}" rows="2"
+                placeholder="Flights, bookings, anything for this day…"></textarea>`;
+    wireDayNote(noteCard.querySelector('textarea'), day.id);
+    body.appendChild(noteCard);
+
     let count = 0;
     for (let s = 0; s < TOTAL_SLOTS; s++) {
       const entry = state.placed[day.id][s];
@@ -2729,6 +2861,8 @@ function renderCardCalendar(grid) {
 
       const card = document.createElement('div');
       card.className = 'cc-card';
+      card.dataset.slot = s;
+      card.dataset.span = entry.span;
       const timeParts = slotToTime(s).match(/^(\d+:\d+)\s*([ap]m)$/i);
       const avatarsHtml = att.length > 1
         ? att.map(id => `<div class="av" style="background:${personColor(id)}">${personInitial(id)}</div>`).join('')
@@ -2984,49 +3118,186 @@ function renderAll() {
   syncFab();
 }
 
-// The four things that go in the group text. A field being edited is left
-// alone, so a poll landing mid-typing can't overwrite what is being typed.
-const CONDO_FIELDS = [
-  ['condoAddr',   'address'],
-  ['condoDoor',   'doorCode'],
-  ['condoWifi',   'wifi'],
-  ['condoWifiPw', 'wifiPw'],
+// This trip has two places to stay, so the card holds a block per place.
+// The first keeps the plain key names it has always used, so nothing already
+// saved has to move; later ones are suffixed. Flat keys, not nested ones,
+// because the save guard below works a field at a time.
+const STAY_ROWS = [
+  ['address',  'Address',   'Add the address'],
+  ['doorCode', 'Door code', 'Add the door code'],
+  ['wifi',     'WiFi',      'Add the network'],
+  ['wifiPw',   'Password',  'Add the password'],
 ];
-function condoAddressText() {
-  return (state.condoInfo && state.condoInfo.address) || _activeTrip.address || '';
+const MAX_STAYS = 4;
+// Whoever gets to it first pastes the listing link; after that it just stays.
+const STAY_FIELDS = ['name', ...STAY_ROWS.map(r => r[0]), 'link'];
+const stayKey = (i, f) => (i === 0 ? f : `${f}_${i + 1}`);
+// Whoever asked to add a link on this visit; once one is saved it shows anyway.
+const _linkShown = new Set();
+const showLink = i => _linkShown.has(i) || !!stayVal(i, 'link');
+const stayVal = (i, f) => (state.condoInfo || {})[stayKey(i, f)] || '';
+function stayCount() {
+  const n = Number((state.condoInfo || {}).stayCount) || 1;
+  // Never hide a place that has something in it, whatever the counter says.
+  let used = 1;
+  for (let i = 1; i < MAX_STAYS; i++) if (STAY_FIELDS.some(f => stayVal(i, f))) used = i + 1;
+  return Math.min(MAX_STAYS, Math.max(n, used));
 }
+// Every field on the card, paired with the element that shows it.
+function condoFields() {
+  const out = [];
+  const n = stayCount();
+  for (let i = 0; i < n; i++)
+    STAY_FIELDS.forEach(f => {
+      if (f === 'name' && n < 2) return;
+      if (f === 'link' && !showLink(i)) return;
+      out.push([`condo_${i}_${f}`, stayKey(i, f)]);
+    });
+  return out;
+}
+function condoAddressText(i) {
+  return stayVal(i || 0, 'address') || (i ? '' : (_activeTrip.address || ''));
+}
+
+let _staysBuilt = '';
+function buildStays() {
+  const wrap = document.getElementById('condoStays');
+  if (!wrap) return;
+  const n = stayCount();
+  const sig = n + ':' + Array.from({ length: n }, (_, i) => showLink(i) ? 1 : 0).join('');
+  if (_staysBuilt === sig) return;   // rebuilding would steal focus mid-typing
+  _staysBuilt = sig;
+  wrap.innerHTML = Array.from({ length: n }, (_, i) => `
+    <div class="cb-stay" data-stay="${i}">
+      ${n > 1 ? `<div class="cb-stay-head">
+        <input type="text" class="cb-stay-name" id="condo_${i}_name"
+               placeholder="Place ${i + 1}" aria-label="Name for place ${i + 1}">
+        ${i > 0 ? `<button type="button" class="cb-stay-drop" data-drop-stay="${i}" title="Remove this place" aria-label="Remove place ${i + 1}">\u00d7</button>` : ''}
+      </div>` : ''}
+      <div class="cb-grid">
+        ${STAY_ROWS.map(([f, label, ph]) => `
+        <label class="cb-row"><span class="cb-label">${label}</span>
+          <input type="text" id="condo_${i}_${f}" placeholder="${ph}"></label>`).join('')}
+        ${showLink(i) ? `<label class="cb-row"><span class="cb-label">Listing</span>
+          <input type="url" id="condo_${i}_link" placeholder="Paste the booking link"></label>` : ''}
+      </div>
+      ${showLink(i) ? '' : `<button type="button" class="cb-addstay" data-add-link="${i}">+ Booking link</button>`}
+      <div class="cb-stay-links">
+        <a class="cb-maplink" id="condo_${i}_map" href="#" target="_blank" rel="noopener" style="display:none">Open in Maps \u2192</a>
+        <a class="cb-maplink" id="condo_${i}_listing" href="#" target="_blank" rel="noopener" style="display:none">Open the listing \u2192</a>
+      </div>
+    </div>`).join('');
+  wrap.querySelectorAll('[data-drop-stay]').forEach(btn => {
+    btn.addEventListener('click', () => dropStay(Number(btn.dataset.dropStay)));
+  });
+  wrap.querySelectorAll('[data-add-link]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.addLink);
+      _linkShown.add(i);
+      _staysBuilt = '';
+      renderCondoCard();
+      const el = document.getElementById(`condo_${i}_link`);
+      if (el) el.focus();
+    });
+  });
+  // The inputs are new elements, so they need their listeners back.
+  wireCondoFields();
+  const addBtn = document.getElementById('condoAddStay');
+  if (addBtn) addBtn.style.display = n >= MAX_STAYS ? 'none' : '';
+}
+
 function renderCondoCard() {
-  CONDO_FIELDS.forEach(([elId, field]) => {
+  buildStays();
+  condoFields().forEach(([elId, field]) => {
     const el = document.getElementById(elId);
     if (!el || document.activeElement === el) return;
     let val = state.condoInfo[field] || '';
     // Port Aransas carries its address on the trip itself rather than in
-    // condoInfo, so fall back to it when the field is empty.
+    // condoInfo, so fall back to it when the first address is empty.
     if (field === 'address' && !val) val = _activeTrip.address || '';
     el.value = val;
   });
-  const linkEl = document.getElementById('condoAddrLink');
-  if (linkEl) {
-    const addrText = condoAddressText();
-    linkEl.style.display = addrText ? '' : 'none';
-    if (addrText) linkEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addrText)}`;
+  for (let i = 0; i < stayCount(); i++) {
+    const mapEl = document.getElementById(`condo_${i}_map`);
+    if (mapEl) {
+      const addr = condoAddressText(i);
+      mapEl.style.display = addr ? '' : 'none';
+      if (addr) mapEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
+    }
+    const listEl = document.getElementById(`condo_${i}_listing`);
+    if (listEl) {
+      const raw = stayVal(i, 'link').trim();
+      // Only ever follow an http(s) link: a javascript: URL pasted in by
+      // anyone on the trip would otherwise run on everybody else's page.
+      const safe = /^https?:\/\//i.test(raw) ? raw : (raw && !/^[a-z0-9.+-]*:/i.test(raw) ? 'https://' + raw : '');
+      listEl.style.display = safe ? '' : 'none';
+      if (safe) listEl.href = safe;
+    }
   }
 }
-// Same four lines as the card, as plain text to paste into a message.
-function condoDetailsText() {
-  const c = state.condoInfo || {};
-  return [
-    ['Address', condoAddressText()],
-    ['Door code', c.doorCode],
-    ['WiFi', c.wifi],
-    ['Password', c.wifiPw],
-  ].filter(([, v]) => String(v || '').trim())
-   .map(([k, v]) => `${k}: ${String(v).trim()}`)
-   .join('\n');
+
+function addStay() {
+  const n = stayCount();
+  if (n >= MAX_STAYS) return;
+  saveCondoField('stayCount', n + 1);
+  renderCondoCard();
 }
+function dropStay(i) {
+  const label = stayVal(i, 'name') || `Place ${i + 1}`;
+  if (STAY_FIELDS.some(f => stayVal(i, f)) &&
+      !confirm(`Remove ${label} and everything filled in for it?`)) return;
+  // Shuffle the places after it down, so there is never a gap in the middle.
+  const n = stayCount();
+  for (let j = i; j < n - 1; j++)
+    STAY_FIELDS.forEach(f => { state.condoInfo[stayKey(j, f)] = stayVal(j + 1, f); });
+  STAY_FIELDS.forEach(f => { delete state.condoInfo[stayKey(n - 1, f)]; });
+  state.condoInfo.stayCount = Math.max(1, n - 1);
+  _staysBuilt = '';
+  saveBin();
+  renderCondoCard();
+}
+// The same card as plain text to paste into the group message, every place
+// on the trip, each under its own name.
+function condoDetailsText() {
+  const n = stayCount();
+  return Array.from({ length: n }, (_, i) => {
+    const lines = [
+      ['Address',   condoAddressText(i)],
+      ['Door code', stayVal(i, 'doorCode')],
+      ['WiFi',      stayVal(i, 'wifi')],
+      ['Password',  stayVal(i, 'wifiPw')],
+      ['Listing',   stayVal(i, 'link')],
+    ].filter(([, v]) => String(v || '').trim())
+     .map(([k, v]) => `${k}: ${String(v).trim()}`);
+    if (!lines.length) return '';
+    const name = stayVal(i, 'name').trim() || (n > 1 ? `Place ${i + 1}` : '');
+    return (name ? name + '\n' : '') + lines.join('\n');
+  }).filter(Boolean).join('\n\n');
+}
+// Fields typed into the house card whose write the server has not echoed back
+// yet. The 20s poll can issue its GET before our PUT lands, so its record still
+// carries the old value; applying that blanks the box she just typed in, and
+// the next save then persists the blank. Holding the field until the server
+// agrees with us fixes both halves.
+const _pendingCondo = new Set();
 function saveCondoField(field, value) {
   state.condoInfo[field] = value;
+  _pendingCondo.add(field);
   saveBin();
+  // So the Maps and listing links follow what was just typed. The field has
+  // blurred by now (that is what fired this), so nothing is yanked mid-edit.
+  if (typeof renderCondoCard === 'function') renderCondoCard();
+}
+// Drops any incoming value for a field with a write still unacknowledged, and
+// releases a field as soon as the server's copy matches ours — so a genuine
+// change by someone else is still picked up once we are back in step.
+function mergeCondoInfo(incomingRaw) {
+  const incoming = { ...(incomingRaw || {}) };
+  [..._pendingCondo].forEach(f => {
+    if (String(incoming[f] ?? '') === String(state.condoInfo[f] ?? '')) _pendingCondo.delete(f);
+    else delete incoming[f];
+  });
+  state.condoInfo = { ...state.condoInfo, ...incoming };
 }
 
 // ── MASTER CHECKLIST (house + food, drag between columns to assign) ──
@@ -3449,6 +3720,21 @@ function autoGrowNote(el) {
   el.style.height = 'auto';
   el.style.height = Math.min(el.scrollHeight, 220) + 'px';
 }
+// Loads a day note and keeps it saved. One helper because the note is built
+// in the day column now and nowhere else; it used to be wired inline in the
+// meals card.
+function wireDayNote(el, dayId) {
+  if (!el) return;
+  el.value = state.dayNotes[dayId] || '';
+  autoGrowNote(el);
+  el.addEventListener('input', () => {
+    state.dayNotes[dayId] = el.value;
+    autoGrowNote(el);
+    queueDayNoteSave();
+  });
+  // Flush immediately on blur, so stepping away doesn't lose the last edit.
+  el.addEventListener('blur', () => { clearTimeout(_dayNoteTimer); saveBin(); });
+}
 function regrowAllNotes() {
   document.querySelectorAll('textarea.day-note').forEach(autoGrowNote);
 }
@@ -3501,11 +3787,6 @@ function renderMeals() {
           <div class="dinner-day">${day.name} <span class="dinner-date">${day.date}</span></div>
         </div>` : ''}
       </div>
-      <div class="day-note-wrap">
-        <label class="day-note-lbl" for="dayNote-${day.id}">Things to do today</label>
-        <textarea class="day-note" id="dayNote-${day.id}" data-day-note="${day.id}" rows="2"
-                  placeholder="Flights, bookings, anything for this day…"></textarea>
-      </div>
       <div id="mealSlots-${day.id}"></div>
       <div class="dinner-add-row">
         <input type="text" class="dinner-add-input" id="addItemInput-${day.id}" placeholder="Add an item…" maxlength="60" />
@@ -3515,19 +3796,6 @@ function renderMeals() {
         <button class="dinner-add-btn" id="addItemBtn-${day.id}" type="button" aria-label="Add item">＋</button>
       </div>
     `;
-    const noteEl = card.querySelector(`#dayNote-${day.id}`);
-    if (noteEl) {
-      noteEl.value = state.dayNotes[day.id] || '';
-      autoGrowNote(noteEl);
-      noteEl.addEventListener('input', () => {
-        state.dayNotes[day.id] = noteEl.value;
-        autoGrowNote(noteEl);
-        queueDayNoteSave();
-      });
-      // Flush immediately on blur, so stepping away doesn't lose the last edit.
-      noteEl.addEventListener('blur', () => { clearTimeout(_dayNoteTimer); saveBin(); });
-    }
-
     const slotsEl = card.querySelector(`#mealSlots-${day.id}`);
 
     MEAL_SLOTS.forEach(slotDef => {
@@ -4000,12 +4268,70 @@ document.getElementById('chatInput').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); Chat.send(); }
 });
 
+// ── CLOCKS ────────────────────────────────────────────────────────
+// Two live clocks in the who-bar. Intl does the whole job: naming the zone
+// (not an offset) means daylight saving is applied for us, and Hawaii, which
+// does not observe it, stays right too. No library, no network, no stored
+// field — the device clock is the only input.
+const CLOCKS = [
+  { label: 'Austin',   tz: 'America/Chicago'   },
+  { label: 'Honolulu', tz: 'Pacific/Honolulu'  },
+];
+let _clockTimer = null;
+
+function renderClocks() {
+  const host = document.getElementById('clocks');
+  if (!host) return;
+  if (!host.children.length) {
+    host.innerHTML = CLOCKS.map((c, i) => `
+      <div class="clock" title="${escHtml(c.label)} — ${escHtml(c.tz)}">
+        <span class="clock-city">${escHtml(c.label)}</span>
+        <span class="clock-time" id="clockTime${i}">--:--</span>
+      </div>`).join('');
+  }
+  const now = new Date();
+  CLOCKS.forEach((c, i) => {
+    const el = document.getElementById('clockTime' + i);
+    if (!el) return;
+    let txt;
+    try {
+      txt = new Intl.DateTimeFormat('en-US', {
+        timeZone: c.tz, hour: 'numeric', minute: '2-digit',
+      }).format(now).replace(/\s?([AP])M$/i, (_, ap) => ap.toLowerCase());
+    } catch {
+      // A browser without that zone in its database: show nothing rather than
+      // a wrong time.
+      txt = '--:--';
+    }
+    if (el.textContent !== txt) el.textContent = txt;
+  });
+}
+
+function startClocks() {
+  renderClocks();
+  clearInterval(_clockTimer);
+  // Every second, so the minute turns over when it actually does. The tick
+  // only compares two short strings and writes when they differ.
+  _clockTimer = setInterval(renderClocks, 1000);
+}
+
+// Nothing to tick while the tab is in the background; catch up on return so
+// the first glance is never a stale minute.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearInterval(_clockTimer); _clockTimer = null; }
+  else startClocks();
+});
+
 // ── WEATHER ───────────────────────────────────────────────────────
 // Fetched per device straight from Open-Meteo: no key, no account, and CORS is
 // open. It is NOT written into the trip record — it goes stale, everyone can
 // fetch their own, and keeping it out means one less key that a full-record
 // save could drop.
 const WX_BASE = 'https://api.open-meteo.com/v1';
+// Geocoding is a separate Open-Meteo host. The forecast host answers 404 for
+// /v1/search, so every place lookup failed and the console carried a dead
+// request on each load.
+const WX_GEO_BASE = 'https://geocoding-api.open-meteo.com/v1';
 const WX_TTL = 3 * 60 * 60 * 1000;   // three hours is plenty for a daily high
 let WX = { dest: null, home: null };
 
@@ -4038,7 +4364,7 @@ async function wxFetch(place) {
   const cached = wxFromCache(place);
   if (cached) return cached;
   try {
-    const g = await fetch(`${WX_BASE.replace('/v1','')}/v1/search?name=${encodeURIComponent(place)}&count=1`);
+    const g = await fetch(`${WX_GEO_BASE}/search?name=${encodeURIComponent(place)}&count=1`);
     if (!g.ok) return null;
     const hit = ((await g.json()).results || [])[0];
     if (!hit) return null;
@@ -4529,10 +4855,18 @@ hydrateHeader();
 setSyncState('busy');
 // Applying what is already stored — must not write, and must not clear.
 setWho(ui.currentWho, { persist: false });
-CONDO_FIELDS.forEach(([elId, field]) => {
-  const el = document.getElementById(elId);
-  if (el) el.addEventListener('change', e => saveCondoField(field, e.target.value));
-});
+// Called again whenever the card is rebuilt, because the inputs are replaced.
+function wireCondoFields() {
+  condoFields().forEach(([elId, field]) => {
+    const el = document.getElementById(elId);
+    if (!el || el.dataset.wired) return;
+    el.dataset.wired = '1';
+    el.addEventListener('change', e => saveCondoField(field, e.target.value));
+  });
+}
+wireCondoFields();
+const condoAddStayBtn = document.getElementById('condoAddStay');
+if (condoAddStayBtn) condoAddStayBtn.addEventListener('click', addStay);
 const condoCopyBtn = document.getElementById('condoCopyBtn');
 if (condoCopyBtn) {
   condoCopyBtn.addEventListener('click', async () => {
@@ -4552,6 +4886,7 @@ updateFilterLabels();
 // DAYS is known by now, so the carousel has a real day to start from.
 if (!ui.curDay || !DAYS.some(d => d.id === ui.curDay)) ui.curDay = defaultDayId();
 startCountdown();
+startClocks();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }
 loadBin()
   .then(() => { startPolling(); setSyncState('ok'); loadWeather(); })
