@@ -159,8 +159,7 @@ h2.sec {
 
   <div class="note" id="note"></div>
 
-  <h2 class="sec" id="switchHead" style="display:none">Someone else on this device</h2>
-  <div class="people-switch" id="peopleSwitch"></div>
+
 </div>
 
 <script>
@@ -210,7 +209,10 @@ function fmtRange(a, b) {
 
 // Who the page is about: ?who= wins, else whoever is remembered on this device.
 const askedFor = new URLSearchParams(location.search).get('who');
-let WHO = askedFor || localStorage.getItem(WHO_KEY) || null;
+const remembered = localStorage.getItem(WHO_KEY) || null;
+// The planner links here with your own id in ?who=, so honour it only when it
+// agrees with this device. Anything else falls back to whoever is signed in.
+let WHO = (askedFor && (!remembered || askedFor === remembered)) ? askedFor : remembered;
 
 // A person is the same person across trips when the id matches — ids are
 // derived from the name the same way everywhere — or, failing that, when the
@@ -426,18 +428,11 @@ function renderPerson(name, color, trips, offlineCount) {
   }
 }
 
-function renderSwitch(allPeople) {
-  if (allPeople.length < 2) return;
-  $('switchHead').style.display = '';
-  $('peopleSwitch').innerHTML = allPeople.map(p =>
-    `<button data-who="${escHtml(p.id)}" class="${p.id === WHO ? 'on' : ''}">${escHtml(p.name)}</button>`
-  ).join('');
-  $('peopleSwitch').querySelectorAll('[data-who]').forEach(b => {
-    b.addEventListener('click', () => {
-      location.search = '?who=' + encodeURIComponent(b.dataset.who);
-    });
-  });
-}
+// This page is about you and nobody else. It used to list everyone on the
+// device and let you open their profile, and ?who= would show any name you
+// typed — so anyone picking up the phone could read another person's page and
+// see their lock state. Your own identity comes from this device; a ?who= that
+// names someone else is ignored rather than obeyed.
 
 async function start() {
   const trips = manifest();
@@ -498,7 +493,7 @@ async function start() {
   });
 
   renderPerson(whoName || WHO, whoColor, mine, offlineCount);
-  renderSwitch([...everyone.values()]);
+
   // Only when the trip record actually loaded: without it a PIN cannot be
   // read or written, and an enabled-looking button would be a lie.
   if (lockEntry && lockMember) renderLockCard(lockEntry, lockMember, lockIAmOwner);
