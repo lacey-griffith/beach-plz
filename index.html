@@ -126,6 +126,11 @@ body {
 .who-row1 { display: flex; align-items: center; gap: 8px; }
 .who-row2 { display: flex; align-items: center; gap: 8px; }
 .who-lbl { font-size: 10px; font-weight: 700; color: var(--muted); }
+.clocks { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.clock { display: flex; align-items: baseline; gap: 5px; font-size: 11px; padding: 4px 10px; border-radius: 20px; border: 1.5px solid var(--tan-d); background: var(--sand); white-space: nowrap; }
+.clock-city { font-weight: 800; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; font-size: 9px; }
+.clock-time { font-weight: 800; color: var(--ocean-d); font-variant-numeric: tabular-nums; }
+@media (max-width: 400px) { .clocks { gap: 4px; } .clock { padding: 3px 7px; gap: 3px; } }
 .who-btn { font-size: 11px; font-weight: 800; padding: 4px 12px; border-radius: 20px; cursor: pointer; border: 2px solid transparent; background: var(--white); transition: all .14s; }
 .who-btn { border-width: 2px; }
 .who-chip-row, .filter-chip-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
@@ -243,6 +248,7 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 /* A phone has no drag-and-drop, so the column needs only enough body to read.
    Desktop keeps 200px, where the column is a drop target. */
 @media (max-width: 767px) { .cc-col-body { min-height: 96px; } }
+.cc-note { background: var(--card-glass-grad); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; padding: 8px 9px; margin-bottom: 7px; box-shadow: 0 3px 9px rgba(15,90,106,.13), inset 0 1px 0 rgba(255,255,255,.6); border: 1px solid rgba(255,255,255,.6); backdrop-filter: blur(3px); }
 .cc-empty { text-align: center; font-size: 10px; color: var(--muted); padding: 16px 4px; }
 .cc-empty.tappable { cursor: pointer; padding: 10px 4px; border-radius: 8px; border: 1px dashed rgba(27,122,138,.33); margin: 2px; }
 .cc-empty.tappable:active { background: rgba(27,122,138,.1); }
@@ -383,7 +389,6 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .dm-closed-note { background: rgba(184,84,58,.1); color: var(--coral); border-radius: 10px; padding: 8px 10px; font-size: 11.5px; font-weight: 700; }
 .modal-card { background: var(--white); border-radius: 20px 24px 18px 22px / 22px 18px 24px 20px; width: 100%; max-width: 480px; padding: 20px 18px 32px; max-height: 88vh; overflow-y: auto; }
 .modal-card h3 { font-family: var(--font-heading); font-size: 17px; color: var(--ocean-d); margin-bottom: 14px; display: flex; align-items: center; gap: 7px; }
-.day-note-wrap { padding: 0 12px 10px; }
 .day-note-lbl { display: block; font-size: 9px; font-weight: 800; color: var(--ocean); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
 .day-note { width: 100%; min-height: 38px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 10px; font-family: var(--font-body); font-size: 12.5px; line-height: 1.45; color: var(--text); background: var(--sand); outline: none; resize: none; overflow-y: auto; }
 .day-note:focus { border-color: var(--teal); background: var(--white); }
@@ -1044,6 +1049,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 <div class="who-bar">
   <div class="who-row2">
     <button class="filter-toggle-btn" onclick="openFilterPopover(event)">Show: <span id="mFilterLbl">Everyone</span></button>
+    <div class="clocks" id="clocks"></div>
   </div>
 </div>
 
@@ -1843,11 +1849,22 @@ function dayCost(dayId) {
 }
 
 // ── TOAST ─────────────────────────────────────────────────────────
-function toast(msg, type = 's', dur = 2200) {
+function toast(msg, type = 's', dur = 2200, action = null) {
   const c = document.getElementById('toastContainer');
   const el = document.createElement('div');
   el.className = `toast toast-${type}`;
   el.textContent = msg;
+  // action: { label, fn } — draws a button in the toast. Used by Remove so a
+  // mistap is recoverable; the jelly menu spawns Remove a thumb's width from
+  // Move, and the delete was instant and final.
+  if (action) {
+    const btn = document.createElement('button');
+    btn.className = 'toast-action';
+    btn.type = 'button';
+    btn.textContent = action.label;
+    btn.onclick = () => { el.remove(); action.fn(); };
+    el.appendChild(btn);
+  }
   c.appendChild(el);
   setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .25s'; setTimeout(() => el.remove(), 280); }, dur);
 }
@@ -2417,10 +2434,21 @@ function placeAct(dayId, slot, actId) {
 }
 
 function removeAct(dayId, slot, span) {
-  for (let i = slot; i < slot + span; i++) delete state.placed[dayId][i];
-  toast('Removed', 'w', 1400);
+  const undo = {};
+  for (let i = slot; i < slot + span; i++) { undo[i] = state.placed[dayId][i]; delete state.placed[dayId][i]; }
+  const name = getAct(undo[slot]?.actId)?.name || 'Item';
   renderAll();
   saveBin();
+  toast(`${name} removed`, 'w', 6000, { label: 'Undo', fn: () => {
+    // Only if the slots are still free — something may have been dropped there
+    // in the six seconds the offer was up.
+    const clash = Object.keys(undo).some(i => state.placed[dayId][i]);
+    if (clash) { toast('Cannot undo — something else is there now.', 'e', 2600); return; }
+    Object.entries(undo).forEach(([i, e]) => { if (e) state.placed[dayId][i] = e; });
+    toast(`${name} back`, 's', 1600);
+    renderAll();
+    saveBin();
+  }});
 }
 
 function moveAct(fromDay, fromSlot, toDay, toSlot, actId, span, who, attendees) {
@@ -2582,7 +2610,10 @@ function renderMoveSlots(fromDayId, fromSlot, entry, targetDayId) {
   for (let s = 0; s < TOTAL_SLOTS; s++) {
     const btn = document.createElement('div');
     const isCurrent = targetDayId === fromDayId && s >= fromSlot && s < fromSlot + entry.span;
-    const conflict = !isCurrent && (hasConflict(targetDayId, s, entry.span) || s + entry.span > TOTAL_SLOTS);
+    // Skip the event being moved: moveAct clears the source before it tests,
+    // so without this the picker greys out times the move would accept —
+    // you could not nudge a 2hr block half an hour earlier.
+    const conflict = !isCurrent && (hasConflict(targetDayId, s, entry.span, entry.actId) || s + entry.span > TOTAL_SLOTS);
     btn.className = 'tp-slot' + (isCurrent ? ' current' : conflict ? ' taken' : '');
     btn.textContent = slotToTime(s);
     if (!isCurrent && !conflict) {
@@ -2610,6 +2641,9 @@ function startSidebarDrag(e, actId, sourceEl) {
   const holdTimer = setTimeout(() => {
     if (cancelled) return;
     dragging = true;
+    // Let the calendar underneath be hit-tested for the length of the drag.
+    const ov = document.getElementById('sheetOverlay');
+    if (ov) ov.style.pointerEvents = 'none';
     ghost = sourceEl.cloneNode(true);
     ghost.className = 'ac-drag-ghost';
     ghost.style.left = rect.left + 'px';
@@ -2640,16 +2674,19 @@ function startSidebarDrag(e, actId, sourceEl) {
 
   const onEnd = (ev) => {
     clearTimeout(holdTimer);
+    // Resolve the drop while the overlay is still transparent to hit-testing;
+    // cleanup() puts it back.
+    const endTouch = ev.changedTouches && ev.changedTouches[0];
+    const dropCol = (dragging && endTouch)
+      ? document.elementFromPoint(endTouch.clientX, endTouch.clientY)?.closest('.cc-col')
+      : null;
     cleanup();
     if (!dragging) return;
     sourceEl.classList.remove('ac-dragging');
     if (isSheetOpen) sheet.style.transform = '';
     document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
     if (ghost) ghost.remove();
-    const t = ev.changedTouches[0];
-    const under = document.elementFromPoint(t.clientX, t.clientY);
-    const col = under?.closest('.cc-col');
-    const targetDayId = col?.dataset.dayId;
+    const targetDayId = dropCol?.dataset.dayId;
     if (targetDayId) {
       const a = getAct(actId);
       if (!a) return;
@@ -2661,6 +2698,8 @@ function startSidebarDrag(e, actId, sourceEl) {
   };
 
   function cleanup() {
+    const ov = document.getElementById('sheetOverlay');
+    if (ov) ov.style.pointerEvents = '';
     document.removeEventListener('touchmove', onMove);
     document.removeEventListener('touchend', onEnd);
     document.removeEventListener('touchcancel', onEnd);
@@ -2669,6 +2708,38 @@ function startSidebarDrag(e, actId, sourceEl) {
   document.addEventListener('touchmove', onMove, { passive: false });
   document.addEventListener('touchend', onEnd);
   document.addEventListener('touchcancel', onEnd);
+}
+
+// Reads a drop position as a time.
+//
+// The phone column is a stacked list, not a pixel time-grid, so there is no
+// "4pm" at a given height to land on. What the list does carry is order: the
+// cards are in time order, so dropping between two of them means "put it
+// between these", and the gap between their times is where it goes. The
+// earliest half-hour in that gap that the event fits is the answer.
+//
+// Returns null when nothing fits, and the caller falls back to the picker
+// rather than guessing.
+function slotFromDrop(dayId, clientY, span, skipActId) {
+  const col = document.querySelector(`.cc-col[data-day-id="${dayId}"]`);
+  if (!col) return null;
+
+  const cards = [...col.querySelectorAll('.cc-card')]
+    .filter(c => !c.classList.contains('dragging') && getAct(state.placed[dayId][+c.dataset.slot]?.actId))
+    .map(c => ({ slot: +c.dataset.slot, span: +c.dataset.span || 1, mid: c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2 }))
+    .sort((a, b) => a.slot - b.slot);
+
+  // The neighbours either side of the drop, by where the finger landed.
+  const below = cards.find(c => clientY < c.mid);
+  const above = [...cards].reverse().find(c => clientY >= c.mid);
+
+  const gapStart = above ? above.slot + above.span : 0;
+  const gapEnd   = below ? below.slot : TOTAL_SLOTS;
+
+  for (let sIdx = gapStart; sIdx + span <= gapEnd && sIdx + span <= TOTAL_SLOTS; sIdx++) {
+    if (!hasConflict(dayId, sIdx, span, skipActId)) return sIdx;
+  }
+  return null;
 }
 
 // ── TOUCH DRAG-AND-DROP BETWEEN COLUMNS ───────────────────────────
@@ -2692,21 +2763,42 @@ function startCardDrag(e, dayId, slot, entry, act) {
 
   card.classList.add('dragging');
 
-  // Freeze horizontal scroll while dragging
+  // A phone shows one column at a time and touchmove is prevented for the
+  // drag, so without this there is no way to reach another day: the finger
+  // can never be over one. Holding near an edge scrolls the carousel instead.
+  // Scroll snap is turned off for the drag, otherwise each nudge snaps
+  // straight back to a whole column.
   const wrap = document.querySelector('.cc-wrap');
-  if (wrap) wrap.style.overflowX = 'hidden';
+  if (wrap) wrap.style.scrollSnapType = 'none';
 
   _drag = { dayId, slot, entry, act, card, ghost, wrap,
-    offX: touch.clientX - rect.left, offY: touch.clientY - rect.top };
+    offX: touch.clientX - rect.left, offY: touch.clientY - rect.top,
+    x: touch.clientX, y: touch.clientY, edgeRaf: null };
+  if (wrap) _dragEdgeScroll();
 
   document.addEventListener('touchmove', _onDragMove, { passive: false });
   document.addEventListener('touchend',  _onDragEnd);
   document.addEventListener('touchcancel', _onDragEnd);
 }
 
+// While a drag is live, holding the finger near the left or right edge of the
+// carousel scrolls it, so days that are off-screen can be reached. Speed rises
+// as the finger gets closer to the edge.
+function _dragEdgeScroll() {
+  if (!_drag || !_drag.wrap) return;
+  const EDGE = 46, MAX = 14;
+  const r = _drag.wrap.getBoundingClientRect();
+  let dx = 0;
+  if (_drag.x < r.left + EDGE)       dx = -MAX * Math.min(1, (r.left + EDGE - _drag.x) / EDGE);
+  else if (_drag.x > r.right - EDGE) dx =  MAX * Math.min(1, (_drag.x - (r.right - EDGE)) / EDGE);
+  if (dx) _drag.wrap.scrollLeft += dx;
+  _drag.edgeRaf = requestAnimationFrame(_dragEdgeScroll);
+}
+
 function _onDragMove(e) {
   if (!_drag) return; e.preventDefault();
   const t = e.touches[0];
+  _drag.x = t.clientX; _drag.y = t.clientY;
   _drag.ghost.style.left = (t.clientX - _drag.offX) + 'px';
   _drag.ghost.style.top  = (t.clientY - _drag.offY) + 'px';
 
@@ -2732,14 +2824,26 @@ function _onDragEnd(e) {
   const targetDayId = col?.dataset.dayId;
 
   // Cleanup
+  if (_drag.edgeRaf) cancelAnimationFrame(_drag.edgeRaf);
   _drag.ghost.remove();
   _drag.card.classList.remove('dragging');
   document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
-  if (_drag.wrap) _drag.wrap.style.overflowX = '';
+  if (_drag.wrap) _drag.wrap.style.scrollSnapType = '';
 
   if (targetDayId) {
     const act = getAct(_drag.entry.actId);
-    openMoveTpicker(_drag.dayId, _drag.slot, _drag.entry, act, targetDayId);
+    const e = _drag.entry;
+    const toSlot = slotFromDrop(targetDayId, t.clientY, e.span, e.actId);
+    if (toSlot === null) {
+      // No room where it was dropped — ask, rather than silently putting it
+      // somewhere the drop did not mean.
+      toast('No room there — pick a time', 'w', 2200);
+      openMoveTpicker(_drag.dayId, _drag.slot, e, act, targetDayId);
+    } else if (targetDayId === _drag.dayId && toSlot === _drag.slot) {
+      // Dropped back where it started.
+    } else {
+      moveAct(_drag.dayId, _drag.slot, targetDayId, toSlot, e.actId, e.span, e.who, e.attendees);
+    }
   }
   _drag = null;
 }
@@ -2765,6 +2869,19 @@ function renderCardCalendar(grid) {
     const body = document.createElement('div');
     body.className = 'cc-col-body';
 
+    // "Things to do today" sits at the top of the day's own column, so one
+    // place answers what is happening today instead of two boxes a scroll
+    // apart. Same stored field as before (state.dayNotes) — only its home
+    // moved, so nothing needed migrating.
+    const noteCard = document.createElement('div');
+    noteCard.className = 'cc-note';
+    noteCard.innerHTML = `
+      <label class="day-note-lbl" for="dayNote-${day.id}">Things to do today</label>
+      <textarea class="day-note" id="dayNote-${day.id}" data-day-note="${day.id}" rows="2"
+                placeholder="Flights, bookings, anything for this day…"></textarea>`;
+    wireDayNote(noteCard.querySelector('textarea'), day.id);
+    body.appendChild(noteCard);
+
     let count = 0;
     for (let s = 0; s < TOTAL_SLOTS; s++) {
       const entry = state.placed[day.id][s];
@@ -2778,6 +2895,8 @@ function renderCardCalendar(grid) {
 
       const card = document.createElement('div');
       card.className = 'cc-card';
+      card.dataset.slot = s;
+      card.dataset.span = entry.span;
       const timeParts = slotToTime(s).match(/^(\d+:\d+)\s*([ap]m)$/i);
       const avatarsHtml = att.length > 1
         ? att.map(id => `<div class="av" style="background:${personColor(id)}">${personInitial(id)}</div>`).join('')
@@ -3498,6 +3617,21 @@ function autoGrowNote(el) {
   el.style.height = 'auto';
   el.style.height = Math.min(el.scrollHeight, 220) + 'px';
 }
+// Loads a day note and keeps it saved. One helper because the note is built
+// in the day column now and nowhere else; it used to be wired inline in the
+// meals card.
+function wireDayNote(el, dayId) {
+  if (!el) return;
+  el.value = state.dayNotes[dayId] || '';
+  autoGrowNote(el);
+  el.addEventListener('input', () => {
+    state.dayNotes[dayId] = el.value;
+    autoGrowNote(el);
+    queueDayNoteSave();
+  });
+  // Flush immediately on blur, so stepping away doesn't lose the last edit.
+  el.addEventListener('blur', () => { clearTimeout(_dayNoteTimer); saveBin(); });
+}
 function regrowAllNotes() {
   document.querySelectorAll('textarea.day-note').forEach(autoGrowNote);
 }
@@ -3550,11 +3684,6 @@ function renderMeals() {
           <div class="dinner-day">${day.name} <span class="dinner-date">${day.date}</span></div>
         </div>` : ''}
       </div>
-      <div class="day-note-wrap">
-        <label class="day-note-lbl" for="dayNote-${day.id}">Things to do today</label>
-        <textarea class="day-note" id="dayNote-${day.id}" data-day-note="${day.id}" rows="2"
-                  placeholder="Flights, bookings, anything for this day…"></textarea>
-      </div>
       <div id="mealSlots-${day.id}"></div>
       <div class="dinner-add-row">
         <input type="text" class="dinner-add-input" id="addItemInput-${day.id}" placeholder="Add an item…" maxlength="60" />
@@ -3564,19 +3693,6 @@ function renderMeals() {
         <button class="dinner-add-btn" id="addItemBtn-${day.id}" type="button" aria-label="Add item">＋</button>
       </div>
     `;
-    const noteEl = card.querySelector(`#dayNote-${day.id}`);
-    if (noteEl) {
-      noteEl.value = state.dayNotes[day.id] || '';
-      autoGrowNote(noteEl);
-      noteEl.addEventListener('input', () => {
-        state.dayNotes[day.id] = noteEl.value;
-        autoGrowNote(noteEl);
-        queueDayNoteSave();
-      });
-      // Flush immediately on blur, so stepping away doesn't lose the last edit.
-      noteEl.addEventListener('blur', () => { clearTimeout(_dayNoteTimer); saveBin(); });
-    }
-
     const slotsEl = card.querySelector(`#mealSlots-${day.id}`);
 
     MEAL_SLOTS.forEach(slotDef => {
@@ -4049,12 +4165,70 @@ document.getElementById('chatInput').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); Chat.send(); }
 });
 
+// ── CLOCKS ────────────────────────────────────────────────────────
+// Two live clocks in the who-bar. Intl does the whole job: naming the zone
+// (not an offset) means daylight saving is applied for us, and Hawaii, which
+// does not observe it, stays right too. No library, no network, no stored
+// field — the device clock is the only input.
+const CLOCKS = [
+  { label: 'Austin',   tz: 'America/Chicago'   },
+  { label: 'Honolulu', tz: 'Pacific/Honolulu'  },
+];
+let _clockTimer = null;
+
+function renderClocks() {
+  const host = document.getElementById('clocks');
+  if (!host) return;
+  if (!host.children.length) {
+    host.innerHTML = CLOCKS.map((c, i) => `
+      <div class="clock" title="${escHtml(c.label)} — ${escHtml(c.tz)}">
+        <span class="clock-city">${escHtml(c.label)}</span>
+        <span class="clock-time" id="clockTime${i}">--:--</span>
+      </div>`).join('');
+  }
+  const now = new Date();
+  CLOCKS.forEach((c, i) => {
+    const el = document.getElementById('clockTime' + i);
+    if (!el) return;
+    let txt;
+    try {
+      txt = new Intl.DateTimeFormat('en-US', {
+        timeZone: c.tz, hour: 'numeric', minute: '2-digit',
+      }).format(now).replace(/\s?([AP])M$/i, (_, ap) => ap.toLowerCase());
+    } catch {
+      // A browser without that zone in its database: show nothing rather than
+      // a wrong time.
+      txt = '--:--';
+    }
+    if (el.textContent !== txt) el.textContent = txt;
+  });
+}
+
+function startClocks() {
+  renderClocks();
+  clearInterval(_clockTimer);
+  // Every second, so the minute turns over when it actually does. The tick
+  // only compares two short strings and writes when they differ.
+  _clockTimer = setInterval(renderClocks, 1000);
+}
+
+// Nothing to tick while the tab is in the background; catch up on return so
+// the first glance is never a stale minute.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearInterval(_clockTimer); _clockTimer = null; }
+  else startClocks();
+});
+
 // ── WEATHER ───────────────────────────────────────────────────────
 // Fetched per device straight from Open-Meteo: no key, no account, and CORS is
 // open. It is NOT written into the trip record — it goes stale, everyone can
 // fetch their own, and keeping it out means one less key that a full-record
 // save could drop.
 const WX_BASE = 'https://api.open-meteo.com/v1';
+// Geocoding is a separate Open-Meteo host. The forecast host answers 404 for
+// /v1/search, so every place lookup failed and the console carried a dead
+// request on each load.
+const WX_GEO_BASE = 'https://geocoding-api.open-meteo.com/v1';
 const WX_TTL = 3 * 60 * 60 * 1000;   // three hours is plenty for a daily high
 let WX = { dest: null, home: null };
 
@@ -4087,7 +4261,7 @@ async function wxFetch(place) {
   const cached = wxFromCache(place);
   if (cached) return cached;
   try {
-    const g = await fetch(`${WX_BASE.replace('/v1','')}/v1/search?name=${encodeURIComponent(place)}&count=1`);
+    const g = await fetch(`${WX_GEO_BASE}/search?name=${encodeURIComponent(place)}&count=1`);
     if (!g.ok) return null;
     const hit = ((await g.json()).results || [])[0];
     if (!hit) return null;
@@ -4601,6 +4775,7 @@ updateFilterLabels();
 // DAYS is known by now, so the carousel has a real day to start from.
 if (!ui.curDay || !DAYS.some(d => d.id === ui.curDay)) ui.curDay = defaultDayId();
 startCountdown();
+startClocks();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }
 loadBin()
   .then(() => { startPolling(); setSyncState('ok'); loadWeather(); })
