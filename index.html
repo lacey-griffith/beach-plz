@@ -2710,6 +2710,38 @@ function startSidebarDrag(e, actId, sourceEl) {
   document.addEventListener('touchcancel', onEnd);
 }
 
+// Reads a drop position as a time.
+//
+// The phone column is a stacked list, not a pixel time-grid, so there is no
+// "4pm" at a given height to land on. What the list does carry is order: the
+// cards are in time order, so dropping between two of them means "put it
+// between these", and the gap between their times is where it goes. The
+// earliest half-hour in that gap that the event fits is the answer.
+//
+// Returns null when nothing fits, and the caller falls back to the picker
+// rather than guessing.
+function slotFromDrop(dayId, clientY, span, skipActId) {
+  const col = document.querySelector(`.cc-col[data-day-id="${dayId}"]`);
+  if (!col) return null;
+
+  const cards = [...col.querySelectorAll('.cc-card')]
+    .filter(c => !c.classList.contains('dragging') && getAct(state.placed[dayId][+c.dataset.slot]?.actId))
+    .map(c => ({ slot: +c.dataset.slot, span: +c.dataset.span || 1, mid: c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2 }))
+    .sort((a, b) => a.slot - b.slot);
+
+  // The neighbours either side of the drop, by where the finger landed.
+  const below = cards.find(c => clientY < c.mid);
+  const above = [...cards].reverse().find(c => clientY >= c.mid);
+
+  const gapStart = above ? above.slot + above.span : 0;
+  const gapEnd   = below ? below.slot : TOTAL_SLOTS;
+
+  for (let sIdx = gapStart; sIdx + span <= gapEnd && sIdx + span <= TOTAL_SLOTS; sIdx++) {
+    if (!hasConflict(dayId, sIdx, span, skipActId)) return sIdx;
+  }
+  return null;
+}
+
 // ── TOUCH DRAG-AND-DROP BETWEEN COLUMNS ───────────────────────────
 let _drag = null;
 
@@ -2731,21 +2763,42 @@ function startCardDrag(e, dayId, slot, entry, act) {
 
   card.classList.add('dragging');
 
-  // Freeze horizontal scroll while dragging
+  // A phone shows one column at a time and touchmove is prevented for the
+  // drag, so without this there is no way to reach another day: the finger
+  // can never be over one. Holding near an edge scrolls the carousel instead.
+  // Scroll snap is turned off for the drag, otherwise each nudge snaps
+  // straight back to a whole column.
   const wrap = document.querySelector('.cc-wrap');
-  if (wrap) wrap.style.overflowX = 'hidden';
+  if (wrap) wrap.style.scrollSnapType = 'none';
 
   _drag = { dayId, slot, entry, act, card, ghost, wrap,
-    offX: touch.clientX - rect.left, offY: touch.clientY - rect.top };
+    offX: touch.clientX - rect.left, offY: touch.clientY - rect.top,
+    x: touch.clientX, y: touch.clientY, edgeRaf: null };
+  if (wrap) _dragEdgeScroll();
 
   document.addEventListener('touchmove', _onDragMove, { passive: false });
   document.addEventListener('touchend',  _onDragEnd);
   document.addEventListener('touchcancel', _onDragEnd);
 }
 
+// While a drag is live, holding the finger near the left or right edge of the
+// carousel scrolls it, so days that are off-screen can be reached. Speed rises
+// as the finger gets closer to the edge.
+function _dragEdgeScroll() {
+  if (!_drag || !_drag.wrap) return;
+  const EDGE = 46, MAX = 14;
+  const r = _drag.wrap.getBoundingClientRect();
+  let dx = 0;
+  if (_drag.x < r.left + EDGE)       dx = -MAX * Math.min(1, (r.left + EDGE - _drag.x) / EDGE);
+  else if (_drag.x > r.right - EDGE) dx =  MAX * Math.min(1, (_drag.x - (r.right - EDGE)) / EDGE);
+  if (dx) _drag.wrap.scrollLeft += dx;
+  _drag.edgeRaf = requestAnimationFrame(_dragEdgeScroll);
+}
+
 function _onDragMove(e) {
   if (!_drag) return; e.preventDefault();
   const t = e.touches[0];
+  _drag.x = t.clientX; _drag.y = t.clientY;
   _drag.ghost.style.left = (t.clientX - _drag.offX) + 'px';
   _drag.ghost.style.top  = (t.clientY - _drag.offY) + 'px';
 
@@ -2771,14 +2824,26 @@ function _onDragEnd(e) {
   const targetDayId = col?.dataset.dayId;
 
   // Cleanup
+  if (_drag.edgeRaf) cancelAnimationFrame(_drag.edgeRaf);
   _drag.ghost.remove();
   _drag.card.classList.remove('dragging');
   document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
-  if (_drag.wrap) _drag.wrap.style.overflowX = '';
+  if (_drag.wrap) _drag.wrap.style.scrollSnapType = '';
 
   if (targetDayId) {
     const act = getAct(_drag.entry.actId);
-    openMoveTpicker(_drag.dayId, _drag.slot, _drag.entry, act, targetDayId);
+    const e = _drag.entry;
+    const toSlot = slotFromDrop(targetDayId, t.clientY, e.span, e.actId);
+    if (toSlot === null) {
+      // No room where it was dropped — ask, rather than silently putting it
+      // somewhere the drop did not mean.
+      toast('No room there — pick a time', 'w', 2200);
+      openMoveTpicker(_drag.dayId, _drag.slot, e, act, targetDayId);
+    } else if (targetDayId === _drag.dayId && toSlot === _drag.slot) {
+      // Dropped back where it started.
+    } else {
+      moveAct(_drag.dayId, _drag.slot, targetDayId, toSlot, e.actId, e.span, e.who, e.attendees);
+    }
   }
   _drag = null;
 }
@@ -2830,6 +2895,8 @@ function renderCardCalendar(grid) {
 
       const card = document.createElement('div');
       card.className = 'cc-card';
+      card.dataset.slot = s;
+      card.dataset.span = entry.span;
       const timeParts = slotToTime(s).match(/^(\d+:\d+)\s*([ap]m)$/i);
       const avatarsHtml = att.length > 1
         ? att.map(id => `<div class="av" style="background:${personColor(id)}">${personInitial(id)}</div>`).join('')
