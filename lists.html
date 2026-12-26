@@ -262,6 +262,27 @@ body {
   #saveStatus button { border: 0; background: #8f2f2f; color: #fff; font: inherit;
     font-size: 11.5px; padding: 4px 9px; border-radius: 999px; cursor: pointer; }
 </style>
+<style>
+.dp-tally{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 2px}
+.dp-tally .dp-chip{background:rgba(111,207,196,.16);border:1px solid rgba(111,207,196,.5);
+  border-radius:999px;padding:5px 11px;font-size:12px;font-weight:800}
+.dp-tally .dp-none{opacity:.72;font-size:12.5px;font-weight:600;padding:2px 0}
+.dp-day{border-top:1px solid rgba(0,0,0,.08);padding:11px 14px}
+.dp-hd{display:flex;align-items:baseline;gap:8px}
+.dp-name{font-weight:800;font-size:14px}
+.dp-date{font-size:12px;opacity:.7;font-weight:700}
+.dp-note{font-size:12px;opacity:.78;font-weight:600;margin:2px 0 6px;white-space:pre-wrap}
+.dp-items{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 7px}
+.dp-item{display:inline-flex;align-items:center;gap:6px;background:rgba(0,0,0,.05);
+  border-radius:999px;padding:4px 6px 4px 11px;font-size:12.5px;font-weight:700}
+.dp-item button{border:0;background:rgba(0,0,0,.12);color:inherit;border-radius:50%;
+  width:19px;height:19px;line-height:1;cursor:pointer;font-size:11px;padding:0}
+.dp-add{display:flex;gap:6px}
+.dp-add select{flex:1;min-width:0;padding:9px 10px;font:inherit;font-size:13px;
+  border:1px solid rgba(0,0,0,.16);border-radius:9px;background:rgba(255,255,255,.8)}
+.dp-add button{flex:0 0 auto;padding:9px 15px;font:inherit;font-weight:800;font-size:13px;
+  border:0;border-radius:9px;background:var(--teal,#6FCFC4);color:#07363a;cursor:pointer;min-height:40px}
+</style>
 </head>
 <body>
 <div style="display:flex;gap:8px;padding:12px 16px 0;max-width:1100px;margin:0 auto">
@@ -334,6 +355,19 @@ body {
         <input type="text" id="privateAddInput" placeholder="Add something just for you…" />
         <button type="button" id="privateAddBtn">+</button>
       </div>
+    </div>
+
+    <!-- DAY PLAN — the trip's own days, private to this person. It mirrors the
+         shared calendar read-only, and assigns items from the packing list
+         above to a day. Nothing new is stored: an assignment is a field on the
+         packing item, which already lives in this person's private file. -->
+    <div class="list-card" id="dayPlanCard">
+      <div class="list-card-header hc-teal">
+        <h2>Day Plan</h2>
+      </div>
+      <div class="personal-sub" id="dayPlanSub"></div>
+      <div id="dayPlanTally" class="dp-tally"></div>
+      <div id="dayPlanDays"></div>
     </div>
 
     <!-- PLANNED SOUVENIRS — same per-person private file as the list above, so
@@ -832,6 +866,104 @@ function renderPrivateList() {
   });
 }
 
+// ── DAY PLAN ──────────────────────────────────────────────────────
+// Read-only mirror of the shared calendar, plus assignment of packing items to
+// days. An assignment is just `day` on the packing item, so it rides along in
+// the private file that already saves, and nothing new can be clobbered.
+let _dayPlanTimer = null;
+function queueDayPlanSave() {
+  clearTimeout(_dayPlanTimer);
+  _dayPlanTimer = setTimeout(savePrivateList, 500);
+}
+function tripDays() {
+  const fromRecord = _fullRecord && _fullRecord.trip && _fullRecord.trip.days;
+  if (Array.isArray(fromRecord) && fromRecord.length) return fromRecord;
+  const fromManifest = ACTIVE_TRIP && ACTIVE_TRIP.days;
+  return Array.isArray(fromManifest) ? fromManifest : [];
+}
+function myPacking() {
+  const list = PERSONAL_LISTS[CURRENT_PERSON];
+  return Array.isArray(list) ? list : [];
+}
+function assignToDay(itemId, dayId) {
+  const it = myPacking().find(x => x.id === itemId);
+  if (!it) return;
+  it.day = dayId || null;
+  renderDayPlan();
+  queueDayPlanSave();
+}
+function renderDayPlanTally() {
+  const el = document.getElementById('dayPlanTally');
+  if (!el) return;
+  const days = tripDays();
+  const items = myPacking();
+  const assigned = items.filter(i => i.day);
+  const daysUsed = new Set(assigned.map(i => i.day)).size;
+  if (!assigned.length) {
+    el.innerHTML = `<div class="dp-none">Assign things from your packing list to a day, and what you need shows up here.</div>`;
+    return;
+  }
+  // Grouped by the packing list's own sections, which is what answers "how many
+  // nice outfits, how many swimsuits" without inventing another taxonomy.
+  const bySection = {};
+  assigned.forEach(i => {
+    const k = i.section || 'Unsorted';
+    bySection[k] = (bySection[k] || 0) + 1;
+  });
+  el.innerHTML = `<span class="dp-chip">${daysUsed} of ${days.length} days planned</span>`
+    + Object.entries(bySection).sort((a,b) => b[1]-a[1])
+        .map(([k,v]) => `<span class="dp-chip">${escHtml(k)}: ${v}</span>`).join('');
+}
+function renderDayPlan() {
+  const wrap = document.getElementById('dayPlanDays');
+  const sub  = document.getElementById('dayPlanSub');
+  if (!wrap) return;
+  const days = tripDays();
+  if (sub) {
+    sub.textContent = !CURRENT_PERSON ? 'Pick who you are to plan your days.'
+      : !days.length ? 'This trip has no days yet.'
+      : 'Only you can see this. The day notes come from the shared calendar.';
+  }
+  if (!CURRENT_PERSON || !days.length) { wrap.innerHTML = ''; renderDayPlanTally(); return; }
+
+  const notes = (_fullRecord && _fullRecord.dayNotes) || {};
+  const items = myPacking();
+  const unassigned = items.filter(i => !i.day);
+
+  wrap.innerHTML = days.map(d => {
+    const mine = items.filter(i => i.day === d.id);
+    const note = String(notes[d.id] || '').trim();
+    return `
+      <div class="dp-day">
+        <div class="dp-hd">
+          <span class="dp-name">${escHtml(d.name || d.id)}</span>
+          <span class="dp-date">${escHtml(d.date || '')}</span>
+        </div>
+        ${note ? `<div class="dp-note">${escHtml(note)}</div>` : ''}
+        ${mine.length ? `<div class="dp-items">${mine.map(i => `
+          <span class="dp-item">${i.html || ''}
+            <button type="button" data-unassign="${escHtml(i.id)}" aria-label="Unassign">\u2715</button>
+          </span>`).join('')}</div>` : ''}
+        <div class="dp-add">
+          <select data-assign-for="${escHtml(d.id)}" aria-label="Add something to ${escHtml(d.name || d.id)}">
+            <option value="">Add from my packing list\u2026</option>
+            ${unassigned.map(i => `<option value="${escHtml(i.id)}">${escHtml(String(i.html || '').replace(/<[^>]*>/g, ''))}</option>`).join('')}
+          </select>
+          <button type="button" data-assign-go="${escHtml(d.id)}">Add</button>
+        </div>
+      </div>`;
+  }).join('');
+
+  wrap.querySelectorAll('[data-unassign]').forEach(b =>
+    b.addEventListener('click', () => assignToDay(b.dataset.unassign, null)));
+  wrap.querySelectorAll('[data-assign-go]').forEach(b =>
+    b.addEventListener('click', () => {
+      const sel = wrap.querySelector(`[data-assign-for="${b.dataset.assignGo}"]`);
+      if (sel && sel.value) assignToDay(sel.value, b.dataset.assignGo);
+    }));
+  renderDayPlanTally();
+}
+
 function renderSouvenirList() {
   const sub = document.getElementById('souvenirSub');
   const el = document.getElementById('souvenirItems');
@@ -1133,6 +1265,7 @@ async function pollRefresh() {
   await retirePackingFromSharedRecord();
   renderPrivateList();
   renderSouvenirList();
+  renderDayPlan();
   renderPersonalItems();
   renderPersonalSub();
   renderPersonalItems();
