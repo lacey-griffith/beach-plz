@@ -764,6 +764,7 @@ function startEditPersonalItem(item, labelEl) {
 let PRIVATE_ITEMS = [];
 let SOUVENIR_ITEMS = [];
 let _privateLoadedFor = null;
+let _privateSha = null;    // sha of the private file as this page last read it
 
 function privatePathFor(personId) {
   if (!personId) return null;
@@ -778,12 +779,16 @@ async function loadPrivateList() {
     const r = await fetch(`${PROXY_BASE}/data/${path}`, { headers: typeof authHeaders === 'function' ? authHeaders() : {} });
     if (r.status === 404) {
       PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; _packingMigrated = false;
-      _privateLoadedFor = CURRENT_PERSON; return;
+      _privateLoadedFor = CURRENT_PERSON;
+      _privateSha = null;        // nothing on the server yet, so no sha to match
+      return;
     }
     // Leave _privateLoadedFor unset on a failure: don't save over a list that
     // is really there.
     if (!r.ok) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; return; }
-    const { record } = await r.json();
+    const body = await r.json();
+    const record = body && body.record;
+    _privateSha = (body && body.sha) || null;
     PRIVATE_ITEMS = Array.isArray(record && record.items) ? record.items : [];
     // Files written before souvenirs existed carry no such key, and read as
     // an empty souvenir list rather than losing their shopping items.
@@ -820,10 +825,27 @@ async function savePrivateList() {
         items: PRIVATE_ITEMS,
         souvenirs: SOUVENIR_ITEMS,
         packing: PERSONAL_LISTS[CURRENT_PERSON] || [],
+        // The sha this page last read. A PUT replaces the whole file, so
+        // without this an open tab happily writes its own stale copy over
+        // anything that changed since it loaded — on another device, or from
+        // the planner — and those items simply vanish. With it the Worker
+        // refuses the stale write and we reload instead of destroying.
+        _sha: _privateSha,
       }),
     });
     clearTimeout(slow);
     _unsaved = Math.max(0, _unsaved - 1);
+    if (res.status === 409) {
+      // Someone or something else wrote this file after we read it. Refusing
+      // is the point — but refusing and stopping would strand this page on a
+      // stale copy, so pull the current one in and show it.
+      setSaveState('err', 'Your list changed elsewhere — reloading it');
+      _privateLoadedFor = null;
+      await loadPrivateList();
+      renderPrivateList(); renderSouvenirList(); renderPersonalItems(); renderDayPlan();
+      setSaveState('ok', '');
+      return;
+    }
     setSaveState(res.ok ? 'ok' : 'err', res.ok ? '' : `Private list not saved (${res.status})`);
   } catch (e) {
     clearTimeout(slow);
@@ -914,6 +936,22 @@ function renderDayPlanTally() {
     + Object.entries(bySection).sort((a,b) => b[1]-a[1])
         .map(([k,v]) => `<span class="dp-chip">${escHtml(k)}: ${v}</span>`).join('');
 }
+function groupedOptions(items) {
+  const order = [];
+  const bySection = new Map();
+  items.forEach(i => {
+    const sec = i.section || 'Other';
+    if (!bySection.has(sec)) { bySection.set(sec, []); order.push(sec); }
+    bySection.get(sec).push(i);
+  });
+  return order.map(sec => {
+    const opts = bySection.get(sec).map(i =>
+      `<option value="${escHtml(i.id)}">${escHtml(String(i.html || '').replace(/<[^>]*>/g, ''))}</option>`
+    ).join('');
+    return `<optgroup label="${escHtml(sec)}">${opts}</optgroup>`;
+  }).join('');
+}
+
 function renderDayPlan() {
   const wrap = document.getElementById('dayPlanDays');
   const sub  = document.getElementById('dayPlanSub');
@@ -947,7 +985,7 @@ function renderDayPlan() {
         <div class="dp-add">
           <select data-assign-for="${escHtml(d.id)}" aria-label="Add something to ${escHtml(d.name || d.id)}">
             <option value="">Add from my packing list\u2026</option>
-            ${unassigned.map(i => `<option value="${escHtml(i.id)}">${escHtml(String(i.html || '').replace(/<[^>]*>/g, ''))}</option>`).join('')}
+            ${groupedOptions(unassigned)}
           </select>
           <button type="button" data-assign-go="${escHtml(d.id)}">Add</button>
         </div>
