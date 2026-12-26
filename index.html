@@ -552,7 +552,20 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   .cb-addstay { margin-top: 5px; font-size: 11px; }
   .cb-stay-links { margin-top: 6px; gap: 12px; }
 }
-@media print { .cb-copy { display: none; } }
+@media print { .cb-copy, .cb-one { display: none; } }
+.cb-head .cb-copy + .cb-copy { margin-left: 0; }
+.cb-head { gap: 8px; }
+.cb-share { display: inline-flex; align-items: center; gap: 5px; }
+/* One per row, so the address can be copied without the door code and the
+   password without the address. */
+.cb-one { flex: 0 0 auto; min-width: 46px; border: none; background: rgba(255,255,255,.17); color: #fff; font-family: var(--font-body); font-size: 10.5px; font-weight: 800; padding: 9px 10px; border-radius: 10px; cursor: pointer; }
+.cb-one:hover { background: rgba(255,255,255,.3); }
+.cb-one.done { background: rgba(255,255,255,.92); color: var(--teal); }
+@media (max-width: 767px) {
+  .cb-one { padding: 8px 9px; }
+  /* The day tabs sat flush against the last banner on a phone. */
+  .info-banners { margin-bottom: 16px; }
+}
 .safety-banner { background: var(--safety-bg); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); border: 1px solid var(--safety-border); box-shadow: 0 8px 24px rgba(16,58,70,.16); color: var(--text); }
 .sb-flags { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 2px; margin-bottom: 8px; }
 .sb-flag { display: inline-flex; align-items: center; gap: 3px; font-size: 9.5px; font-weight: 700; color: var(--ink); white-space: nowrap; }
@@ -1042,7 +1055,10 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <div class="info-banner condo-banner" id="condoCard">
       <div class="cb-head">
         <div class="cb-kicker">Where we're staying</div>
-        <button type="button" class="cb-copy" id="condoCopyBtn" title="Copy these details to paste into a text">Copy</button>
+        <button type="button" class="cb-copy" id="condoCopyBtn" title="Copy all of these details as text">Copy all</button>
+        <button type="button" class="cb-copy cb-share" id="condoShareBtn" title="Share these details as a picture">
+          <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+          Share</button>
       </div>
       <div id="condoStays"></div>
       <button type="button" class="cb-addstay" id="condoAddStay">+ Add another place</button>
@@ -3177,7 +3193,7 @@ function buildStays() {
       <div class="cb-grid">
         ${STAY_ROWS.map(([f, label, ph]) => `
         <label class="cb-row"><span class="cb-label">${label}</span>
-          <input type="text" id="condo_${i}_${f}" placeholder="${ph}"></label>`).join('')}
+          <input type="text" id="condo_${i}_${f}" placeholder="${ph}"><button type="button" class="cb-one" data-copy="condo_${i}_${f}" data-what="${label.toLowerCase()}" aria-label="Copy the ${label.toLowerCase()}">Copy</button></label>`).join('')}
         ${showLink(i) ? `<label class="cb-row"><span class="cb-label">Listing</span>
           <input type="url" id="condo_${i}_link" placeholder="Paste the booking link"></label>` : ''}
       </div>
@@ -3198,6 +3214,23 @@ function buildStays() {
       renderCondoCard();
       const el = document.getElementById(`condo_${i}_link`);
       if (el) el.focus();
+    });
+  });
+  wrap.querySelectorAll('.cb-one').forEach(btn => {
+    btn.addEventListener('click', async e => {
+      // The button sits inside the row's <label>; without this the click also
+      // focuses the input and opens the keyboard.
+      e.preventDefault();
+      const input = document.getElementById(btn.dataset.copy);
+      const val = (input && input.value || '').trim();
+      if (!val) { toast(`No ${btn.dataset.what} to copy yet`, 'w'); return; }
+      try {
+        await navigator.clipboard.writeText(val);
+        btn.classList.add('done'); btn.textContent = '\u2713';
+        setTimeout(() => { btn.classList.remove('done'); btn.textContent = 'Copy'; }, 1600);
+      } catch {
+        toast('Couldn\u2019t copy \u2014 press and hold the text instead', 'e');
+      }
     });
   });
   // The inputs are new elements, so they need their listeners back.
@@ -3281,7 +3314,8 @@ function condoDetailsText() {
 // agrees with us fixes both halves.
 const _pendingCondo = new Set();
 function saveCondoField(field, value) {
-  state.condoInfo[field] = value;
+  // A booking link keeps its encoding; everything else is plain text.
+  state.condoInfo[field] = /^link(_\d+)?$/.test(field) ? value : tidyCondoValue(value);
   _pendingCondo.add(field);
   saveBin();
   // So the Maps and listing links follow what was just typed. The field has
@@ -3291,8 +3325,164 @@ function saveCondoField(field, value) {
 // Drops any incoming value for a field with a write still unacknowledged, and
 // releases a field as soon as the server's copy matches ours — so a genuine
 // change by someone else is still picked up once we are back in step.
+// Details pasted in from a link arrive percent-encoded ("12%20Example%20St"),
+// and a whole block of them can land in the one address box, where the single
+// line hides everything after the street. Decode what is encoded, and hand
+// labelled lines to the fields of the same place — but never over a value
+// already there.
+function tidyCondoValue(v) {
+  const s = String(v == null ? '' : v);
+  if (!/%[0-9A-Fa-f]{2}/.test(s)) return s;
+  try { return decodeURIComponent(s); } catch { return s; }
+}
+const CONDO_LABELS = [
+  [/^address\s*:\s*/i, 'address'],
+  [/^door\s*code\s*:\s*/i, 'doorCode'],
+  [/^wi-?fi\s*password\s*:\s*/i, 'wifiPw'],
+  [/^password\s*:\s*/i, 'wifiPw'],
+  [/^wi-?fi(?:\s*network)?\s*:\s*/i, 'wifi'],
+];
+function tidyCondoInfo(info) {
+  const c = { ...info };
+  for (let i = 0; i < MAX_STAYS; i++) {
+    // Not the listing link: a URL is meant to keep its encoding.
+    STAY_ROWS.forEach(([f]) => {
+      const k = stayKey(i, f);
+      if (typeof c[k] === 'string') c[k] = tidyCondoValue(c[k]).trim();
+    });
+    const aKey = stayKey(i, 'address');
+    const lines = String(c[aKey] || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.length < 2) continue;
+    const street = [];
+    lines.forEach(line => {
+      const hit = CONDO_LABELS.find(([re]) => re.test(line));
+      if (!hit) { street.push(line); return; }
+      const val = line.replace(hit[0], '').trim();
+      const k = stayKey(i, hit[1]);
+      if (hit[1] === 'address') street.push(val);
+      else if (val && !String(info[k] || '').trim()) c[k] = val;
+    });
+    c[aKey] = street.join(', ');
+  }
+  return c;
+}
+// The card as a picture, for the share sheet. Drawn rather than screenshotted so
+// it needs no library and looks the same on every phone. Every place on the
+// trip, each under its own name, like the text version.
+function condoCardRows() {
+  const n = stayCount();
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const rows = [
+      ['Address',   condoAddressText(i)],
+      ['Door code', stayVal(i, 'doorCode')],
+      ['WiFi',      stayVal(i, 'wifi')],
+      ['Password',  stayVal(i, 'wifiPw')],
+    ].map(([k, v]) => [k, String(v || '').trim()]).filter(([, v]) => v);
+    if (!rows.length) continue;
+    const name = stayVal(i, 'name').trim() || (n > 1 ? `Place ${i + 1}` : '');
+    if (name) out.push({ head: name });
+    rows.forEach(([k, v]) => out.push({ k, v }));
+  }
+  return out;
+}
+function wrapCanvasText(ctx, text, maxWidth) {
+  const out = [];
+  let line = '';
+  text.split(/\s+/).forEach(word => {
+    const next = line ? line + ' ' + word : word;
+    if (line && ctx.measureText(next).width > maxWidth) { out.push(line); line = word; }
+    else line = next;
+  });
+  if (line) out.push(line);
+  return out;
+}
+function drawCondoCard() {
+  const rows = condoCardRows();
+  if (!rows.length) return null;
+  const W = 1080, PAD = 84, INNER = W - PAD * 2;
+  const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
+  const cv = document.createElement('canvas');
+  const ctx = cv.getContext('2d');
+  const F = (weight, px) => `${weight} ${px}px ${font}`;
+  // Measure first, so the picture is exactly as tall as what is on it.
+  ctx.font = F(800, 54);
+  const laid = rows.map(r => r.head ? r : { k: r.k, lines: wrapCanvasText(ctx, r.v, INNER - 72) });
+  const rowH = r => r.head ? 74 : 86 + r.lines.length * 68 + 34;
+  const H = 330 + laid.reduce((n, r) => n + rowH(r) + 26, 0) + 130;
+  cv.width = W; cv.height = H;
+
+  const sea = ctx.createLinearGradient(0, 0, W, H);
+  sea.addColorStop(0, '#0a5f63'); sea.addColorStop(.55, '#0d8275'); sea.addColorStop(1, '#3aa9a0');
+  ctx.fillStyle = sea; ctx.fillRect(0, 0, W, H);
+  // Soft bubbles, placed by a fixed pattern so the picture never changes between shares.
+  ctx.fillStyle = 'rgba(255,255,255,.07)';
+  [[930, 120, 150], [120, H - 150, 190], [860, H - 260, 70], [220, 210, 46], [1010, H * .5, 96]].forEach(([x, y, r]) => {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  });
+  // A wave along the bottom edge.
+  ctx.fillStyle = 'rgba(255,255,255,.16)';
+  ctx.beginPath(); ctx.moveTo(0, H - 70);
+  for (let x = 0; x <= W; x += 20) ctx.lineTo(x, H - 70 + Math.sin(x / 86) * 16);
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = 'rgba(255,255,255,.8)';
+  ctx.font = F(800, 30);
+  ctx.fillText('WHERE WE\u2019RE STAYING', PAD, 132);
+  ctx.fillStyle = '#fff';
+  ctx.font = F(800, 76);
+  const title = wrapCanvasText(ctx, `\uD83C\uDF0A ${_activeTrip.name || 'Our trip'}`, INNER)[0];
+  ctx.fillText(title, PAD, 232);
+
+  let y = 300;
+  laid.forEach(r => {
+    const h = rowH(r);
+    if (r.head) {
+      ctx.fillStyle = '#fff';
+      ctx.font = F(800, 40);
+      ctx.fillText(wrapCanvasText(ctx, r.head.toUpperCase(), INNER)[0], PAD + 6, y + 56);
+      y += h + 26;
+      return;
+    }
+    ctx.fillStyle = 'rgba(255,255,255,.16)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(PAD, y, INNER, h, 34); else ctx.rect(PAD, y, INNER, h);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.78)';
+    ctx.font = F(800, 28);
+    ctx.fillText(r.k.toUpperCase(), PAD + 36, y + 62);
+    ctx.fillStyle = '#fff';
+    ctx.font = F(800, 54);
+    r.lines.forEach((line, i) => ctx.fillText(line, PAD + 36, y + 62 + 70 + i * 68));
+    y += h + 26;
+  });
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  ctx.font = F(700, 28);
+  ctx.fillText('beach-plz \uD83D\uDC1A', PAD, H - 96);
+  return cv;
+}
+async function shareCondoCard() {
+  const cv = drawCondoCard();
+  if (!cv) { toast('Nothing to share yet \u2014 fill the card in first.', 'e'); return; }
+  const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+  if (!blob) { toast('Couldn\u2019t make the picture', 'e'); return; }
+  const file = new File([blob], 'where-were-staying.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); }
+    catch (err) { if (err && err.name !== 'AbortError') toast('Couldn\u2019t open sharing', 'e'); }
+    return;
+  }
+  // No share sheet (most desktop browsers): hand over the picture as a download.
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Saved the picture \u2014 attach it to a message');
+}
 function mergeCondoInfo(incomingRaw) {
-  const incoming = { ...(incomingRaw || {}) };
+  const incoming = tidyCondoInfo(incomingRaw || {});
   [..._pendingCondo].forEach(f => {
     if (String(incoming[f] ?? '') === String(state.condoInfo[f] ?? '')) _pendingCondo.delete(f);
     else delete incoming[f];
@@ -4874,13 +5064,15 @@ if (condoCopyBtn) {
     if (!text) { toast('Nothing to copy yet — fill the card in first.', 'e'); return; }
     try {
       await navigator.clipboard.writeText(text);
-      toast('Copied — paste it into your group text');
+      toast('Copied all of it — paste it into a text');
     } catch {
       // Clipboard access is refused over file:// and on some mobile browsers.
       toast('Couldn\u2019t copy — screenshot the card instead', 'e');
     }
   });
 }
+const condoShareBtn = document.getElementById('condoShareBtn');
+if (condoShareBtn) condoShareBtn.addEventListener('click', shareCondoCard);
 renderAll();
 updateFilterLabels();
 // DAYS is known by now, so the carousel has a real day to start from.

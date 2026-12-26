@@ -397,6 +397,7 @@ body {
       <div class="personal-tools">
         <button type="button" class="ptool" id="personalPasteBtn">✎ Paste a list</button>
         <button type="button" class="ptool" id="personalSuggestBtn">✨ Suggest a list</button>
+        <button type="button" class="ptool" id="personalSendBtn">📤 Send my list</button>
       </div>
       <div class="personal-paste" id="personalPaste" hidden>
         <p class="pp-hint">One item per line. A line with no bullet becomes a heading,
@@ -1548,6 +1549,45 @@ document.getElementById('personalPasteAdd').addEventListener('click', () => {
   setSaveState('ok', skipped
     ? `Added ${added} — ${skipped} already on your list`
     : `Added ${added} item${added === 1 ? '' : 's'}`);
+});
+
+// ── Send my list ──
+// The list as plain text, in the same shape "Paste a list" reads: a heading per
+// section and a bullet per item. Whoever receives it can scan it in the message
+// for anything they forgot, or paste it straight into their own list. Nothing is
+// ticked — what the sender has packed says nothing about the reader's bag.
+function packingAsText() {
+  const bySection = new Map();
+  myPacking().forEach(it => {
+    const text = stripHtml(it.html || '').trim();
+    if (!text) return;
+    const key = it.section || 'Added Items';
+    if (!bySection.has(key)) bySection.set(key, []);
+    bySection.get(key).push(text);
+  });
+  return [...bySection.entries()]
+    .map(([section, items]) => `${section}\n${items.map(i => `- ${i}`).join('\n')}`)
+    .join('\n\n');
+}
+document.getElementById('personalSendBtn').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  // Said on the button itself: the save-status bar only ever shows failures.
+  const say = (msg) => {
+    btn.textContent = msg;
+    setTimeout(() => { btn.textContent = '📤 Send my list'; }, 2200);
+  };
+  const text = packingAsText();
+  if (!text) { say('Nothing to send yet'); return; }
+  if (navigator.share) {
+    try { await navigator.share({ text }); return; }
+    catch (err) { if (err && err.name === 'AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    say('✓ Copied — paste it in a message');
+  } catch {
+    say('Couldn\u2019t copy the list');
+  }
 });
 
 // ── Suggest a list ──
