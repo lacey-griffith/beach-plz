@@ -126,6 +126,11 @@ body {
 .who-row1 { display: flex; align-items: center; gap: 8px; }
 .who-row2 { display: flex; align-items: center; gap: 8px; }
 .who-lbl { font-size: 10px; font-weight: 700; color: var(--muted); }
+.clocks { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.clock { display: flex; align-items: baseline; gap: 5px; font-size: 11px; padding: 4px 10px; border-radius: 20px; border: 1.5px solid var(--tan-d); background: var(--sand); white-space: nowrap; }
+.clock-city { font-weight: 800; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; font-size: 9px; }
+.clock-time { font-weight: 800; color: var(--ocean-d); font-variant-numeric: tabular-nums; }
+@media (max-width: 400px) { .clocks { gap: 4px; } .clock { padding: 3px 7px; gap: 3px; } }
 .who-btn { font-size: 11px; font-weight: 800; padding: 4px 12px; border-radius: 20px; cursor: pointer; border: 2px solid transparent; background: var(--white); transition: all .14s; }
 .who-btn { border-width: 2px; }
 .who-chip-row, .filter-chip-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
@@ -1044,6 +1049,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 <div class="who-bar">
   <div class="who-row2">
     <button class="filter-toggle-btn" onclick="openFilterPopover(event)">Show: <span id="mFilterLbl">Everyone</span></button>
+    <div class="clocks" id="clocks"></div>
   </div>
 </div>
 
@@ -4092,6 +4098,60 @@ document.getElementById('chatInput').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); Chat.send(); }
 });
 
+// ── CLOCKS ────────────────────────────────────────────────────────
+// Two live clocks in the who-bar. Intl does the whole job: naming the zone
+// (not an offset) means daylight saving is applied for us, and Hawaii, which
+// does not observe it, stays right too. No library, no network, no stored
+// field — the device clock is the only input.
+const CLOCKS = [
+  { label: 'Austin',   tz: 'America/Chicago'   },
+  { label: 'Honolulu', tz: 'Pacific/Honolulu'  },
+];
+let _clockTimer = null;
+
+function renderClocks() {
+  const host = document.getElementById('clocks');
+  if (!host) return;
+  if (!host.children.length) {
+    host.innerHTML = CLOCKS.map((c, i) => `
+      <div class="clock" title="${escHtml(c.label)} — ${escHtml(c.tz)}">
+        <span class="clock-city">${escHtml(c.label)}</span>
+        <span class="clock-time" id="clockTime${i}">--:--</span>
+      </div>`).join('');
+  }
+  const now = new Date();
+  CLOCKS.forEach((c, i) => {
+    const el = document.getElementById('clockTime' + i);
+    if (!el) return;
+    let txt;
+    try {
+      txt = new Intl.DateTimeFormat('en-US', {
+        timeZone: c.tz, hour: 'numeric', minute: '2-digit',
+      }).format(now).replace(/\s?([AP])M$/i, (_, ap) => ap.toLowerCase());
+    } catch {
+      // A browser without that zone in its database: show nothing rather than
+      // a wrong time.
+      txt = '--:--';
+    }
+    if (el.textContent !== txt) el.textContent = txt;
+  });
+}
+
+function startClocks() {
+  renderClocks();
+  clearInterval(_clockTimer);
+  // Every second, so the minute turns over when it actually does. The tick
+  // only compares two short strings and writes when they differ.
+  _clockTimer = setInterval(renderClocks, 1000);
+}
+
+// Nothing to tick while the tab is in the background; catch up on return so
+// the first glance is never a stale minute.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearInterval(_clockTimer); _clockTimer = null; }
+  else startClocks();
+});
+
 // ── WEATHER ───────────────────────────────────────────────────────
 // Fetched per device straight from Open-Meteo: no key, no account, and CORS is
 // open. It is NOT written into the trip record — it goes stale, everyone can
@@ -4648,6 +4708,7 @@ updateFilterLabels();
 // DAYS is known by now, so the carousel has a real day to start from.
 if (!ui.curDay || !DAYS.some(d => d.id === ui.curDay)) ui.curDay = defaultDayId();
 startCountdown();
+startClocks();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }
 loadBin()
   .then(() => { startPolling(); setSyncState('ok'); loadWeather(); })
