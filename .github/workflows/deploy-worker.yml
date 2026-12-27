@@ -1,0 +1,84 @@
+# The Worker is the half of this app that GitHub Pages does not serve, so it
+# was still running whatever was last pushed by hand — months behind the code
+# in this repo, missing /redeem entirely, which is what made every invite link
+# dead. Pages redeploys itself on each push to main; this does the same for the
+# Worker so the two halves cannot drift apart again.
+#
+# One-time setup, in the repo's Settings -> Secrets and variables -> Actions:
+#   CLOUDFLARE_API_TOKEN   an API token with the "Edit Cloudflare Workers"
+#                          template, from the Cloudflare dashboard under
+#                          My Profile -> API Tokens.
+#
+# The Worker's own secrets (GITHUB_TOKEN, BEACH_TOKEN_SECRET) live on the
+# Worker, not here. They survive a deploy, so they are set once with
+# `npx wrangler secret put <NAME>` and not repeated on every push.
+name: deploy worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - '.github/workflows/deploy-worker.yml'
+  # So a deploy can be run from the Actions tab without pushing anything.
+  workflow_dispatch:
+
+concurrency:
+  # Two deploys racing would leave whichever finished last in place, which is
+  # not necessarily the newest commit.
+  group: deploy-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Cloudflare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # Deploying code that fails its own tests would take the whole app down,
+      # and the Worker is the only copy of the trip data's front door.
+      - name: Worker tests
+        run: |
+          node worker/src/token.test.mjs
+          node worker/src/worker.test.mjs
+
+      # Without this the wrangler step fails with an authentication error that
+      # does not say which secret is missing.
+      - name: Check the API token is set
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is not set. Add it under" \
+                 "Settings -> Secrets and variables -> Actions, using a token" \
+                 "made from Cloudflare's 'Edit Cloudflare Workers' template."
+            exit 1
+          fi
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          workingDirectory: worker
+
+      # A deploy that reports success can still leave the old script serving if
+      # it went to a different Worker than the app talks to, so this asks the
+      # live URL whether the endpoint that was missing is now answering.
+      - name: Check the deploy took
+        run: |
+          URL=https://beach-plz-proxy.lacey-griffith04.workers.dev/redeem
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$URL" \
+                   -H 'Content-Type: application/json' --data '{}')
+          echo "POST /redeem -> $code"
+          # 400 is the right answer to an empty body: it reached the handler.
+          # 404 means the router still has no /redeem, i.e. the old script.
+          if [ "$code" = "404" ]; then
+            echo "::error::/redeem still 404s — the live Worker is not this code."
+            exit 1
+          fi
+          echo "The Worker is serving this commit."

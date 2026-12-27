@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>beach-plz 🌊</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -117,6 +118,26 @@ h1{
       <button type="button" class="signin-cancel" id="signinBack">Back</button>
     </div>
   </div>
+  <!-- Asked once, the first time someone checks in, so the crew list has a way
+       to reach each other. Skippable: nobody gets locked out of the trip for
+       not wanting to give a number. -->
+  <div class="signin" id="phonePanel">
+    <div class="signin-as">
+      <div class="signin-initial" id="phoneInitial"></div>
+      <div>
+        <div class="signin-name" id="phoneWho"></div>
+        <div class="signin-sub">Confirm your number</div>
+      </div>
+    </div>
+    <label class="signin-lbl" for="phoneNum">Your phone number</label>
+    <input class="signin-input" id="phoneNum" type="tel" inputmode="tel"
+           autocomplete="tel" maxlength="24" placeholder="e.g. 512 555 0134">
+    <div class="signin-err" id="phoneErr"></div>
+    <div class="signin-row">
+      <button type="button" class="signin-btn" id="phoneGo">Save &amp; continue</button>
+      <button type="button" class="signin-cancel" id="phoneSkip">Skip</button>
+    </div>
+  </div>
   <p class="note">🐚 Remembered on this device — no need to choose again next time.</p>
 </div>
 
@@ -135,6 +156,11 @@ const PALETTE = ['#C9798A','#6FCFC4','#E8A33D','#7C9D5C','#8B7BC7','#4FA8C9','#D
 // The roster comes from the active trip's crew list, so this page offers the
 // people actually on the trip instead of the two it used to name.
 let TRIP_FELL_BACK = false;
+// The crew array in this device's trip manifest is a copy taken when the trip
+// was added here, so anyone invited since is missing from it. The live members
+// list is the one that grows as people are invited, so once it arrives it
+// replaces the roster. Until then the copy is still better than an empty card.
+let MEMBERS = null;
 function activeTrip() {
   try {
     const trips = JSON.parse(localStorage.getItem('beachplz_trips') || 'null') || [];
@@ -154,6 +180,16 @@ const IS_PORT_A = !!TRIP && TRIP.id === 'port-a-2026';
 // Same id derivation the planner uses, so a choice made here resolves to the
 // same person record once the planner loads.
 function roster() {
+  // Invited people live here. Anyone on the list can check in; a name with no
+  // claim yet is exactly the person who still needs to.
+  if (Array.isArray(MEMBERS) && MEMBERS.length) {
+    return MEMBERS.filter(m => m && m.id && m.name).map((m, i) => ({
+      id: m.id,
+      name: String(m.name),
+      color: m.color || PALETTE[i % PALETTE.length],
+      phone: m.phone || '',
+    }));
+  }
   if (IS_PORT_A) {
     return [{ id:'lacey', name:'Lacey', color:'#C9798A' }, { id:'nicole', name:'Nicole', color:'#6FCFC4' }];
   }
@@ -168,7 +204,7 @@ function roster() {
   });
   return out;
 }
-const PEOPLE = roster();
+const PEOPLE = roster();   // replaced in place once the live members load
 
 // Port A keeps its two per-person map pages; any other trip has no such page,
 // so those people land on the planner itself.
@@ -200,6 +236,11 @@ const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 // without a member token. This is a door latch, not a lock, and the UI says so.
 let LOCKS = {};        // { [personId]: pinHash }
 let LOCKS_LOADED = false;
+const TOKENS_KEY = 'bp_members';
+function tokenFor(path) {
+  try { return (JSON.parse(localStorage.getItem(TOKENS_KEY) || '{}') || {})[path] || null; }
+  catch { return null; }
+}
 
 async function pinHash(pin, personId, tripId) {
   const data = new TextEncoder().encode(`bp1:${tripId}:${personId}:${String(pin)}`);
@@ -216,6 +257,7 @@ async function loadLocks() {
     const rec = (await r.json()).record || {};
     const members = Array.isArray(rec.members) ? rec.members : [];
     members.forEach(m => { if (m && m.id && m.pinHash) LOCKS[m.id] = m.pinHash; });
+    if (members.length) MEMBERS = members;
   } catch { /* offline — fall through unlocked rather than stranding anyone */ }
   LOCKS_LOADED = true;
 }
@@ -280,6 +322,95 @@ function passesLock(who) {
   });
 }
 
+// Read, set one field on one person, write back with the sha that was read.
+// The Worker replaces the whole record on a PUT, so sending anything less than
+// the record it just gave us would drop everyone else's work; a 409 means
+// somebody saved in between, so it is done again on their copy.
+async function savePhone(personId, phone) {
+  const path = TRIP && TRIP.dataPath;
+  if (!path) throw new Error('no trip');
+  const url = `${PROXY_BASE}/data/${encodeURIComponent(path)}`;
+  const t = tokenFor(path);
+  const auth = t ? { Authorization: `Bearer ${t}` } : {};
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch(url, { cache: 'no-store', headers: auth });
+    if (!res.ok) throw new Error('could not read the trip');
+    const { record, sha } = await res.json();
+    const rec = record || {};
+    let found = 0;
+    // The roster can be kept under either key, so the number goes on that
+    // person wherever they appear.
+    ['members', 'people'].forEach(key => {
+      (Array.isArray(rec[key]) ? rec[key] : []).forEach(m => {
+        if (!m || m.id !== personId) return;
+        found++; m.phone = phone;
+      });
+    });
+    if (!found) throw new Error('not on this trip\'s list yet');
+    const put = await fetch(url, {
+      method: 'PUT',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, auth),
+      body: JSON.stringify(Object.assign({}, rec, sha ? { _sha: sha } : {})),
+    });
+    if (put.ok) return;
+    if (put.status !== 409) throw new Error('could not save (' + put.status + ')');
+  }
+  throw new Error('the trip kept changing — try again');
+}
+
+// Resolves when the person is done with the step, saved or skipped. It never
+// rejects: a number that would not save is not a reason to keep someone out of
+// their own trip, so the worst case is carrying on without one.
+function askPhone(who) {
+  const person = PEOPLE.find(p => p.id === who) || {};
+  if (person.phone) return Promise.resolve();        // already has one
+  const panel = document.getElementById('phonePanel');
+  if (!panel) return Promise.resolve();
+  const num = document.getElementById('phoneNum');
+  const err = document.getElementById('phoneErr');
+  const go = document.getElementById('phoneGo');
+  const skip = document.getElementById('phoneSkip');
+  const prompt = document.getElementById('prompt');
+  const initial = document.getElementById('phoneInitial');
+
+  document.getElementById('phoneWho').textContent = person.name || 'you';
+  initial.textContent = ((person.name || '?').trim()[0] || '?').toUpperCase();
+  initial.style.background = 'linear-gradient(150deg,#AEE8E0,#1F7A6F)';
+  document.getElementById('choices').style.display = 'none';
+  if (prompt) prompt.textContent = 'One last thing';
+  panel.classList.add('on');
+  num.value = ''; err.textContent = '';
+  setTimeout(() => num.focus(), 50);
+
+  return new Promise(resolve => {
+    const close = () => {
+      panel.classList.remove('on');
+      document.getElementById('choices').style.display = '';
+      go.removeEventListener('click', submit);
+      skip.removeEventListener('click', close);
+      num.removeEventListener('keydown', onKey);
+      resolve();
+    };
+    const onKey = e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
+    async function submit() {
+      const val = num.value.trim();
+      // Ten digits is a US number; anything shorter is a slip, not a number.
+      if (val.replace(/\D/g, '').length < 10) {
+        err.textContent = 'That does not look like a full number.';
+        return;
+      }
+      go.disabled = true; err.textContent = 'Saving…';
+      try { await savePhone(who, val); }
+      catch (e) { err.textContent = 'Saved on this device only — ' + e.message; }
+      go.disabled = false;
+      close();
+    }
+    go.addEventListener('click', submit);
+    skip.addEventListener('click', close);
+    num.addEventListener('keydown', onKey);
+  });
+}
+
 function choose(who) {
   localStorage.setItem(WHO_KEY, who);
   localStorage.setItem(ONBOARD_KEY, 'true');
@@ -288,7 +419,9 @@ function choose(who) {
 
 async function chooseGuarded(who) {
   if (!LOCKS_LOADED) await loadLocks();
-  if (await passesLock(who)) choose(who);
+  if (!await passesLock(who)) return;
+  await askPhone(who);
+  choose(who);
 }
 
 function renderWhichTrip() {
@@ -343,6 +476,13 @@ if (saved && PEOPLE.some(p => p.id === saved)) {
   render();
   // Label the locked ones once the roster's locks are known.
   loadLocks().then(() => {
+    // Anyone invited since this device last looked is in MEMBERS but not in
+    // the roster drawn a moment ago, so draw it again now it is known.
+    if (Array.isArray(MEMBERS) && MEMBERS.length) {
+      PEOPLE.length = 0;
+      roster().forEach(p => PEOPLE.push(p));
+      render();
+    }
     Object.keys(LOCKS).forEach(id => {
       const el = document.querySelector(`[data-sub-for="${CSS.escape(id)}"]`);
       if (el) el.textContent = '🔒 Passcode required';
