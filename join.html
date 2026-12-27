@@ -196,6 +196,86 @@ async function postRedeem(body) {
   return { ok: res.ok, status: res.status, data };
 }
 
+// The invite flow normally goes through the Worker's /redeem, which validates
+// the invite, marks the seat claimed and mints a member token in one step. A
+// Worker older than that endpoint answers 404 with the router's own "Not
+// found" — distinct from the handler's "No such trip" — and every invite link
+// dies on a screen saying the trip is gone.
+//
+// The trip record itself is still readable and writable at /data, so the same
+// three things can be done from here: read who is unclaimed, set claimedAt on
+// the seat, and remember who you are. What is not possible without the Worker
+// is minting a member token, so this path leaves none. That costs nothing
+// while the deployed Worker has REQUIRE_AUTH off, and the moment it is
+// redeployed /redeem answers and this fallback stops being used.
+let USE_FALLBACK = false;
+function routeMissing(status, data) {
+  return status === 404 && String((data || {}).error || '') === 'Not found';
+}
+const recordUrl = () => `${PROXY_BASE}/data/${encodeURIComponent(TRIP)}`;
+
+async function readRecord() {
+  const res = await fetch(recordUrl(), { cache: 'no-store' });
+  if (!res.ok) return null;
+  return res.json();                       // { record, sha }
+}
+
+// Read, change one seat, write back with the sha that was read, so a claim
+// cannot drop anyone else's work. A 409 means someone saved in between.
+async function writeRecord(mutate) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const got = await readRecord();
+    if (!got) return { ok: false, status: 0 };
+    const rec = got.record || {};
+    const outcome = mutate(rec);
+    if (outcome && outcome.stop) return outcome;
+    const put = await fetch(recordUrl(), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({}, rec, got.sha ? { _sha: got.sha } : {})),
+    });
+    if (put.ok) return Object.assign({ ok: true }, outcome || {});
+    if (put.status !== 409) return { ok: false, status: put.status };
+  }
+  return { ok: false, status: 409 };
+}
+
+async function fallbackUnclaimed() {
+  const got = await readRecord();
+  if (!got) return null;
+  const rec = got.record || {};
+  // The invite still has to match, or the link is not an invite at all.
+  if (!rec.inviteToken || !INVITE || INVITE !== rec.inviteToken) return { bad: true };
+  const members = Array.isArray(rec.members) ? rec.members : [];
+  return { unclaimed: members.filter(m => m && !m.claimedAt).map(m => ({
+    id: m.id, name: m.name, color: m.color })) };
+}
+
+async function fallbackClaim(memberId) {
+  return writeRecord(rec => {
+    const members = Array.isArray(rec.members) ? rec.members : [];
+    const m = members.find(x => x && x.id === memberId);
+    if (!m) return { stop: true, ok: false, status: 404 };
+    if (m.claimedAt) return { stop: true, ok: false, status: 409 };
+    m.claimedAt = Date.now();
+    return { memberId };
+  });
+}
+
+async function fallbackJoinNew(name) {
+  let id = null;
+  const res = await writeRecord(rec => {
+    if (!Array.isArray(rec.members)) rec.members = [];
+    let base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '') || 'guest';
+    id = base;
+    for (let n = 2; rec.members.some(m => m && m.id === id); n++) id = `${base}-${n}`;
+    rec.members.push({ id, name, color: null, role: 'editor',
+                       claimedAt: Date.now(), createdAt: Date.now() });
+    return { memberId: id };
+  });
+  return res;
+}
+
 // Writes the trip into this device's trip list, using the metadata carried in
 // the record. Without this the planner would have a token for a trip it has
 // never heard of.
@@ -234,7 +314,9 @@ async function adoptTrip(token) {
 
 async function finish(token, memberId) {
   setStatus('Setting up your trip…');
-  setTokenFor(TRIP, token);
+  // No token on the fallback path; storing a null one would look like a
+  // membership this device cannot prove.
+  if (token) setTokenFor(TRIP, token);
   localStorage.setItem(WHO_KEY, memberId);
   localStorage.setItem(ONBOARD_KEY, 'true');
   const ready = await adoptTrip(token);
@@ -306,7 +388,10 @@ function lockButtons(on) {
 async function claim(memberId, btn) {
   lockButtons(true);
   setStatus('Joining…');
-  const { ok, status, data } = await postRedeem({ claimMemberId: memberId });
+  const { ok, status, data } = USE_FALLBACK
+    ? await fallbackClaim(memberId).then(r => ({ ok: r.ok, status: r.status || 0, data: {} }))
+    : await postRedeem({ claimMemberId: memberId });
+  if (ok && USE_FALLBACK) return finish(null, memberId);
   if (!ok) {
     lockButtons(false);
     if (status === 409) {
@@ -325,6 +410,15 @@ async function joinAsNew() {
   if (!name) { setStatus('Enter a name to continue.', true); $('newName').focus(); return; }
   lockButtons(true);
   setStatus('Joining…');
+  if (USE_FALLBACK) {
+    const r = await fallbackJoinNew(name);
+    if (!r.ok) {
+      lockButtons(false);
+      setStatus(`Could not join (${r.status || 'offline'})`, true);
+      return;
+    }
+    return finish(null, r.memberId);
+  }
   const { ok, status, data } = await postRedeem({ name });
   if (!ok) {
     lockButtons(false);
@@ -356,6 +450,23 @@ async function start() {
   // With neither claimMemberId nor name, /redeem validates the invite and
   // answers with who is claimable. Nothing is written yet.
   const { ok, status, data } = await postRedeem({});
+  if (!ok && routeMissing(status, data)) {
+    // Worker too old to know about invites — do it against the record.
+    USE_FALLBACK = true;
+    const got = await fallbackUnclaimed();
+    if (!got) {
+      showLoading(false);
+      setStatus('Could not reach the trip just now. Check your connection and try again.', true);
+      return;
+    }
+    if (got.bad) {
+      showLoading(false);
+      setStatus('This invite link is not valid any more. Ask for a fresh one.', true);
+      return;
+    }
+    renderChoices(got.unclaimed);
+    return;
+  }
   if (!ok) {
     showLoading(false);
     if (status === 403) setStatus('This invite link is not valid any more. Ask for a fresh one.', true);
