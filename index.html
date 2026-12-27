@@ -712,6 +712,13 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   .countdown-bar { padding: 4px 10px; gap: 6px; }
 }
 /* ── LOGIN GATE ── */
+/* "I'm new here" on the sign-in card opens this form. Every other dialog sits
+   at 2100, under the card (5000), so the form opened where nobody could see
+   it and the button looked dead. */
+#acctModal { z-index: 5100; }
+/* Its glass is see-through, which suits a dimmed planner behind it but lets
+   the card's own buttons show through the form. A solid layer underneath. */
+#acctModal .sea-glass-modal { background-color: #eef5f3; }
 .login-gate {
   position: fixed; inset: 0; z-index: 5000;
   background-color: var(--sand);
@@ -2394,6 +2401,17 @@ function submitAccount() {
   const name = document.getElementById('acctName').value.trim();
   const statusEl = document.getElementById('acctStatus');
   if (!name) { statusEl.textContent = 'Enter a name to continue.'; return; }
+  // Someone typing a name that is already on the trip means "that's me", not
+  // "add a second Tyler": a twin would split their calendar slots and lists
+  // between two people with the same name.
+  const twin = state.people.find(p => (p.name || '').trim().toLowerCase() === name.toLowerCase());
+  if (twin && _acctContext === 'onboard') {
+    closeAcctModal();
+    toast(`Welcome back, ${twin.name}!`, 's');
+    completeLogin(twin.id);
+    return;
+  }
+  if (twin) { statusEl.textContent = `${twin.name} is already on this trip.`; return; }
   const color = document.getElementById('acctSwatches').dataset.selected || COLOR_PALETTE[0];
   const person = { id: slugifyName(name), name, color };
   state.people.push(person);
