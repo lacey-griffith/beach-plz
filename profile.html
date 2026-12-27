@@ -89,6 +89,30 @@ h2.sec {
   border: 1px solid #cfe0e4; background: #fff; color: #27565f; border-radius: 10px; }
 .lock-btn.primary { background: #0a7a6d; border-color: #0a7a6d; color: #fff; }
 .lock-btn:disabled { opacity: .5; cursor: not-allowed; }
+/* Phone number: your own, and the crew's. */
+.phone-card { max-width: none; margin: 0 0 18px; border: 1.5px solid var(--border); border-radius: 20px; padding: 16px 18px; }
+.phone-card .lock-head { font-size: 15.5px; font-weight: 800; color: var(--text); }
+.phone-row { display: flex; gap: 8px; }
+.phone-row input { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 16px; padding: 9px 12px; min-height: 44px;
+  box-sizing: border-box; border-radius: 12px; border: 1.5px solid var(--tan-d); background: #fff; color: var(--text); }
+.phone-row input:focus { outline: 2px solid var(--ocean); outline-offset: 1px; }
+.phone-row .lock-btn { min-height: 44px; flex: 0 0 auto; }
+.phone-status { font-size: 12.5px; font-weight: 700; min-height: 18px; margin: 8px 0 0; color: var(--green-d); }
+.phone-status.err { color: var(--coral-d); }
+.crew-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+.crew-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px;
+  background: var(--white); border: 1.5px solid var(--border); }
+.crew-dot { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; color: #fff; font-weight: 800; font-size: 15px; }
+.crew-who { flex: 1 1 auto; min-width: 0; }
+.crew-name { font-weight: 800; font-size: 14.5px; color: var(--text); }
+.crew-num { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.crew-num.none { font-style: italic; }
+.crew-acts { display: flex; gap: 6px; flex: 0 0 auto; }
+.crew-acts a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 13px;
+  border-radius: 12px; font-weight: 800; font-size: 13px; text-decoration: none;
+  background: var(--ocean); color: #fff; border: 1.5px solid var(--ocean); }
+.crew-acts a.text { background: #fff; color: var(--ocean-d); }
 .badge-role {
   display: inline-block; margin-top: 7px; font-size: 8.5px; font-weight: 850;
   text-transform: uppercase; letter-spacing: .07em;
@@ -141,6 +165,24 @@ h2.sec {
         <div class="lock-actions" id="lockActions"></div>
       </div>
     </div>
+  </div>
+
+  <!-- Its own card, not inside the hero: beside the avatar there are only
+       about 230px on a phone, and a number box plus a button need more. -->
+  <div class="lock-card phone-card" id="phoneCard" hidden>
+    <div class="lock-head"><label for="phoneInput">📱 Your phone number</label></div>
+    <p class="lock-note" id="phoneNote"></p>
+    <div class="phone-row">
+      <input type="tel" id="phoneInput" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="e.g. 512 555 0134">
+      <button type="button" class="lock-btn primary" id="phoneSave">Save</button>
+    </div>
+    <div class="lock-actions" style="margin-top:8px"><button type="button" class="lock-btn" id="phoneRemove" hidden>Remove my number</button></div>
+    <p class="phone-status" id="phoneStatus" role="status"></p>
+  </div>
+
+  <div id="crewWrap" style="display:none">
+    <h2 class="sec" id="crewTitle">Crew phone numbers</h2>
+    <div class="crew-list" id="crewList"></div>
   </div>
 
   <div class="stats">
@@ -376,6 +418,139 @@ function renderLockCard(entry, member, iAmOwner) {
   }
 }
 
+// ── PHONE NUMBERS ────────────────────────────────────────────────────────
+// A number is saved on your own entry in the trip's roster, so the rest of
+// the crew can call or text you from their own "Me" page. Only you can set or
+// remove yours. It lives in the trip file like the door code does: anyone on
+// the trip can see it, and the card says so before anything is typed.
+
+// As typed, tidied: digits, spaces and + - ( ) . only. Null when it does not
+// hold a plausible number of digits (7 to 15, the international limits).
+function cleanPhone(raw) {
+  const s = String(raw || '').replace(/[^0-9+()\-.\s]/g, '').replace(/\s+/g, ' ').trim();
+  const digits = s.replace(/\D/g, '');
+  if (digits.length < 7 || digits.length > 15) return null;
+  return s.slice(0, 24);
+}
+// What a tel: or sms: link wants — digits, with a leading + kept.
+function dialable(phone) {
+  const s = String(phone || '');
+  const digits = s.replace(/\D/g, '');
+  return (s.trim().startsWith('+') ? '+' : '') + digits;
+}
+
+// Read, change one field on one person, write back with the sha that was
+// read; if someone saved in between the Worker refuses (409) and it is done
+// again on their copy. The roster can be kept under `people`, `members`, or
+// both, so the number goes on that person wherever they appear.
+async function savePhone(entry, personId, phone) {
+  const url = `${PROXY_BASE}/data/${encodeURIComponent(entry.dataPath)}`;
+  const t = tokenFor(entry.dataPath);
+  const auth = t ? { Authorization: `Bearer ${t}` } : {};
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch(url, { cache: 'no-store', headers: auth });
+    if (!res.ok) throw new Error('could not read the trip');
+    const { record, sha } = await res.json();
+    const rec = record || {};
+    let found = 0;
+    ['members', 'people'].forEach(key => {
+      (Array.isArray(rec[key]) ? rec[key] : []).forEach(m => {
+        if (!m || m.id !== personId) return;
+        found++;
+        if (phone === null) delete m.phone; else m.phone = phone;
+      });
+    });
+    if (!found) throw new Error('you are not on this trip\'s list yet — open the planner once first');
+    const put = await fetch(url, {
+      method: 'PUT',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, auth),
+      body: JSON.stringify(Object.assign({}, rec, sha ? { _sha: sha } : {})),
+    });
+    if (put.ok) return;
+    if (put.status !== 409) throw new Error('could not save (' + put.status + ')');
+  }
+  throw new Error('could not save — the trip kept changing, try again');
+}
+
+function renderPhoneCard(entry, member, tripName) {
+  const card = $('phoneCard');
+  if (!card || !entry || !member) return;
+  // Your own number only: this device has to be signed in as this person.
+  if (!ME || member.id !== ME) return;
+  card.hidden = false;
+  const input = $('phoneInput'), save = $('phoneSave'), remove = $('phoneRemove'), status = $('phoneStatus');
+  $('phoneNote').textContent = `Everyone on ${tripName || 'this trip'} can see it, so they can call or text you. Only you can change or remove it.`;
+  let current = member.phone || '';
+  const paint = () => {
+    input.value = current;
+    save.textContent = current ? 'Update' : 'Save';
+    remove.hidden = !current;
+  };
+  const say = (msg, bad) => { status.textContent = msg; status.classList.toggle('err', !!bad); };
+  const busy = (on) => { save.disabled = on; remove.disabled = on; input.disabled = on; };
+  paint();
+
+  const doSave = async () => {
+    const cleaned = cleanPhone(input.value);
+    if (!cleaned) { say('That does not look like a phone number. Use 7 to 15 digits.', true); input.focus(); return; }
+    if (cleaned === current) { say('Saved.'); return; }
+    busy(true); say('Saving…');
+    try {
+      await savePhone(entry, member.id, cleaned);
+      current = cleaned; member.phone = cleaned;
+      paint(); say('Saved. The crew can see it now.');
+      renderCrewPhones(_crewRoster, tripName);
+    } catch (e) { say('Not saved: ' + e.message, true); }
+    busy(false);
+  };
+  save.addEventListener('click', doSave);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doSave(); } });
+  remove.addEventListener('click', async () => {
+    busy(true); say('Removing…');
+    try {
+      await savePhone(entry, member.id, null);
+      current = ''; delete member.phone;
+      paint(); say('Removed.');
+      renderCrewPhones(_crewRoster, tripName);
+    } catch (e) { say('Not removed: ' + e.message, true); }
+    busy(false);
+  });
+}
+
+// Everyone on the active trip, with Call and Text for those who have added a
+// number. People without one are listed too, so it is clear who is missing
+// rather than looking as if the list is complete.
+let _crewRoster = [];
+function renderCrewPhones(roster, tripName) {
+  _crewRoster = roster || [];
+  const wrap = $('crewWrap');
+  if (!wrap) return;
+  const people = _crewRoster.filter(m => m && m.id && m.name);
+  if (!people.length) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  $('crewTitle').textContent = tripName ? `Crew phone numbers · ${tripName}` : 'Crew phone numbers';
+  const withNum = people.filter(m => cleanPhone(m.phone));
+  const rest = people.filter(m => !cleanPhone(m.phone));
+  $('crewList').innerHTML = withNum.concat(rest).map(m => {
+    const c = m.color || '#1B7A8A';
+    const phone = cleanPhone(m.phone);
+    const you = ME && m.id === ME ? ' (you)' : '';
+    const first = escHtml(String(m.name).trim().split(/\s+/)[0]);
+    return `
+      <div class="crew-row">
+        <div class="crew-dot" style="background:linear-gradient(150deg, ${escHtml(shade(c, 28))}, ${escHtml(shade(c, -16))})">${escHtml((String(m.name).trim()[0] || '?').toUpperCase())}</div>
+        <div class="crew-who">
+          <div class="crew-name">${escHtml(m.name)}${you}</div>
+          <div class="crew-num${phone ? '' : ' none'}">${phone ? escHtml(phone) : 'No number added yet'}</div>
+        </div>
+        ${phone && !you ? `<div class="crew-acts">
+          <a href="tel:${escHtml(dialable(phone))}" aria-label="Call ${first}">Call</a>
+          <a class="text" href="sms:${escHtml(dialable(phone))}" aria-label="Text ${first}">Text</a>
+        </div>` : ''}
+      </div>`;
+  }).join('');
+}
+
 function renderEmpty(msg) {
   $('badgesWrap').innerHTML = `<div class="empty">${msg}</div>`;
   $('statTrips').textContent = '0';
@@ -479,11 +654,13 @@ async function start() {
   // The lock card belongs to the trip that is currently active, because that
   // is the roster home.html checks when someone taps a name.
   let lockEntry = null, lockMember = null, lockIAmOwner = false;
+  let activeRoster = null, activeName = '';
   const activeId = localStorage.getItem('beachplz_activeTrip');
   trips.forEach((entry, i) => {
     const record = records[i];
     const roster = rosterOf(record, entry);
     const me = roster.find(m => matches(m, WHO, nameKey));
+    if (record && entry.id === activeId) { activeRoster = roster; activeName = (record.trip && record.trip.name) || entry.name || ''; }
     if (record && entry.id === activeId && me) {
       lockEntry = entry; lockMember = me;
       const myself = roster.find(m => m && m.id === ME);
@@ -515,6 +692,11 @@ async function start() {
   // Only when the trip record actually loaded: without it a PIN cannot be
   // read or written, and an enabled-looking button would be a lie.
   if (lockEntry && lockMember) renderLockCard(lockEntry, lockMember, lockIAmOwner);
+
+  // Same condition for the same reason: a number can only be saved to, and a
+  // crew list only read from, a trip record that actually loaded.
+  if (activeRoster) renderCrewPhones(activeRoster, activeName);
+  if (lockEntry && lockMember) renderPhoneCard(lockEntry, lockMember, activeName);
 }
 
 start();
