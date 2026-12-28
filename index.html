@@ -1412,9 +1412,20 @@ function migrateTripManifest(manifest) {
   if (changed) saveTripManifest(manifest);
   return manifest;
 }
+// True when this browser had no trip list at all and the default one had to be
+// built from scratch. That is ordinary on a genuine first visit — and it is
+// also what a browser that discards its storage between visits looks like,
+// every single time. The sign-in card uses it to offer an explanation when it
+// has to ask a question it has very likely asked before.
+let STORAGE_STARTED_EMPTY = false;
+
 function getActiveTripConfig() {
   let manifest = getTripManifest();
-  if (!manifest.length) { manifest = [PORT_A_DEFAULT]; saveTripManifest(manifest); }
+  if (!manifest.length) {
+    STORAGE_STARTED_EMPTY = true;
+    manifest = [PORT_A_DEFAULT];
+    saveTripManifest(manifest);
+  }
   manifest = migrateTripManifest(manifest);
   const activeId = localStorage.getItem(ACTIVE_TRIP_KEY) || manifest[0].id;
   return manifest.find(t => t.id === activeId) || manifest[0];
@@ -1674,10 +1685,23 @@ let state = {
   masterChecklist: [], // [{id, text, column, checked}] — shared house/food packing list
   dayNotes: {}, // { [dayId]: 'free text' } — the "things to do today" column off a paper plan
 };
+// A name carried in the link, as in ?who=lacey.
+//
+// Signing in is remembered in this browser's storage, which is the right place
+// for it — until the browser throws that storage away between visits, as a
+// private tab does and as "clear on close" settings do. There the planner
+// cannot remember anyone: every visit looks like a first visit, so the sign-in
+// card asks again, and the trip resets to the default one. The link is the one
+// thing that does survive, so it can carry the answer: save a link with ?who=
+// on it to your Home Screen and it signs you in every time, storage or no
+// storage. Paired with ?trip= on the Lists page, it is also how a trip other
+// than the default one can be opened in such a browser.
+const WHO_PARAM = (new URLSearchParams(location.search).get('who') || '').trim() || null;
+
 let ui = {
   curDay: null,   // set from defaultDayId() once DAYS is known
   curFilter: 'all',
-  currentWho: TripKeys.get('who', _activeTrip.id) || null,
+  currentWho: WHO_PARAM || TripKeys.get('who', _activeTrip.id) || null,
   visibleIds: null, // null = "everyone" until people load; then a Set of ids
   calView: TripKeys.get('calView', _activeTrip.id) || 'all',
   pendingAct: null,
@@ -2445,8 +2469,17 @@ function renderLoginGate() {
     <button class="login-opt add-new" onclick="openAcctModal('onboard')">
       <span class="login-glass"></span>＋ I'm new here
     </button>`;
+  const note = document.querySelector('#loginGate .login-note');
+  if (note) {
+    note.textContent = STORAGE_STARTED_EMPTY
+      ? 'If this keeps asking every time, this browser is clearing its storage — a private tab does that. Open the planner in a normal tab, or add it to your Home Screen, and it will remember you.'
+      : 'Remembered on this device — no need to choose again.';
+  }
 }
 function maybeShowLoginGate() {
+  // The link already says who this is; asking would be asking a question we
+  // have the answer to.
+  if (WHO_PARAM) return;
   if (TripKeys.get('onboarded', _activeTrip.id)) return;
   if (TripKeys.get('who', _activeTrip.id)) {
     // Returning user from before the login gate existed — don't block them.
@@ -5306,7 +5339,10 @@ const Ambient = {
 hydrateHeader();
 setSyncState('busy');
 // Applying what is already stored — must not write, and must not clear.
-setWho(ui.currentWho, { persist: false });
+// A name from the link is the exception: it is an answer we have not been
+// given before, so it is worth storing where storage lasts, and harmless
+// where it does not.
+setWho(ui.currentWho, { persist: !!WHO_PARAM });
 // Called again whenever the card is rebuilt, because the inputs are replaced.
 function wireCondoFields() {
   condoFields().forEach(([elId, field]) => {
