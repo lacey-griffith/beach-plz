@@ -342,6 +342,9 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .dm-section .lbl { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 3px; }
 .dm-section .val { font-size: 13.5px; color: var(--text); line-height: 1.45; }
 .dm-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.dm-meals { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.dm-meal { min-height: 40px; padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--tan-d); background: #fff; color: var(--ocean-d); font: inherit; font-weight: 800; font-size: 13px; cursor: pointer; }
+.dm-meal.on { background: var(--teal); border-color: var(--teal); color: #fff; }
 .dm-btn { flex: 1 1 auto; text-align: center; padding: 11px; border-radius: 14px; font-weight: 800; font-size: 13px; text-decoration: none; cursor: pointer; }
 .dm-btn.maps { background: var(--teal); color: #fff; }
 .dm-btn.edit-btn { background: var(--sand-d); color: var(--ocean-d); border: 1.5px solid var(--tan-d); }
@@ -1849,6 +1852,9 @@ function getMealActivity(dayId, slotKey) {
   let best = null;
   Object.entries(state.placed[dayId] || {}).forEach(([slotKeyStr, entry]) => {
     if (!entry || !entry.isStart) return;
+    // Somebody has said what this one is (a meal, or not a meal at all), so
+    // the time-of-day guess no longer applies to it.
+    if (entry.meal) return;
     const act = getAct(entry.actId);
     if (!act || act.type !== 'food') return;
     const slot = Number(slotKeyStr);
@@ -1856,6 +1862,55 @@ function getMealActivity(dayId, slotKey) {
     if (!best || slot > best.slot) best = { slot, entry, act };
   });
   return best;
+}
+
+// Which meal an event counts as. A person's own choice on the event wins
+// (`entry.meal`: a meal key, or 'none' for "not a meal"); without one it is
+// the time-of-day guess above, which only ever picks food-type activities.
+// That guess never fits something added by hand, which is always saved as type
+// 'custom' — a shrimp truck at 11:30 could not show under Lunch at all.
+function eventMeal(dayId, slot, entry) {
+  if (!entry) return null;
+  if (entry.meal) return MEAL_TIME_WINDOWS[entry.meal] ? entry.meal : null;
+  return ['breakfast', 'lunch', 'dinner'].find(k => {
+    const auto = getMealActivity(dayId, k);
+    return auto && auto.slot === Number(slot);
+  }) || null;
+}
+// Every event on a day that counts as the given meal, earliest first.
+function mealEventsFor(dayId, mealKey) {
+  const out = [];
+  Object.entries(state.placed[dayId] || {}).forEach(([slotKeyStr, entry]) => {
+    if (!entry || !entry.isStart) return;
+    const act = getAct(entry.actId);
+    if (!act) return;
+    if (eventMeal(dayId, slotKeyStr, entry) === mealKey) out.push({ slot: Number(slotKeyStr), entry, act });
+  });
+  return out.sort((a, b) => a.slot - b.slot);
+}
+function setEventMeal(dayId, slot, mealKey) {
+  const entry = state.placed[dayId] && state.placed[dayId][slot];
+  const act = entry && getAct(entry.actId);
+  if (!act) return;
+  // Tapping the meal it already counts as takes it off again.
+  const next = eventMeal(dayId, slot, entry) === mealKey ? 'none' : mealKey;
+  for (let i = slot; i < slot + entry.span; i++) {
+    if (state.placed[dayId][i]) state.placed[dayId][i] = { ...state.placed[dayId][i], meal: next };
+  }
+  renderCalendar();
+  if (isDesktop()) renderMeals();
+  saveBin();
+  openDetailModal(dayId, slot, state.placed[dayId][slot], act);
+}
+// What a placed event carries beyond where it sits: its own edited details and
+// which meal it counts as. Everything that rebuilds an event's slots goes
+// through this, or a move, a resize or the load-time repair silently drops
+// them.
+function entryExtras(entry) {
+  const x = {};
+  if (entry && entry.override) x.override = entry.override;
+  if (entry && entry.meal) x.meal = entry.meal;
+  return x;
 }
 
 // A day's id is 'wed' on Port Aransas and 'sat26' on every trip generated
@@ -2144,7 +2199,7 @@ function repairSpanCorruption() {
         const span = Math.max(1, entry.span || 1);
         for (let i = s; i < s + span; i++) {
           if (rebuilt[i]) return; // overlapping starts — first one wins, don't clobber
-          rebuilt[i] = { actId: entry.actId, isStart: i === s, span, who: entry.who, attendees: entry.attendees };
+          rebuilt[i] = { actId: entry.actId, isStart: i === s, span, who: entry.who, attendees: entry.attendees, ...entryExtras(entry) };
         }
       });
     const oldKeys = Object.keys(dayPlaced).sort().join(',');
@@ -2711,7 +2766,7 @@ function moveAct(fromDay, fromSlot, toDay, toSlot, actId, span, who, attendees) 
     toast(`⚠ Conflict at ${slotToTime(toSlot)}`, 'w'); return;
   }
   for (let i = toSlot; i < toSlot + span; i++) {
-    state.placed[toDay][i] = { actId, isStart: i === toSlot, span, who: who || ui.currentWho, attendees: attendees || [who || ui.currentWho] };
+    state.placed[toDay][i] = { actId, isStart: i === toSlot, span, who: who || ui.currentWho, attendees: attendees || [who || ui.currentWho], ...entryExtras(backup[fromSlot]) };
   }
   if (fromDay !== toDay || fromSlot !== toSlot) {
     toast(`↕ Moved to ${DAYS.find(d=>d.id===toDay)?.name} at ${slotToTime(toSlot)}`, 's', 1800);
@@ -3348,11 +3403,11 @@ function renderCalendar() {
               let ok = true;
               for (let i = s; i < s + newSpan; i++) { if (state.placed[day.id][i]) { ok = false; break; } }
               if (ok) {
-                for (let i = s; i < s + newSpan; i++) state.placed[day.id][i] = { actId: entry.actId, isStart: i === s, span: newSpan, who: entry.who, attendees: entry.attendees };
+                for (let i = s; i < s + newSpan; i++) state.placed[day.id][i] = { actId: entry.actId, isStart: i === s, span: newSpan, who: entry.who, attendees: entry.attendees, ...entryExtras(entry) };
                 entry.span = newSpan; // keep in sync so the next move event clears the correct range
                 renderCalendar();
               } else {
-                for (let i = s; i < s + oldSpan; i++) state.placed[day.id][i] = { actId: entry.actId, isStart: i === s, span: oldSpan, who: entry.who, attendees: entry.attendees };
+                for (let i = s; i < s + oldSpan; i++) state.placed[day.id][i] = { actId: entry.actId, isStart: i === s, span: oldSpan, who: entry.who, attendees: entry.attendees, ...entryExtras(entry) };
               }
             };
             return onMove;
@@ -4276,8 +4331,7 @@ function buildMealCard(day, desktop) {
 
     MEAL_SLOTS.forEach(slotDef => {
       const meal = dayMeals[slotDef.key];
-      const found = getMealActivity(day.id, slotDef.key);
-      const calendarNote = found ? `${found.act.name} · ${slotToTime(found.slot)}` : '';
+      const planned = mealEventsFor(day.id, slotDef.key);
       const items = meal.items || [];
 
       const slotEl = document.createElement('div');
@@ -4286,7 +4340,7 @@ function buildMealCard(day, desktop) {
         <div class="meal-slot-hdr">
           <span class="meal-slot-label">${slotDef.label}</span>
         </div>
-        ${calendarNote ? `<div class="dinner-plan">${escHtml(calendarNote)}</div>` : ''}
+        ${planned.map(f => `<div class="dinner-plan">${escHtml(`${getEffective(f.entry, f.act).name} · ${slotToTime(f.slot)}`)}</div>`).join('')}
         <div class="meal-items-list">
           ${items.length ? items.map(item => `
             <div class="meal-item">
@@ -4440,6 +4494,11 @@ function openDetailModal(dayId, slot, entry, act) {
   if (eff.n) html += `<div class="dm-section"><div class="lbl">Notes</div><div class="val" id="dmNotes">${eff.n}</div></div>`;
   if (act.loc) html += `<div class="dm-section"><div class="lbl">Location</div><div class="val">${act.loc}</div></div>`;
   if (act.addr) html += `<div class="dm-section"><div class="lbl">Address</div><div class="val">${act.addr}</div></div>`;
+
+  const mealNow = eventMeal(dayId, slot, entry);
+  html += `<div class="dm-section"><div class="lbl">Counts as a meal</div><div class="dm-meals">${
+    MEAL_SLOTS.map(m => `<button type="button" class="dm-meal${mealNow === m.key ? ' on' : ''}" aria-pressed="${mealNow === m.key}" onclick="setEventMeal('${dayId}',${slot},'${m.key}')">${m.label}</button>`).join('')
+  }</div></div>`;
 
   const cached = state.enrichment[entry.actId];
   html += `<div class="dm-section" id="dmEnrichSection">`;
