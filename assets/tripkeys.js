@@ -132,7 +132,64 @@
     appendLog(row);
   }
 
+  // ── The trip a plain link opens ──────────────────────────────────────────
+  // The trip list lives in each browser, so a phone only knows the trips it was
+  // handed a link for. Everyone else — a plain bookmark, a typed address, a
+  // second browser on the same phone — got the one trip the planner builds for
+  // itself, Port Aransas, long after it was over, and no way to reach the trip
+  // actually happening short of being sent another link.
+  //
+  // So the current trip is offered here, to every page, once per browser: added
+  // to the list if it is missing and opened, because being missing is what made
+  // it unreachable. A browser that already has it is left exactly as it is, and
+  // after the one offer the choice of trip is the person's again.
+  //
+  // Only what is needed to draw the first screen is written down. The crew,
+  // and anything that changes, arrive from the trip's own record. Its days are
+  // derived from the dates by the planner, as they are for a share link.
+  //
+  // To move on to the next trip, replace this entry.
+  var CURRENT_TRIP = {
+    id: 'trip-1798244629237',
+    name: 'Hawaii 2026',
+    emoji: '\uD83C\uDF3A',
+    theme: 'ocean',
+    startDate: '2026-12-26',
+    endDate: '2027-01-08',
+    location: 'Oahu, HI',
+    address: '',
+    crew: [],
+    actsKey: 'hawaii',
+    dataPath: 'trip-hawaii-2026.json',
+    createdAt: 1798244629237,
+    days: null,
+  };
+  var OFFERED_KEY = 'beachplz_offered';
+
+  function offerCurrentTrip() {
+    try {
+      var offered = JSON.parse(localStorage.getItem(OFFERED_KEY) || '[]');
+      if (!Array.isArray(offered)) offered = [];
+      if (offered.indexOf(CURRENT_TRIP.id) !== -1) return false;
+      var trips = readTrips();
+      // A browser with no list at all is left for the planner, which builds
+      // the first trip and then calls back in, so the two arrive together.
+      if (!trips.length) return false;
+      var has = trips.some(function (t) {
+        return t && (t.id === CURRENT_TRIP.id || t.dataPath === CURRENT_TRIP.dataPath);
+      });
+      if (!has) {
+        trips.push(CURRENT_TRIP);
+        localStorage.setItem(TRIPS_KEY, JSON.stringify(trips));
+        localStorage.setItem(ACTIVE_KEY, CURRENT_TRIP.id);
+      }
+      localStorage.setItem(OFFERED_KEY, JSON.stringify(offered.concat(CURRENT_TRIP.id)));
+      return !has;
+    } catch (e) { noteError('offer', TRIPS_KEY, e); return false; }
+  }
+
   migrate();
+  offerCurrentTrip();
   logVisit();
 
   global.TripKeys = {
@@ -142,6 +199,7 @@
     remove: remove,
     activeTripId: activeTripId,
     tripIdForDataPath: tripIdForDataPath,
+    offerCurrentTrip: offerCurrentTrip,
     errors: errors,
   };
 })(window);

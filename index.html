@@ -1417,7 +1417,13 @@ function migrateTripManifest(manifest) {
 }
 function getActiveTripConfig() {
   let manifest = getTripManifest();
-  if (!manifest.length) { manifest = [PORT_A_DEFAULT]; saveTripManifest(manifest); }
+  if (!manifest.length) {
+    manifest = [PORT_A_DEFAULT];
+    saveTripManifest(manifest);
+    // A browser starting from nothing gets the current trip as well, and opens
+    // on it (assets/tripkeys.js) — not on a trip that is over.
+    if (TripKeys.offerCurrentTrip()) manifest = getTripManifest();
+  }
   manifest = migrateTripManifest(manifest);
   const activeId = localStorage.getItem(ACTIVE_TRIP_KEY) || manifest[0].id;
   return manifest.find(t => t.id === activeId) || manifest[0];
