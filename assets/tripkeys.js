@@ -60,7 +60,8 @@
     try { return localStorage.getItem(key(name, tripId)); } catch (e) { return null; }
   }
   function set(name, value, tripId) {
-    try { localStorage.setItem(key(name, tripId), value); } catch (e) {}
+    try { localStorage.setItem(key(name, tripId), value); }
+    catch (e) { noteError('set', key(name, tripId), e); }
   }
   function remove(name, tripId) {
     try { localStorage.removeItem(key(name, tripId)); } catch (e) {}
@@ -79,11 +80,60 @@
           localStorage.setItem(key(name, FIRST_TRIP), old);
         }
         localStorage.removeItem(LEGACY[name]);
-      } catch (e) {}
+      } catch (e) { noteError('migrate', LEGACY[name], e); }
     });
   }
 
+  // ── What this browser is actually keeping ────────────────────────────────
+  // A sign-in that will not stick is invisible from in here: every write above
+  // swallows its error, and a browser that has thrown its storage away looks
+  // exactly like a first visit. So each page load leaves one line — which page,
+  // which trip it resolved to, whether a sign-in was there to be read, and how
+  // many keys the browser was holding *before* the page wrote anything. A
+  // write that fails leaves a line too. diag.html reads them back.
+  // Bounded, local to the device, and never sent anywhere.
+  var LOG_KEY = 'bp_diag_log';
+  var LOG_MAX = 40;
+  var errors = [];
+
+  function appendLog(entry) {
+    try {
+      var log = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+      if (!Array.isArray(log)) log = [];
+      log.push(entry);
+      localStorage.setItem(LOG_KEY, JSON.stringify(log.slice(-LOG_MAX)));
+    } catch (e) { /* storage is the thing in question; nothing to do */ }
+  }
+  function noteError(op, k, e) {
+    var row = { t: Date.now(), err: (e && e.name) || String(e), op: op, key: k };
+    errors.push(row);
+    appendLog(row);
+  }
+  function logVisit() {
+    var row = { t: Date.now() };
+    try {
+      var held = localStorage.length;            // before this page adds its own
+      // The log itself is not part of what the app was keeping.
+      if (localStorage.getItem(LOG_KEY) !== null) held--;
+      var id = activeTripId();
+      var params = [];
+      new URLSearchParams(location.search).forEach(function (v, k) { params.push(k); });
+      row.page = location.pathname.split('/').pop() || 'index.html';
+      if (params.length) row.q = params.join(',');   // names only, never values
+      row.held = held;
+      row.stored = localStorage.getItem(ACTIVE_KEY);
+      row.trip = id;
+      row.trips = readTrips().map(function (t) { return t && t.id; });
+      row.who = get('who', id);
+      row.onb = get('onboarded', id) !== null;
+      row.app = global.navigator.standalone === true ||
+        !!(global.matchMedia && global.matchMedia('(display-mode: standalone)').matches);
+    } catch (e) { row.err = (e && e.name) || String(e); row.op = 'read'; }
+    appendLog(row);
+  }
+
   migrate();
+  logVisit();
 
   global.TripKeys = {
     key: key,
@@ -92,5 +142,6 @@
     remove: remove,
     activeTripId: activeTripId,
     tripIdForDataPath: tripIdForDataPath,
+    errors: errors,
   };
 })(window);
