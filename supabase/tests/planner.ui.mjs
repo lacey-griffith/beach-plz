@@ -1,11 +1,11 @@
 // The real planner and Lists pages on the new storage: every kind of change,
 // two phones at once, no signal, and changes that are refused.
 import { launch, phone, ok, section, done, seed, BASE, settle, engine } from './ui-lib.mjs';
-const b = await launch(), { first } = seed(), uniq = Math.random().toString(36).slice(2, 7);
+const b = await launch(), { first, ben: benLink } = seed(), uniq = Math.random().toString(36).slice(2, 7);
 async function join(link, who) { const x = await phone(b); await x.page.goto(link); await x.page.waitForSelector('#email'); await x.page.fill('#email', `${who}-${uniq}@example.com`); await x.page.fill('#password', 'correct horse'); await x.page.click('text=Join the trip'); await x.page.waitForURL('**/index.html'); await x.page.waitForFunction(() => typeof _snap !== 'undefined' && !!_snap); return x; }
 const A = await join(`${BASE}/account.html#invite=${first}`, 'ana'), a = A.page;
 const link = k => a.evaluate(k => { const t = BeachAccounts.trips()[0]; return BeachAccounts.rpc('create_invite', { p_trip: t.id, p_key: k }).then(i => i.token); }, k);
-const B = await join(`${BASE}/account.html#invite=${await link('ben')}`, 'ben'), c = B.page;
+const B = await join(`${BASE}/account.html#invite=${benLink}`, 'ben'), c = B.page;
 // What the storage holds now, as any member would be given it.
 const truth = () => a.evaluate(async () => { const t = BeachAccounts.trips()[0]; return BeachAccounts.rpc('trip_snapshot', { p_trip: t.id }); });
 const saved = p => p.waitForFunction(() => !_unsaved && !_savePromise);

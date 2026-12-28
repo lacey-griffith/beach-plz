@@ -63,6 +63,11 @@ begin
     execute format('alter table public.%I enable row level security', t);
   end loop;
 end $$;
+-- And anything added to public later starts closed as well.
+alter default privileges in schema public revoke all on tables    from public, anon, authenticated;
+alter default privileges in schema public revoke all on sequences from public, anon, authenticated;
+alter default privileges in schema public revoke all on functions from anon, authenticated;
+alter default privileges revoke execute on functions from public;
 alter table private.invites      enable row level security;
 alter table private.guest_links  enable row level security;
 alter table private.reset_links  enable row level security;
@@ -82,19 +87,21 @@ grant select on public.profiles, public.trips, public.trip_members, public.stops
 
 create policy "own profile" on public.profiles for select to authenticated using (id = (select auth.uid()));
 create policy "trips I am on" on public.trips for select to authenticated using (private.can_read(id));
-create policy "people on my trips" on public.trip_members for select to authenticated using (private.can_read(trip_id));
-create policy "read" on public.stops         for select to authenticated using (private.can_read(trip_id));
+create policy "people on my trips" on public.trip_members for select to authenticated using (private.can_read(trip_id) and (removed_at is null or private.can_run(trip_id)));
+-- What was removed stays in its table so it can be brought back. Editing needs
+-- to see it; someone who only looks does not.
+create policy "read" on public.stops         for select to authenticated using (private.can_read(trip_id) and (deleted_at is null or private.can_edit(trip_id)));
 create policy "read" on public.stop_people   for select to authenticated using (private.can_read(trip_id));
-create policy "read" on public.ideas         for select to authenticated using (private.can_read(trip_id));
-create policy "read" on public.idea_state    for select to authenticated using (private.can_read(trip_id));
-create policy "read" on public.flights       for select to authenticated using (private.can_read(trip_id));
+create policy "read" on public.ideas         for select to authenticated using (private.can_read(trip_id) and (deleted_at is null or private.can_edit(trip_id)));
+create policy "read" on public.idea_state    for select to authenticated using (private.can_read(trip_id) and (deleted_at is null or private.can_edit(trip_id)));
+create policy "read" on public.flights       for select to authenticated using (private.can_read(trip_id) and (deleted_at is null or private.can_edit(trip_id)));
 create policy "read" on public.flight_people for select to authenticated using (private.can_read(trip_id));
-create policy "read" on public.list_items    for select to authenticated using (private.can_read(trip_id));
-create policy "read" on public.stays         for select to authenticated using (private.can_read(trip_id));
+create policy "read" on public.list_items    for select to authenticated using (private.can_read(trip_id) and (deleted_at is null or private.can_edit(trip_id)));
+create policy "read" on public.stays         for select to authenticated using (private.can_read(trip_id) and (deleted_at is null or private.can_edit(trip_id)));
 create policy "read" on public.day_notes     for select to authenticated using (private.can_read(trip_id));
 create policy "read" on public.chat_messages for select to authenticated using (private.can_read(trip_id));
-create policy "read" on public.photos        for select to authenticated using (private.can_read(trip_id));
-create policy "read" on public.page_data     for select to authenticated using (private.can_read(trip_id));
+create policy "read" on public.photos        for select to authenticated using (private.can_read(trip_id) and (deleted_at is null or private.can_edit(trip_id)));
+create policy "read" on public.page_data     for select to authenticated using (private.can_read(trip_id) and (deleted_at is null or private.can_edit(trip_id)));
 create policy "not read only" on public.stay_secrets for select to authenticated using (private.can_edit(trip_id));
 create policy "mine alone" on public.private_items for select to authenticated using (owner_id = (select auth.uid()));
 

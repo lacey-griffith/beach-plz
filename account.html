@@ -145,7 +145,7 @@ function confirmJoin(email) {
   title(invite.person ? `Hi, ${invite.person.name}!` : 'You’re invited');
   show(tripLine(), el('p', { class: 'quiet' }, `You’re signed in here as ${email}.`),
     form(async () => { whoOk(); const r = await redeem(); history.replaceState(null, '', location.pathname); A.openAfter(r.slug); await leave('index.html'); }, whoFields(), invite.person ? `Join as ${invite.person.name}` : 'Join the trip'),
-    el('button', { type: 'button', class: 'text', onclick: async () => { await A.signOut(); join(); } }, 'That’s not me'));
+    el('button', { type: 'button', class: 'text', onclick: async () => { if (A.unsent() && !confirm('A change on this phone hasn’t been saved yet, and signing out loses it. Sign out anyway?')) return; await A.signOut(); join(); } }, 'That’s not me'));
 }
 
 // ── A new password ──────────────────────────────────────────────────────────
@@ -156,7 +156,7 @@ async function reset() {
   show(el('p', {}, `For ${who.name || 'your sign-in'}, ${who.email}`), form(async v => {
     const r = await A.rpc('use_reset_link', { p_token: RESET, p_password: v.password }, { anon: true });
     history.replaceState(null, '', location.pathname);
-    await A.signOut(); await auth(a => a.signInWithPassword({ email: r.email, password: v.password })); await leave('trips.html');
+    await A.signOut({ keep: true }); await auth(a => a.signInWithPassword({ email: r.email, password: v.password })); await leave('trips.html');
   }, [el('input', { type: 'email', value: who.email, autocomplete: 'username', hidden: true, readOnly: true }), ...passwordField(true, 'New password')], 'Save and sign in'));
 }
 // From an email the sign-in server sent: it hands over a short session.

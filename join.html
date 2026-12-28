@@ -131,6 +131,22 @@ h1{font-family:'Playfair Display',serif;font-size:32px;color:var(--ocean-d);marg
 <script src="assets/beach-data.js"></script>
 <script src="assets/beach-accounts.js"></script>
 <script>
+// If this phone uses accounts and the files above didn't all arrive, hold every
+// change here rather than send it to the old storage. See assets/beach-accounts.js.
+(function (w) {
+  var on = false; // supabase/switch.sh turns this on with the rest
+  try { on = on || localStorage.getItem('bp_acct_on') === '1'; } catch (e) {}
+  if (!on || (w.BeachAccounts && w.BeachAccounts.ok)) return;
+  var ask = w.fetch;
+  w.fetch = function (to) { return /beach-plz-proxy[^/]*\/data\//.test((to && to.url) || to) ? Promise.reject(new TypeError('Failed to fetch')) : ask.apply(w, arguments); };
+  document.addEventListener('DOMContentLoaded', function () {
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'bpHalf'; b.textContent = 'This page didn\u2019t load completely. Tap to try again.';
+    b.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:10000;min-height:48px;padding:10px 16px;border:0;border-radius:14px;background:#7c2d3b;color:#fff;font:600 15px system-ui';
+    b.onclick = function () { location.reload(); }; document.body.appendChild(b);
+  });
+})(window);
+</script>
+<script>
 // Redeeming an invite link happens on its own page rather than inside the
 // planner. The planner reads its trip list synchronously at boot, and a
 // redeemer has no entry in that list yet — so doing this inline would mean

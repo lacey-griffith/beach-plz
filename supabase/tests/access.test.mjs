@@ -98,13 +98,18 @@ section('Private lists');
   // Imported before its person joined: nobody reads it, then only they do.
   sql(`insert into public.private_items (trip_id, member_key, id, list, body) values ('${T.id}', 'dev', 'g1', 'souvenirs', 'Surprise')`);
   ok(!JSON.stringify((await rest(ana, 'private_items')).data).includes('Surprise'), 'an unclaimed list is closed to the Trip Admin');
-  const inv = (await rpc(ana, 'create_invite', { p_trip: T.id, p_key: 'dev' })).data.token;
+  ok((await rpc(ana, 'create_invite', { p_trip: T.id, p_key: 'dev' })).data.message === 'lists_waiting', 'and they cannot make the link that opens it, to use themselves');
+  const link = key => sql(`select private.first_invite('${T.slug}', '${key}')`), inv = link('dev');   // as System Admin would
   const dev = await signUp(`dev-${T.label}@example.com`, 'correct horse', inv, 'Dev'); await rpc(dev, 'redeem_invite', { p_token: inv });
   ok((await rpc(dev, 'my_private_items', { p_trip: T.id })).data[0]?.body === 'Surprise', 'and opens for its person once they join');
+  await apply(dev, T.id, [{ t: 'mine', list: 'packing', id: 'own1', set: { body: 'Typed by Dev' } }]);
   ok((await rpc(ana, 'release_seat', { p_trip: T.id, p_key: 'dev' })).ok, 'the admin can free a seat');
-  const inv2 = (await rpc(ana, 'create_invite', { p_trip: T.id, p_key: 'dev' })).data.token;
+  ok(!(await rest(dev, 'private_items')).data.some(i => i.body === 'Surprise'), 'and a list that was waiting goes back to waiting');
+  const inv2 = link('dev');
   const other = await signUp(`other-${T.label}@example.com`, 'correct horse', inv2, 'Other'); await rpc(other, 'redeem_invite', { p_token: inv2 });
-  ok(!(await rest(other, 'private_items')).data.length, 'the next person in that seat does not get the last one\'s lists');
+  const got = (await rest(other, 'private_items')).data;
+  ok(got.some(i => i.body === 'Surprise') && !got.some(i => i.body === 'Typed by Dev'), 'the right person then gets it, and nothing the last one wrote', got);
+  ok((await apply(other, T.id, [{ t: 'mine', list: 'packing', id: 'own1', set: { body: 'Same id' } }]))[0].ok, 'and can use the same ids');
   ok(!(await rpc(dev, 'trip_snapshot', { p_trip: T.id })).ok, 'and the last one is off the trip');
 }
 
@@ -126,6 +131,7 @@ section('Invite links');
   await rpc(ana, 'revoke_invite', { p_trip: T.id, p_id: g.id });
   ok((await rpc(null, 'peek_invite', { p_token: g.token })).data.why === 'link_off', 'a link that was turned off says so');
   ok(!(await auth('signup', { email: `y-${uniq()}@example.com`, password: 'correct horse', data: { invite: g.token } })).ok, 'and makes no more accounts');
+  sql(`delete from public.private_items where trip_id='${T.id}' and member_key='eli'`);
   const p = await mk({ p_key: 'eli' }), p2 = await mk({ p_key: 'eli' });
   ok((await rpc(null, 'peek_invite', { p_token: p.token })).data.why === 'link_off' && (await rpc(null, 'peek_invite', { p_token: p2.token })).data.person.name === 'Eli', 'a new personal link replaces the old one');
   sql(`update private.invites set expires_at = now() - interval '1 minute' where id = '${p2.id}'`);
@@ -185,4 +191,35 @@ section('Bad values');
   ok(r.slice(0, bad.length).every(x => !x.ok), 'each is refused', r); ok(r.at(-1).ok, 'and does not take the good one down with it');
   ok(!(await rpc(ben, 'trip_snapshot', { p_trip: 'not-a-uuid' })).ok, 'a nonsense trip id is refused');
 }
+section('What the deep review found');
+{
+  const V = await crewTrip(), at = (id, act, start) => ({ t: 'stop', id, set: { day: '2027-03-02', start_min: start, length_min: 60, act_id: act, title: act }, people_add: ['ben'] });
+  await apply(V.ben, V.id, [at('s1', 'custom-1', 600), { t: 'idea', id: 'custom-1', set: { name: 'Party', note: 'secret' } }, at('s2', 'x', 700)]);
+  await apply(V.ben, V.id, [{ t: 'idea', id: 'custom-1', del: true }, { t: 'stop', id: 's2', del: true }]);
+  ok((await rpc(V.ben, 'trip_snapshot', { p_trip: V.id })).data.ideas[0]?.note === 'secret', 'an idea deleted while it is on a day keeps its details');
+  ok(!(await rest(V.cora, `stops?trip_id=eq.${V.id}&id=eq.s2`)).data.length && (await rest(V.ben, `stops?trip_id=eq.${V.id}&id=eq.s2`)).data.length === 1, 'Read Only does not see what was removed');
+  const rev = (await rpc(V.ben, 'trip_snapshot', { p_trip: V.id })).data.rev;
+  ok((await rpc(V.ben, 'apply_changes', { p_trip: V.id, p_rev: rev, p_ops: [at('s3', 'y', 800)] })).data.results[0].ok, 'a save on the newest copy goes through');
+  ok((await rpc(V.ben, 'apply_changes', { p_trip: V.id, p_rev: rev, p_ops: [at('s4', 'z', 900)] })).data.moved === true && !sql(`select 1 from public.stops where trip_id='${V.id}' and id='s4'`), 'a save on an older copy writes nothing and says so');
+  await rpc(V.ana, 'save_member', { p_trip: V.id, p_key: 'eli', p_set: { removed: true } });
+  ok(!(await rest(V.cora, `trip_members?trip_id=eq.${V.id}&key=eq.eli`)).data.length, 'nor someone who was taken off');
+  await rpc(V.ana, 'save_member', { p_trip: V.id, p_key: 'eli', p_set: { name: 'Eli' } });
+  ok(sql(`select removed_at is null from public.trip_members where trip_id='${V.id}' and key='eli'`) === 't', 'adding them again puts them back');
+  await apply(V.ben, V.id, [{ t: 'note', id: '2027-03-03', text: 'Dinner at', base: '' }, { t: 'note', id: '2027-03-03', text: 'Dinner at Marios', base: '' }]);
+  ok(sql(`select body from public.day_notes where trip_id='${V.id}'`) === 'Dinner at Marios', 'a note sent again with more typed is one note');
+  const g = (await rpc(V.ana, 'create_invite', { p_trip: V.id, p_key: 'dev' })).data.token, many = [];
+  for (let i = 0; i < 7; i++) many.push((await signUp(`many${i}-${V.label}@example.com`, 'correct horse', g, 'M')).error ? 0 : 1);
+  ok(many.reduce((a, b) => a + b) === 5, 'one link makes only a few accounts', many);
+  const boss = await signUp(`boss-${V.label}@example.com`, 'correct horse', (await rpc(V.ana, 'create_invite', { p_trip: V.id })).data.token, 'Boss'); sql(`select private.make_system_admin('boss-${V.label}@example.com')`);
+  const reset = (await rpc(boss, 'create_reset_link', { p_user: V.ben.id })).data;
+  await auth('user', { password: 'brand new one' }, { method: 'PUT', token: V.ben.token });
+  ok((await rpc(null, 'peek_reset_link', { p_token: reset })).data.ok === false, 'choosing a new password ends an old reset link');
+  const p = { name: 'Twice', start_date: '2027-05-01', end_date: '2027-05-03' }, two = await Promise.all([rpc(V.ben, 'create_trip', { p: { ...p, slug: 'tw-' + V.label } }), rpc(V.ben, 'create_trip', { p: { ...p, slug: 'tx-' + V.label } })]);
+  ok(two[0].data.id && two[0].data.id === two[1].data.id, 'a new trip sent twice is one trip', two.map(t => t.data));
+  sql(`create table public.zz_later (id int); insert into public.zz_later values (1)`); await new Promise(r => setTimeout(r, 300));
+  ok(sql(`select count(*) from information_schema.role_table_grants where table_name='zz_later' and grantee in ('anon','authenticated')`) === '0', 'a table added later starts closed'); sql(`drop table public.zz_later`);
+  const jobs = []; for (let i = 0; i < 12; i++) jobs.push(rpc(V.ana, 'save_member', { p_trip: V.id, p_key: 'eli', p_set: { color: '#00000' + (i % 10) } }), apply(V.ben, V.id, [at('d' + i, 'q', 600 + i)]));
+  const all = await Promise.all(jobs); ok(all.every(r => r.ok || (Array.isArray(r) && r[0].ok)), 'people changes and plan changes at once all go through');
+}
+
 done();

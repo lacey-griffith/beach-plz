@@ -4,7 +4,7 @@ const require = createRequire('/pw/node_modules/');
 export const { chromium, webkit, devices } = require('playwright');
 export const BASE = 'http://127.0.0.1:54321';
 // Each test, in each engine, has a copy of the trip to itself (seed.mjs).
-export const seed = () => ({ first: JSON.parse(readFileSync('/shots/seed.json', 'utf8')).first[Number(process.env.COPY || 0)] });
+export const seed = () => { const s = JSON.parse(readFileSync('/shots/seed.json', 'utf8')), n = Number(process.env.COPY || 0); return { first: s.first[n], ben: s.ben[n] }; };
 let passed = 0; const failed = [];
 export const ok = (c, n, d) => { if (c) passed++; else { failed.push(n); console.log('  ✗ ' + n + (d === undefined ? '' : '  → ' + JSON.stringify(d).slice(0, 500))); } };
 export const section = t => console.log(t);

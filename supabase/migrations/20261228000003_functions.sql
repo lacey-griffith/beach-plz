@@ -44,7 +44,9 @@ begin
                           order by s.day, s.start_min, s.created_at, s.id)
                        from public.stops s where s.trip_id = p_trip and s.deleted_at is null), '[]'),
     'ideas', coalesce((select jsonb_agg(to_jsonb(i) - 'trip_id' - 'created_by' - 'updated_by' - 'created_at' - 'updated_at' - 'deleted_at' order by i.position, i.id)
-                       from public.ideas i where i.trip_id = p_trip and i.deleted_at is null), '[]'),
+                       from public.ideas i where i.trip_id = p_trip and (i.deleted_at is null
+                         -- Deleted on one phone while another put it on a day: the stop still needs it.
+                         or exists (select 1 from public.stops s where s.trip_id = p_trip and s.act_id = i.id and s.deleted_at is null))), '[]'),
     'idea_state', coalesce((select jsonb_agg(to_jsonb(i) - 'trip_id' - 'created_by' - 'updated_by' - 'created_at' - 'updated_at' - 'deleted_at' order by i.id)
                        from public.idea_state i where i.trip_id = p_trip and i.deleted_at is null), '[]'),
     'flights', coalesce((select jsonb_agg(to_jsonb(f) - 'trip_id' - 'created_by' - 'updated_by' - 'created_at' - 'updated_at' - 'deleted_at'
@@ -105,6 +107,9 @@ declare v_add text;
 begin
   if p_saved is null or p_saved = coalesce(p_base, '') or p_saved = p_mine then return p_mine; end if;
   if p_mine = coalesce(p_base, '') then return p_saved; end if;
+  -- One is the other with more typed: the longer one has it all.
+  if btrim(p_saved) <> '' and strpos(p_mine, p_saved) > 0 then return p_mine; end if;
+  if btrim(p_mine) <> '' and strpos(p_saved, p_mine) > 0 then return p_saved; end if;
   select string_agg(l.line, E'\n' order by l.n) into v_add
   from regexp_split_to_table(p_mine, E'\r?\n') with ordinality l(line, n)
   where btrim(l.line) <> ''
@@ -124,6 +129,7 @@ declare
   v_set jsonb   := coalesce(p_set, '{}');
 begin
   if v_run is not true and v_me is null then perform private.refuse('not_on_trip'); end if;
+  perform private.lock_trip(p_trip);   -- the same order a save takes, so the two never wait on each other
   select * into m from public.trip_members t where t.trip_id = p_trip and t.key = p_key for update;
   if not found then
     if not v_run then perform private.refuse('only_admin_adds_people'); end if;
@@ -134,10 +140,13 @@ begin
     return;
   end if;
   if not v_run and p_key is distinct from v_me then perform private.refuse('not_your_row'); end if;
+  -- Adding someone who was taken off puts them back.
+  if m.removed_at is not null and v_run and not v_set ? 'removed' then v_set := v_set || '{"removed": false}'; end if;
   if (v_set ? 'role' or v_set ? 'removed') and not v_run then perform private.refuse('only_admin_changes_roles'); end if;
   -- A phone number belongs to the person whose it is, once they have signed in.
   if v_set ? 'phone' and p_key is distinct from v_me and m.user_id is not null then perform private.refuse('not_your_row'); end if;
 
+  if v_set ? 'removed' then perform private.leave_seat(p_trip, p_key); end if;
   update public.trip_members t set
     name       = case when v_set ? 'name'       then btrim(v_set ->> 'name') else t.name end,
     color      = case when v_set ? 'color'      then v_set ->> 'color' else t.color end,
@@ -163,13 +172,28 @@ end $$;
 create function public.save_member(p_trip uuid, p_key text, p_set jsonb) returns void
 language sql security invoker set search_path = '' as $$ select private.save_member(p_trip, p_key, p_set) $$;
 
--- Frees a seat when the wrong person claimed it. Their private lists stay
--- theirs and are not handed to whoever sits there next.
+-- When a seat is freed, lists that were already waiting in it before this
+-- person sat down go back to waiting. What they wrote themselves stays theirs
+-- alone, under ids that do not get in the next person's way.
+create function private.leave_seat(p_trip uuid, p_key text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare m public.trip_members;
+begin
+  select * into m from public.trip_members t where t.trip_id = p_trip and t.key = p_key;
+  if m.user_id is null then return; end if;
+  update public.private_items p set owner_id = null
+  where p.trip_id = p_trip and p.member_key = p_key and p.owner_id = m.user_id and p.created_at < m.claimed_at;
+  update public.private_items p set id = 'kept-' || replace(gen_random_uuid()::text, '-', '')
+  where p.trip_id = p_trip and p.member_key = p_key and p.owner_id = m.user_id;
+end $$;
+-- Frees a seat when the wrong person claimed it.
 create function public.release_seat(p_trip uuid, p_key text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if not private.can_run(p_trip) then perform private.refuse('only_admin'); end if;
   if p_key = private.my_key(p_trip) then perform private.refuse('not_yourself'); end if;
+  perform private.lock_trip(p_trip);
+  perform private.leave_seat(p_trip, p_key);
   update public.trip_members t set user_id = null, claimed_at = null, updated_at = now()
   where t.trip_id = p_trip and t.key = p_key;
 end $$;
@@ -317,13 +341,16 @@ $$;
 -- A batch of changes. Each stands alone: one that is refused is reported and
 -- the rest are kept. Anything that is not a refusal (a lost connection, a
 -- timeout) fails the whole call, and the phone sends it again.
-create function public.apply_changes(p_trip uuid, p_ops jsonb) returns jsonb
+-- p_rev is the revision the phone was looking at. If somebody saved since, nothing
+-- is written: the phone fetches theirs, lays its own change on top, and sends that.
+create function public.apply_changes(p_trip uuid, p_ops jsonb, p_rev bigint default null) returns jsonb
 language plpgsql security invoker set search_path = '' as $$
 declare op jsonb; v_out jsonb := '[]'; v_code text; v_msg text;
 begin
   if private.role_on(p_trip) is null then perform private.refuse('not_on_trip'); end if;
   if jsonb_typeof(p_ops) is distinct from 'array' or jsonb_array_length(p_ops) > 1000 then perform private.refuse('bad_batch'); end if;
   perform private.lock_trip(p_trip);
+  if p_rev is not null and p_rev <> (select t.rev from public.trips t where t.id = p_trip) then return jsonb_build_object('moved', true); end if;
   for op in select value from jsonb_array_elements(p_ops) loop
     begin
       perform private.apply_op(p_trip, op);
@@ -360,6 +387,11 @@ declare
 begin
   if v_uid is null then perform private.refuse('sign_in'); end if;
   if (select count(*) from public.trips t where t.created_by = v_uid) >= 50 then perform private.refuse('too_many_trips'); end if;
+  -- Asked again because the first answer got lost: it is the same trip.
+  perform pg_advisory_xact_lock(hashtextextended(v_uid::text, 1));
+  select t.* into v_trip from public.trips t where t.created_by = v_uid and t.created_at > now() - interval '10 minutes'
+    and t.name = btrim(p ->> 'name') and t.start_date = (p ->> 'start_date')::date and t.end_date = (p ->> 'end_date')::date limit 1;
+  if found then return jsonb_build_object('id', v_trip.id, 'slug', v_trip.slug, 'me', private.my_key(v_trip.id)); end if;
   if jsonb_typeof(p -> 'crew') = 'array' and jsonb_array_length(p -> 'crew') > 50 then perform private.refuse('too_many_people'); end if;
   select nullif(btrim(display_name), ''), color into v_mine, v_color from public.profiles where id = v_uid;
   v_mine := coalesce(v_mine, 'Organizer');
@@ -393,6 +425,10 @@ begin
     select * into m from public.trip_members t where t.trip_id = p_trip and t.key = p_key and t.removed_at is null;
     if not found then perform private.refuse('no_such_person'); end if;
     if m.user_id is not null then perform private.refuse('already_joined'); end if;
+    -- Whoever opens this link gets the private lists waiting in the seat, so
+    -- only System Admin hands those out.
+    if not private.is_system_admin() and exists (select 1 from public.private_items p
+        where p.trip_id = p_trip and p.member_key = p_key and p.owner_id is null) then perform private.refuse('lists_waiting'); end if;
     v_role := m.role;
     -- One live link per person: making another turns the last one off.
     update private.invites i set revoked_at = now() where i.trip_id = p_trip and i.member_key = p_key and i.revoked_at is null;
@@ -507,6 +543,9 @@ declare i private.invites;
 begin
   select * into i from private.invites x where x.token_hash = private.hash_token(new.raw_user_meta_data ->> 'invite');
   if private.invite_problem(i) is not null then raise exception using errcode = 'P0001', message = 'invite_needed'; end if;
+  update private.invites x set signups = x.signups + 1
+  where x.id = i.id and x.signups < case when x.member_key is null then 60 else 5 end;
+  if not found then raise exception using errcode = 'P0001', message = 'invite_needed'; end if;
   new.raw_user_meta_data := coalesce(new.raw_user_meta_data, '{}') - 'invite';
   return new;
 end $$;
@@ -517,6 +556,13 @@ language plpgsql security definer set search_path = '' as $$
 begin new.raw_user_meta_data := new.raw_user_meta_data - 'invite'; return new; end $$;
 create trigger beach_please_forget before update on auth.users for each row
   when (new.raw_user_meta_data ? 'invite') execute function private.forget_invite();
+
+-- A new password, however it came about, ends any link still out there.
+create function private.password_changed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin update private.reset_links r set used_at = now() where r.user_id = new.id and r.used_at is null; return null; end $$;
+create trigger beach_please_password after update of encrypted_password on auth.users for each row
+  when (new.encrypted_password is distinct from old.encrypted_password) execute function private.password_changed();
 
 create function private.after_new_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -662,7 +708,7 @@ grant execute on function private.role_on(uuid), private.can_read(uuid), private
   private.my_key(uuid), private.is_system_admin(), private.refuse(text), private.patched(jsonb, jsonb), private.both_texts(text, text, text),
   private.save_member(uuid, text, jsonb), private.apply_op(uuid, jsonb), private.lock_trip(uuid) to authenticated;
 grant execute on function public.trip_snapshot(uuid, bigint), public.my_private_items(uuid), public.my_trips(),
-  public.save_member(uuid, text, jsonb), public.release_seat(uuid, text), public.apply_changes(uuid, jsonb), public.create_trip(jsonb),
+  public.save_member(uuid, text, jsonb), public.release_seat(uuid, text), public.apply_changes(uuid, jsonb, bigint), public.create_trip(jsonb),
   public.create_invite(uuid, text, text, integer), public.list_invites(uuid), public.revoke_invite(uuid, uuid),
   public.redeem_invite(text, text, text), public.my_account(), public.list_accounts(), public.create_reset_link(uuid),
   public.create_guest_link(uuid, integer, boolean, boolean), public.list_guest_links(uuid), public.revoke_guest_link(uuid, uuid) to authenticated;

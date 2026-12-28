@@ -1,13 +1,13 @@
 // The person who runs everything, new passwords, and what happens on a phone
 // when somebody's role changes, they are taken off, or their session ends.
 import { launch, phone, ok, section, done, seed, BASE, settle, engine } from './ui-lib.mjs';
-const b = await launch(), { first } = seed(), uniq = Math.random().toString(36).slice(2, 7), mail = n => `${n}-${uniq}@example.com`;
+const b = await launch(), { first, ben: benLink } = seed(), uniq = Math.random().toString(36).slice(2, 7), mail = n => `${n}-${uniq}@example.com`;
 const ready = p => p.waitForFunction(() => typeof _snap !== 'undefined' && !!_snap);
 async function join(link, who, name) { const x = await phone(b); await x.page.goto(link); await x.page.waitForSelector('#email'); if (name) await x.page.fill('#name1', name); await x.page.fill('#email', mail(who)); await x.page.fill('#password', 'correct horse'); await x.page.click('text=Join the trip'); await x.page.waitForURL('**/index.html'); await ready(x.page); return x; }
 async function signIn(email, pw = 'correct horse') { const x = await phone(b); await x.page.goto(`${BASE}/account.html`); await x.page.fill('#email', email); await x.page.fill('#password', pw); await x.page.click('button:has-text("Sign in")'); return x; }
 const A = await join(`${BASE}/account.html#invite=${first}`, 'ana'), a = A.page;
 const rpc = (p, n, args) => p.evaluate(([n, args]) => BeachAccounts.rpc(n, Object.assign({ p_trip: BeachAccounts.trips()[0].id }, args)), [n, args]);
-const B = await join(`${BASE}/account.html#invite=${(await rpc(a, 'create_invite', { p_key: 'ben' })).token}`, 'ben'), c = B.page;
+const B = await join(`${BASE}/account.html#invite=${benLink}`, 'ben'), c = B.page;
 
 section(`System Admin (${engine})`);
 const S = await signIn('boss@example.com'), s = S.page; await s.waitForURL('**/trips.html'); await s.waitForSelector('#admin summary');

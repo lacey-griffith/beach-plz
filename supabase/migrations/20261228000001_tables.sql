@@ -62,7 +62,10 @@ create table public.trips (
   created_by  uuid references public.profiles (id) on delete set null,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
-  check (end_date >= start_date and end_date - start_date <= 60)
+  -- The calendar names a day by its weekday and date, as in mon1. A trip from
+  -- February into March can hold two of those, so a trip stops short of that.
+  check (end_date >= start_date and end_date - start_date <= 60
+    and (end_date - start_date < 28 or extract(month from start_date) not in (1, 2) or extract(month from end_date) < 3))
 );
 
 -- A seat on a trip. It exists before the person has an account (user_id is
@@ -320,6 +323,8 @@ create table private.invites (
   role        public.trip_role not null default 'crew',
   expires_at  timestamptz not null,
   uses        integer not null default 0,
+  -- Accounts made with it. A link is not a tap for making them without end.
+  signups     integer not null default 0,
   revoked_at  timestamptz,
   created_by  uuid references public.profiles (id) on delete set null,
   created_at  timestamptz not null default now(),

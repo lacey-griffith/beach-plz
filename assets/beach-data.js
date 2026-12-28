@@ -34,14 +34,21 @@
   // Several places in the pages put names and notes straight into markup. That
   // was one family's own typing; with accounts it is other people's, so text
   // is made harmless here, on the way in, for every page at once.
-  const clean = s => (typeof s === 'string' ? s.replace(/</g, '\u2039') : s);
+  // A < could open a tag, and a straight " could end the attribute a value sits
+  // in. Both become the look-alike that can do neither.
+  const clean = s => (typeof s === 'string' ? s.replace(/</g, '\u2039').replace(/"/g, '\u201d') : s);
   // List items may carry the few tags the built-in packing list uses.
-  const cleanItem = s => (typeof s === 'string' ? s.replace(/<(?!\/?(?:strong|b|em|i)>|span class="note">|\/span>)/g, '\u2039') : s);
+  const TAG = /(<\/?(?:strong|b|em|i)>|<span class="note">|<\/span>)/;
+  const cleanItem = s => (typeof s === 'string' ? s.split(TAG).map((x, i) => (i % 2 ? x : clean(x))).join('') : s);
+  // Never shown as markup, and a door code or a password has to stay exactly
+  // what was typed.
+  const EXACT = /^(doorCode|wifi|wifiPw)(_[234])?$/;
+  const NOT_KEYS = ['__proto__', 'constructor', 'prototype'];
   const link = s => { const t = text(s).trim(); return /^https?:\/\/[^\s"'<>`]+$/i.test(t) ? t : ''; };
   function cleanDeep(v, k) {
     if (typeof v === 'string') return /url|link|href/i.test(k || '') ? link(v) : clean(v);
     if (Array.isArray(v)) return v.map(x => cleanDeep(x, k));
-    if (isObj(v)) { const o = {}; Object.keys(v).forEach(x => { o[clean(x).replace(/["'>]/g, '')] = cleanDeep(v[x], x); }); return o; }
+    if (isObj(v)) { const o = {}; Object.keys(v).forEach(x => { if (!NOT_KEYS.includes(x)) o[clean(x).replace(/["'>]/g, '')] = cleanDeep(v[x], x); }); return o; }
     return v;
   }
   // The same on the way out, on the page's own copy. Otherwise the page and the
@@ -52,6 +59,7 @@
     else if (isObj(o)) Object.keys(o).forEach(x => {
       const v = o[x];
       if (typeof v !== 'string') return tidy(v, x, lists || x === 'masterChecklist');
+      if (EXACT.test(x)) return;
       const t = /url|link|href/i.test(x) ? linkToSave(v) : lists ? cleanItem(v) : clean(v);
       if (t !== v) o[x] = t;
     });
@@ -105,11 +113,12 @@
   const stayKey = (i, f) => (i === 1 ? f : `${f}_${i}`);
   const tripId = t => t.legacy_id || t.slug;
 
-  function toRecord(snap) {
+  // `exact` leaves people as they are stored, for copying rather than showing.
+  function toRecord(snap, exact) {
     const trip = snap.trip, days = daysOf(trip), rec = {};
     // Keys that have no table of their own come first, so none can stand in
     // for one that does.
-    Object.keys(snap.page_data || {}).forEach(k => { if (!HANDLED.includes(k)) rec[k] = cleanDeep(snap.page_data[k], k); });
+    Object.keys(snap.page_data || {}).forEach(k => { if (!HANDLED.includes(k) && !NOT_KEYS.includes(k)) rec[k] = cleanDeep(snap.page_data[k], k); });
 
     const members = snap.members || [];
     rec.trip = Object.assign({}, cleanDeep(trip.extra || {}), {
@@ -135,7 +144,11 @@
     const known = new Set(rec.customActs.map(a => a.id));
 
     rec.placed = {}; days.forEach(d => { rec.placed[d.id] = {}; });
-    const shifted = {};
+    // Two people can put different stops on the same time. Both are rows and both
+    // are shown. Every stop that fits at its own time gets it first, so one
+    // clash never pushes the rest of the day along; only then do the others take
+    // the next free time. Nothing is written, and `_shifted` says which moved.
+    const shifted = [], here = new Set(members.map(m => m.key)), everyone = members.map(m => m.key), waiting = [];
     (snap.stops || []).forEach(s => {
       if (/^custom-/.test(s.act_id) && !known.has(s.act_id)) {
         known.add(s.act_id);
@@ -145,19 +158,27 @@
       let span = Math.max(1, Math.min(SLOTS, Math.round(s.length_min / SLOT)));
       const want = Math.max(0, Math.min(SLOTS - 1, Math.floor((s.start_min - DAY_START) / SLOT)));
       span = Math.min(span, SLOTS - want);
-      // Two people can put different stops on the same time. Both are rows and
-      // both are shown: the later one at the next free time. Nothing is
-      // written, so whoever moves either of them settles it.
-      const at = room(day, want, span);
-      if (!at) { shifted[s.id] = null; return; }
-      if (at.slot !== want) shifted[s.id] = at.slot;
-      const entry = { actId: s.act_id, isStart: false, span: at.span, who: s.who || null, attendees: s.people || [] };
+      // A stop whose people have all left the trip still shows, for everyone.
+      let people = s.people || [], who = s.who || null;
+      if (!exact && here.size && !people.some(k => here.has(k))) people = everyone;
+      if (!exact && who && !here.has(who)) who = people.find(k => here.has(k)) || who;
+      const entry = { actId: s.act_id, isStart: false, span, who, attendees: people };
       Object.assign(entry, cleanDeep(s.extra || {}), { sid: s.id });
       if (s.meal) entry.meal = s.meal;
       if (typeof s.drive === 'boolean') entry.drive = s.drive;
       if (s.done) entry.done = true;
-      if (isObj(s.override) && Object.keys(s.override).length) entry.override = cleanDeep(s.override);
-      for (let i = at.slot; i < at.slot + at.span; i++) day[i] = Object.assign({}, entry, { isStart: i === at.slot });
+      if (isObj(s.override) && Object.keys(s.override).length) {
+        entry.override = cleanDeep(s.override);
+        if (has(entry.override, 'cost')) entry.override.cost = Number(entry.override.cost) || 0;
+      }
+      const put = at => { for (let i = at.slot; i < at.slot + at.span; i++) day[i] = Object.assign({}, entry, { span: at.span, isStart: i === at.slot }); };
+      const free = room(day, want, span, true);
+      if (free) put(free); else waiting.push({ s, id, day, want, span, put });
+    });
+    waiting.forEach(({ s, id, day, want, span, put }) => {
+      const at = room(day, want, span);
+      if (at) put(at);
+      shifted.push({ id: s.id, day: id, want, slot: at ? at.slot : null, name: clean((s.override || {}).name || s.title || '') || 'A stop' });
     });
 
     rec.hiddenBase = []; rec.enrichment = {}; rec.ratings = {}; rec.shelved = {};
@@ -172,7 +193,7 @@
     rec.takeWith = {}; rec.masterChecklist = [];
     (snap.list_items || []).forEach(it => {
       const x = cleanDeep(it.extra || {});
-      if (it.list === 'shopping') { rec.masterChecklist.push(Object.assign(x, { id: it.id, text: cleanItem(it.body), column: it.for_whom || 'all', checked: !!it.checked }, it.section ? { section: clean(it.section).replace(/"/g, '\u201d') } : {})); return; }
+      if (it.list === 'shopping') { rec.masterChecklist.push(Object.assign(x, { id: it.id, text: cleanItem(it.body), column: it.for_whom || 'all', checked: !!it.checked }, it.section ? { section: clean(it.section)} : {})); return; }
       const d = dayId(it.day, trip);
       if (it.list === 'take_with') (rec.takeWith[d] || (rec.takeWith[d] = [])).push(Object.assign(x, { id: it.id, text: clean(it.body), done: !!it.checked }));
       else {
@@ -185,24 +206,27 @@
     const rows = { stay: {}, secret: {} };
     (snap.stays || []).forEach(s => { rows.stay[s.id] = s; });
     (snap.stay_secrets || []).forEach(s => { rows.secret[s.id] = s; });
+    // Every field of all four places is always there, empty when it is empty.
+    // The planner only ever adds what it is given, so a field that was cleared
+    // has to arrive as cleared or another phone would hold on to the old one.
     const count = Math.max(1, ...Object.keys(rows.stay).concat(Object.keys(rows.secret)).map(Number));
-    for (let i = 1; i <= count; i++) STAY.forEach(([f, kind, col]) => {
-      const v = (rows[kind][i] || {})[col];
-      if (v === undefined || v === null || (v === '' && i > 1)) return;
-      rec.condoInfo[stayKey(i, f)] = f === 'link' ? link(v) : clean(v);
+    for (let i = 1; i <= 4; i++) STAY.forEach(([f, kind, col]) => {
+      const v = (rows[kind][i] || {})[col], none = f === 'lat' || f === 'lng' ? null : '';
+      rec.condoInfo[stayKey(i, f)] = v === undefined || v === null ? none : f === 'link' ? link(v) : EXACT.test(f) ? v : clean(v);
     });
-    if (count > 1) rec.condoInfo.stayCount = count;
+    rec.condoInfo.stayCount = count;
 
     rec.dayNotes = {};
     (snap.day_notes || []).forEach(n => { rec.dayNotes[dayId(n.day, trip)] = clean(n.body); });
     rec.flights = (snap.flights || []).map(f => Object.assign(cleanDeep(f.extra || {}), { id: f.id, date: f.flight_date || '', from: clean(f.from_place), to: clean(f.to_place), num: clean(f.num),
       dep: f.departs, arr: f.arrives, nextDay: !!f.next_day, who: f.people || [], note: clean(f.note) }));
     rec.chat = (snap.chat || []).map(c => ({ who: c.who, text: clean(c.body), ts: Date.parse(c.sent_at) }));
-    Object.defineProperty(rec, '_shifted', { value: shifted, enumerable: false });
+    Object.defineProperty(rec, '_shifted', { value: shifted, enumerable: false });   // for the notice, not for saving
     return rec;
   }
-  function room(day, want, span) {
+  function room(day, want, span, exact) {
     const free = (s, n) => { if (s < 0 || s + n > SLOTS) return false; for (let i = s; i < s + n; i++) if (day[i]) return false; return true; };
+    if (exact) return free(want, span) ? { slot: want, span } : null;
     for (let n = span; n >= 1; n--) {
       for (let s = want; s + n <= SLOTS; s++) if (free(s, n)) return { slot: s, span: n };
       for (let s = want - 1; s >= 0; s--) if (free(s, n)) return { slot: s, span: n };
@@ -255,6 +279,19 @@
     return out;
   }
 
+  // One id is one stop. If it shows up twice, the save landed but its answer got
+  // lost, and the stop was moved before the page heard back: the one still where
+  // the storage has it is the old one.
+  function once(now, was) {
+    const n = new Map(); now.forEach(x => { if (x.e.sid) n.set(x.e.sid, (n.get(x.e.sid) || 0) + 1); });
+    return now.filter(x => {
+      if (!(n.get(x.e.sid) > 1)) return true;
+      const w = was.find(y => y.e.sid === x.e.sid);
+      if (!w || w.day !== x.day || w.slot !== x.slot) return true;
+      n.set(x.e.sid, 1); return false;
+    });
+  }
+
   function changes({ base, sent, snap, nameOf, me, newId }) {
     const ops = [], trip = snap.trip;
     // The same new stop sent twice, because the first answer got lost on the way,
@@ -303,7 +340,7 @@
 
     // Stops.
     if (isObj(sent.placed)) {
-      const was = starts(base.placed), now = starts(sent.placed);
+      const was = starts(base.placed), now = once(starts(sent.placed), was);
       const bySid = new Map(was.map(x => [x.e.sid, x])), used = new Set(), pairs = [];
       const take = (n, w) => { used.add(w.e.sid); pairs.push([n, w]); };
       const left = now.filter(n => {
@@ -320,12 +357,15 @@
           if (w) { take(n, w); left[i] = null; }
         }
       });
+      const after = tripAfter(trip, sent.trip), rowDay = new Map((snap.stops || []).map(x => [x.id, x.day]));
       const min = s => DAY_START + s * SLOT, who = v => (KEY_OK.test(v || '') ? v : null);
       const people = e => [...new Set((Array.isArray(e.attendees) ? e.attendees : []).filter(k => KEY_OK.test(k || '')))];
       const own = o => { if (!isObj(o)) return {}; const x = Object.assign({}, o); if (has(x, 'url')) x.url = linkToSave(x.url); return x; };
       pairs.forEach(([n, w]) => {
         const set = {}, a = n.e, b = w.e;
         if (n.day !== w.day) { const d = dayIso(n.day, tripAfter(trip, sent.trip)); if (d) set.day = d; }
+        // New dates can give a day's name to another date: the plan goes with it.
+        else if (after !== trip) { const d = dayIso(n.day, after), row = rowDay.get(w.e.sid); if (d && row && d !== row && !(row >= after.start_date && row <= after.end_date)) set.day = d; }
         if (n.day !== w.day || n.slot !== w.slot) set.start_min = min(n.slot);
         if (a.span !== b.span) set.length_min = Math.max(1, a.span) * SLOT;
         if (a.actId !== b.actId) set.act_id = a.actId;
@@ -353,8 +393,7 @@
       // Gone from a day this page was showing means taken off. A day the page
       // does not have at all says nothing about what is on it.
       const gone = was.filter(w => !used.has(w.e.sid) && isObj(sent.placed[w.day]));
-      // A page that suddenly has no stops at all has failed to load them.
-      if (!(gone.length >= 3 && gone.length === was.length)) gone.forEach(w => ops.push({ t: 'stop', id: w.e.sid, del: true }));
+      gone.forEach(w => ops.push({ t: 'stop', id: w.e.sid, del: true }));
     }
 
     // What the trip knows about each idea.
@@ -443,8 +482,23 @@
       if (isObj(base[k]) && isObj(sent[k])) ops.push({ t: 'page', id: k, patch: patch(base[k], sent[k]) });
       else ops.push({ t: 'page', id: k, value: sent[k] });
     });
-    return ops;
+    return ops.map(fit);
   }
+  // Cut to what the tables take, so one long value never costs the rest.
+  const MOST = { stop: { title: 200 }, idea: { name: 200, emoji: 40, note: 20000, address: 400 }, item: { section: 200, body: 5000 }, flight: { from_place: 100, to_place: 100, num: 40, note: 5000 },
+    stay: { name: 200, address: 400, check_in: 200, check_out: 200 }, secret: { door_code: 200, wifi: 200, wifi_pw: 200, notes: 20000 }, trip: { name: 120, emoji: 16, location: 200, address: 400 }, member: { name: 60 } };
+  function fit(op) {
+    const most = MOST[op.t], x = op.set;
+    if (op.t === 'note') op.text = text(op.text).slice(0, 40000);
+    if (!x || !most) return op;
+    Object.keys(most).forEach(k => { if (typeof x[k] === 'string') x[k] = x[k].slice(0, most[k]); });
+    ['url', 'link'].forEach(k => { if (typeof x[k] === 'string') x[k] = goodLink(x[k]); });
+    if (isObj(x.override) && typeof x.override.url === 'string') x.override.url = goodLink(x.override.url);
+    ['cost'].forEach(k => { if (typeof x[k] === 'number') x[k] = Math.max(-9999999, Math.min(9999999, x[k])); });
+    if (typeof x.length_min === 'number') x.length_min = Math.max(5, Math.min(1440, x.length_min));
+    return op;
+  }
+  const goodLink = u => (u.length <= 2000 && /^https?:\/\/[^\s"'<>`]+$/i.test(u) ? u : '');
   const HANDLED = ['trip', 'people', 'members', 'placed', 'customActs', 'hiddenBase', 'enrichment', 'ratings', 'shelved', 'masterChecklist', 'takeWith', 'meals', 'condoInfo', 'dayNotes', 'flights', 'chat',
     'inviteToken', 'inviteEnabled', 'tokenVersion', 'personalLists', 'condo'];
   // Dates this very save is changing decide what its days mean.
@@ -480,7 +534,7 @@
     return ops;
   }
 
-  const api = { tidy, toRecord, changes, toPrivate, privateChanges, dayId, dayIso, daysOf, tripId, clean, cleanItem, linkToSave, PALETTE };
+  const api = { EXACT, tidy, toRecord, changes, toPrivate, privateChanges, dayId, dayIso, daysOf, tripId, clean, cleanItem, linkToSave, PALETTE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BeachData = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

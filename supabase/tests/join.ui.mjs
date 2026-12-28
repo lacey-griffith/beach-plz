@@ -1,6 +1,6 @@
 // Joining, signing in, the trips page and invites, on a phone-size screen.
 import { launch, phone, ok, section, done, seed, BASE, settle, engine } from './ui-lib.mjs';
-const b = await launch(), { first } = seed(), shot = (p, n) => p.screenshot({ path: `/shots/${engine}-${n}.png`, fullPage: false });
+const b = await launch(), { first, ben: benToken } = seed(), shot = (p, n) => p.screenshot({ path: `/shots/${engine}-${n}.png`, fullPage: false });
 const uniq = Math.random().toString(36).slice(2, 7), mail = n => `${n}-${uniq}@example.com`;
 
 section(`First link (${engine})`);
@@ -16,9 +16,12 @@ ok((await p.textContent('body')).includes('Pier'), 'her plan is there'); await s
 
 section('Trips page');
 await p.goto(`${BASE}/trips.html`); await p.waitForSelector('.trip'); await settle(p); ok((await p.locator('.trip').count()) === 1, 'only the trip she joined'); await shot(p, '4-trips');
+await p.evaluate(() => BeachAccounts.rpc('save_member', { p_trip: BeachAccounts.trips()[0].id, p_key: 'dot', p_set: { name: 'Dot' } }));
 await p.click('text=People and invites'); await p.waitForSelector('.person'); await settle(p); await shot(p, '5-people');
-const row = p.locator('.person', { hasText: 'Ben' }).first(); await row.locator('text=Get link').click(); await row.locator('.link input').waitFor(); await row.scrollIntoViewIfNeeded(); await shot(p, '6-link');
-const benLink = await row.locator('.link input').inputValue(); ok(/account\.html#invite=[0-9a-f]{40}$/.test(benLink), 'a personal link', benLink);
+const row = p.locator('.person', { hasText: 'Dot' }).first(); await row.locator('text=Get link').click(); await row.locator('.link input').waitFor(); await row.scrollIntoViewIfNeeded(); await shot(p, '6-link');
+const dotLink = await row.locator('.link input').inputValue(); ok(/account\.html#invite=[0-9a-f]{40}$/.test(dotLink), 'a personal link', dotLink);
+const ben1 = p.locator('.person', { hasText: 'Ben' }).first(); await ben1.locator('text=Get link').click(); await p.waitForSelector('text=Private lists are waiting'); ok(true, 'but not for someone whose private lists are waiting');
+const benLink = `${BASE}/account.html#invite=${benToken}`;
 await p.click('summary:has-text("One link for several")'); await p.locator('select[aria-label^="What people with"]').selectOption('read_only'); await p.locator('details[open] button:has-text("Make the link")').click();
 const g = p.locator('details:has(summary:has-text("One link for several")) .link input'); await g.waitFor(); const groupLink = await g.inputValue();
 await p.click('summary:has-text("Share the plan")'); await p.locator('details:has(summary:has-text("Share the plan")) button:has-text("Make the link")').click();
