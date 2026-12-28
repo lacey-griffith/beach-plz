@@ -61,6 +61,7 @@
 </script>
 <script src="assets/merge3.js"></script>
 <script src="assets/tripkeys.js"></script>
+<script src="assets/fresh.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -244,6 +245,9 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 .cc-card { display: flex; align-items: center; gap: 7px; background: var(--card-glass-grad); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; padding: 8px 20px 8px 9px; margin-bottom: 7px; box-shadow: 0 3px 9px rgba(15,90,106,.13), inset 0 1px 0 rgba(255,255,255,.6); position: relative; border: 1px solid rgba(255,255,255,.6); backdrop-filter: blur(3px); overflow: hidden; }
 .cc-card::before { content: ''; position: absolute; top: -10px; left: -10px; width: 50%; height: 60%; background: radial-gradient(ellipse, rgba(255,255,255,.45), transparent 70%); pointer-events: none; }
 .cc-rail { width: 4px; align-self: stretch; border-radius: 4px; flex-shrink: 0; }
+a.cc-flight { text-decoration: none; color: inherit; padding-left: 39px; border-left: 3px solid var(--ocean); }
+.cc-flight .cc-who { cursor: inherit; flex-wrap: wrap; justify-content: flex-end; max-width: 62px; row-gap: 2px; }
+.col-flight { display: block; margin-top: 3px; padding: 2px 4px; border-radius: 6px; background: var(--white); border: 1px solid var(--ocean); color: var(--ocean-d); font-size: 9px; font-weight: 800; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* .cc-rail owner colors are now applied inline per-person via JS (see ownerBg()) */
 .cc-time { text-align: center; flex-shrink: 0; width: 32px; }
 .cc-time .h { font-weight: 800; font-size: 11px; color: var(--ocean-d); line-height: 1.1; }
@@ -682,6 +686,29 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
    without the card-in-a-card shadow and heavy rules of the standalone one. */
 .dinner-card.cc-meals { background: var(--card-glass-grad); border: 1px solid rgba(255,255,255,.6); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; box-shadow: 0 3px 9px rgba(15,90,106,.13), inset 0 1px 0 rgba(255,255,255,.6); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); padding: 8px 9px 9px; margin-top: 7px; gap: 2px; animation: none; }
 .cc-meals .day-note-lbl { margin-bottom: 2px; }
+/* Take with: a short per-day list at the top of the day, built from the same
+   parts as the Meals list below it. */
+.tw-list { display: flex; flex-direction: column; }
+.tw-item { display: flex; align-items: center; gap: 4px; }
+.tw-check { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 2px 0; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
+.tw-check input { flex-shrink: 0; width: 20px; height: 20px; margin: 0; accent-color: var(--teal); }
+.tw-check span { min-width: 0; overflow-wrap: anywhere; }
+.tw-item.done .tw-check span { text-decoration: line-through; color: var(--muted); }
+.tw-x { flex-shrink: 0; width: 36px; height: 36px; border: none; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; opacity: .55; }
+.tw-x:hover { opacity: 1; color: var(--coral-d); }
+.tw-add { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+/* A day with nothing on the list is one row: the label sits beside the box. */
+.cc-note.tw-empty { display: flex; align-items: center; gap: 8px; }
+.cc-note.tw-empty .day-note-lbl { margin: 0; flex-shrink: 0; }
+.cc-note.tw-empty .tw-add { flex: 1 1 auto; min-width: 0; margin-top: 0; }
+.tw-empty .tw-list { display: none; }
+/* Desktop: one panel above the meals row, a small list per day. */
+.tw-panel { grid-column: 1 / -1; max-width: none; }
+.tw-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px 18px; }
+.tw-desktop .tw-check { min-height: 30px; font-size: 12px; }
+.tw-desktop .tw-check input { width: 16px; height: 16px; }
+.tw-desktop .tw-x { width: 28px; height: 28px; }
+.tw-desktop.tw-empty .tw-add { margin-top: 0; }
 .cc-meals .meal-slot { padding-top: 5px; margin-top: 5px; }
 .cc-meals .meal-slot:first-of-type { padding-top: 0; margin-top: 0; border-top: none; }
 .cc-meals .meal-slot-hdr { margin-bottom: 1px; }
@@ -1708,6 +1735,7 @@ let state = {
   people: [], // [{id, name, color}] — accounts are open: anyone can create one, no password
   masterChecklist: [], // [{id, text, column, checked}] — shared house/food packing list
   dayNotes: {}, // { [dayId]: 'free text' } — the "things to do today" column off a paper plan
+  takeWith: {}, // { [dayId]: [{id, text, done}] } — what to grab before heading out that day
 };
 let ui = {
   curDay: null,   // set from defaultDayId() once DAYS is known
@@ -1902,16 +1930,75 @@ function setEventMeal(dayId, slot, mealKey) {
   saveBin();
   openDetailModal(dayId, slot, state.placed[dayId][slot], act);
 }
-// What a placed event carries beyond where it sits: its own edited details and
-// which meal it counts as. Everything that rebuilds an event's slots goes
-// through this, or a move, a resize or the load-time repair silently drops
-// them.
+// Flights are saved once, on the Lists page (record.flights), and shown here on
+// the day they leave. They are drawn from that list every time rather than
+// copied into the calendar, so the two can never disagree about a time or about
+// who is on which plane.
+function dayIso(dayIndex) {
+  if (!_activeTrip.startDate) return null;
+  const d = new Date(_activeTrip.startDate + 'T12:00:00');
+  if (isNaN(d)) return null;
+  d.setDate(d.getDate() + dayIndex);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function flightMinutes(t) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+function flightClock(t) {
+  const min = flightMinutes(t);
+  if (min === null) return null;
+  const h = Math.floor(min / 60);
+  return { h: `${h % 12 === 0 ? 12 : h % 12}:${String(min % 60).padStart(2, '0')}`, ap: h < 12 ? 'AM' : 'PM' };
+}
+function flightPlaceName(v) {
+  const t = String(v || '').trim();
+  return /^[a-z]{3,4}$/i.test(t) ? t.toUpperCase() : t;
+}
+function flightsForDay(dayId) {
+  const iso = dayIso(DAYS.findIndex(d => d.id === dayId));
+  const all = _fullRecord && Array.isArray(_fullRecord.flights) ? _fullRecord.flights : [];
+  if (!iso) return [];
+  return all
+    .filter(f => f && f.date === iso)
+    .map(f => ({ f, who: (Array.isArray(f.who) ? f.who : []).filter(id => state.people.some(p => p.id === id)) }))
+    .filter(x => !ui.visibleIds || x.who.some(id => ui.visibleIds.has(id)))
+    .sort((a, b) => (flightMinutes(a.f.dep) ?? -1) - (flightMinutes(b.f.dep) ?? -1));
+}
+function flightTitle(f) {
+  const a = flightPlaceName(f.from), b = flightPlaceName(f.to);
+  return a || b ? `Flight ${a || '?'} \u2192 ${b || '?'}` : `Flight ${f.num || ''}`.trim();
+}
+function flightDetailLine(f) {
+  const arr = flightClock(f.arr);
+  return [f.num, arr ? `lands ${arr.h} ${arr.ap}${f.nextDay ? ' next day' : ''}` : ''].filter(Boolean).join(' \u00b7 ');
+}
+function flightsHref() {
+  return `lists.html?trip=${encodeURIComponent(_activeTrip.dataPath)}#flights`;
+}
+
+// What a placed event carries beyond where it sits: its own edited details,
+// which meal it counts as, and anything a later version of this page adds.
+// Everything that rebuilds an event's slots goes through this. Rebuilding from
+// a fixed list of fields is what let a phone still on an older page wipe the
+// meal choice off an event the moment it next saved, so nothing is dropped
+// here just because this version has not heard of it.
+const ENTRY_CORE = ['actId', 'isStart', 'span', 'who', 'attendees'];
 function entryExtras(entry) {
   const x = {};
-  if (entry && entry.override) x.override = entry.override;
-  if (entry && entry.meal) x.meal = entry.meal;
+  Object.keys(entry || {}).forEach(k => { if (!ENTRY_CORE.includes(k)) x[k] = entry[k]; });
   return x;
 }
+
+// assets/fresh.js reloads the page when a newer version has been published,
+// but never across something a person is in the middle of.
+window.beachBusy = function () {
+  if (_unsaved || _savePromise) return true;
+  if (document.getElementById('sheetOverlay')?.classList.contains('on')) return true;
+  if (document.querySelector('.jelly-overlay')) return true;
+  return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal']
+    .some(id => { const el = document.getElementById(id); return !!el && el.style.display !== 'none'; });
+};
 
 // A day's id is 'wed' on Port Aransas and 'sat26' on every trip generated
 // since. The closed-day dropdown only ever stored the weekday, so comparing it
@@ -2005,13 +2092,13 @@ let _unsaved = false;      // a change has not reached the server yet
 let _writeGen = 0;         // counts our completed writes; a read begun before one is stale
 let _renderPending = false;
 
-const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes'];
+const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith'];
 function plannerFields() {
-  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes };
+  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith };
 }
 function setPlannerFields(f) {
   // `trip` is not here on purpose: it is read from this device's trip list.
-  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes']
+  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith']
     .forEach(k => { if (f[k] !== undefined) state[k] = f[k]; });
 }
 function withoutPlannerKeys(rec) {
@@ -2240,6 +2327,7 @@ function applyRecordToState(record) {
   }
   if (record.enrichment) state.enrichment = { ...state.enrichment, ...record.enrichment };
   if (record.masterChecklist) state.masterChecklist = migrateBuyThere(record.masterChecklist);
+  if (record.takeWith) state.takeWith = record.takeWith;
   if (record.dayNotes) {
     // Don't blow away what someone is typing right now: the poll runs every
     // 20s and would otherwise yank the textarea out from under them.
@@ -3162,6 +3250,24 @@ function _onDragEnd(e) {
   _drag = null;
 }
 
+// A flight on a day card. It looks like an event but is not one that can be
+// dragged or re-timed here: tapping it goes to the Flights card on Lists, the
+// one place a flight is edited.
+function buildFlightCard({ f, who }) {
+  const card = document.createElement('a');
+  card.className = 'cc-card cc-flight';
+  card.href = flightsHref();
+  const t = flightClock(f.dep);
+  const everyone = who.length > 0 && who.length === state.people.length;
+  card.innerHTML = `
+    <div class="cc-rail" style="background:${who.length ? ownerBg(who) : 'var(--muted)'}"></div>
+    <div class="cc-time"><div class="h">${t ? t.h : '\u2013'}</div><div class="m">${t ? t.ap : ''}</div></div>
+    <div class="cc-body"><div class="nm">${escHtml(flightTitle(f))}</div><div class="mt">${escHtml(flightDetailLine(f))}</div></div>
+    <div class="cc-who">${who.map(id => `<div class="av" style="background:${personColor(id)}">${personInitial(id)}</div>`).join('')}</div>`;
+  card.setAttribute('aria-label', `${flightTitle(f)}, ${t ? `${t.h} ${t.ap}` : 'time not set'}, ${everyone ? 'everyone' : who.map(personName).join(', ') || 'nobody listed'}. Opens Flights.`);
+  return card;
+}
+
 function renderCardCalendar(grid) {
   grid.style.display = 'block';
   grid.style.minWidth = 'unset';
@@ -3183,18 +3289,32 @@ function renderCardCalendar(grid) {
     const body = document.createElement('div');
     body.className = 'cc-col-body';
 
-    // "Things to do today" sits at the top of the day's own column, so one
-    // place answers what is happening today instead of two boxes a scroll
-    // apart. Same stored field as before (state.dayNotes) — only its home
-    // moved, so nothing needed migrating.
-    const noteCard = document.createElement('div');
-    noteCard.className = 'cc-note';
-    noteCard.innerHTML = `
-      <label class="day-note-lbl" for="dayNote-${day.id}">Things to do today</label>
-      <textarea class="day-note" id="dayNote-${day.id}" data-day-note="${day.id}" rows="2"
-                placeholder="Flights, bookings, anything for this day…"></textarea>`;
-    wireDayNote(noteCard.querySelector('textarea'), day.id);
-    body.appendChild(noteCard);
+    // The free-text "Things to do today" box is gone: what went in it was
+    // flights, and those are events now (below). A day that still has text
+    // saved keeps showing it, so nothing anyone wrote disappears from view;
+    // once that text is cleared the box does not come back.
+    body.appendChild(buildTakeWithCard(day));
+
+    if (String(state.dayNotes[day.id] || '').trim()) {
+      const noteCard = document.createElement('div');
+      noteCard.className = 'cc-note';
+      noteCard.innerHTML = `
+        <label class="day-note-lbl" for="dayNote-${day.id}">Saved note</label>
+        <textarea class="day-note" id="dayNote-${day.id}" data-day-note="${day.id}" rows="2"></textarea>`;
+      wireDayNote(noteCard.querySelector('textarea'), day.id);
+      body.appendChild(noteCard);
+    }
+
+    // Flights take their place among the day's events by departure time. They
+    // are not on the half-hour grid, so one before 8am or late at night still
+    // shows, at its real time.
+    const dayFlights = flightsForDay(day.id);
+    let nextFlight = 0;
+    const addFlightsBefore = (minutes) => {
+      while (nextFlight < dayFlights.length && (flightMinutes(dayFlights[nextFlight].f.dep) ?? -1) < minutes) {
+        body.appendChild(buildFlightCard(dayFlights[nextFlight++]));
+      }
+    };
 
     let count = 0;
     for (let s = 0; s < TOTAL_SLOTS; s++) {
@@ -3206,6 +3326,7 @@ function renderCardCalendar(grid) {
       const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.people[0]?.id];
       if (ui.visibleIds && !att.some(id => ui.visibleIds.has(id))) continue;
       count++;
+      addFlightsBefore(H_START * 60 + s * 30 + 1);
 
       const card = document.createElement('div');
       card.className = 'cc-card';
@@ -3241,6 +3362,7 @@ function renderCardCalendar(grid) {
       card.addEventListener('click', () => { ui.curDay = day.id; openDetailModal(day.id, s, entry, a); });
       body.appendChild(card);
     }
+    addFlightsBefore(Infinity);
     if (count === 0) {
       const empty = document.createElement('div');
       empty.className = 'cc-empty tappable';
@@ -3321,7 +3443,13 @@ function renderCalendar() {
       if (isCheckout) { h.style.background = 'var(--coral-bg)'; h.style.color = 'var(--coral-d)'; }
         const wx = wxLineFor(i, isArrival || isCheckout);
       h.innerHTML = `<div class="dn">${day.name}</div><div class="dd">${day.date} · ${day.label}</div>`
-        + (wx ? `<div class="wx">${wx}</div>` : '');
+        + (wx ? `<div class="wx">${wx}</div>` : '')
+        // The time grid runs 8am to 11pm in half hours and holds one event a
+        // slot, so a flight sits here in the header at its real time instead.
+        + flightsForDay(day.id).map(({ f }) => {
+            const t = flightClock(f.dep);
+            return `<a class="col-flight" href="${flightsHref()}" title="${escHtml(flightDetailLine(f))}">${escHtml(`${t ? `${t.h} ${t.ap} ` : ''}${flightTitle(f)}`)}</a>`;
+          }).join('');
       grid.appendChild(h);
     });
   }
@@ -4299,6 +4427,13 @@ function renderMeals() {
   container.style.display = 'grid';
   container.style.gridTemplateColumns = `repeat(${daysToRender.length}, minmax(0, 1fr))`;
   container.style.gap = '16px';
+  // The day columns are too narrow to read a list in, so on desktop "Take
+  // with" is one panel across the top with a small list per day.
+  const panel = document.createElement('div');
+  panel.className = 'dinner-card tw-panel';
+  panel.innerHTML = '<div class="day-note-lbl">Take with</div><div class="tw-days"></div>';
+  daysToRender.forEach(day => panel.querySelector('.tw-days').appendChild(buildTakeWithCard(day, true)));
+  container.appendChild(panel);
   daysToRender.forEach(day => container.appendChild(buildMealCard(day, true)));
 }
 // One day's Breakfast / Lunch / Dinner. Desktop lays these out as a row of
@@ -4361,6 +4496,82 @@ function buildMealCard(day, desktop) {
     addInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitAdd(); } });
     return card;
 }
+// ── Take with ─────────────────────────────────────────────────────────────
+// What to grab before heading out, kept per day: Monday's list shows on
+// Monday and nowhere else. Shared by the whole trip. Every item has its own
+// id, so two phones adding or ticking at once both keep their changes when
+// the saves merge.
+function takeWithItems(dayId) {
+  const list = state.takeWith && state.takeWith[dayId];
+  return Array.isArray(list) ? list : [];
+}
+function addTakeWith(dayId, text) {
+  const val = (text || '').trim();
+  if (!val) return;
+  if (!state.takeWith || typeof state.takeWith !== 'object') state.takeWith = {};
+  if (!Array.isArray(state.takeWith[dayId])) state.takeWith[dayId] = [];
+  state.takeWith[dayId].push({ id: 'tw' + Date.now() + Math.random().toString(36).slice(2, 6), text: val, done: false });
+  saveBin();
+  refreshTakeWith(dayId);
+}
+function toggleTakeWith(dayId, itemId) {
+  const item = takeWithItems(dayId).find(i => i.id === itemId);
+  if (!item) return;
+  item.done = !item.done;
+  saveBin();
+  refreshTakeWith(dayId);
+}
+function removeTakeWith(dayId, itemId) {
+  if (!takeWithItems(dayId).some(i => i.id === itemId)) return;
+  state.takeWith[dayId] = state.takeWith[dayId].filter(i => i.id !== itemId);
+  saveBin();
+  refreshTakeWith(dayId);
+}
+function takeWithListHtml(dayId) {
+  return takeWithItems(dayId).map(item => `
+    <div class="tw-item${item.done ? ' done' : ''}">
+      <label class="tw-check">
+        <input type="checkbox" ${item.done ? 'checked' : ''} onchange="toggleTakeWith('${dayId}','${item.id}')" />
+        <span>${escHtml(item.text)}</span>
+      </label>
+      <button class="tw-x" type="button" onclick="removeTakeWith('${dayId}','${item.id}')" aria-label="Remove ${escAttr(item.text)}">✕</button>
+    </div>`).join('');
+}
+function takeWithLabel(dayId) {
+  const items = takeWithItems(dayId);
+  const left = items.filter(i => !i.done).length;
+  if (!items.length) return 'Take with';
+  return left ? `Take with · ${left} to grab` : 'Take with · all packed';
+}
+// Only the list and its count are redrawn, so the box someone is adding
+// several things into keeps the keyboard up.
+function refreshTakeWith(dayId) {
+  document.querySelectorAll(`.tw-card[data-take-with="${dayId}"]`).forEach(card => {
+    card.querySelector('.tw-list').innerHTML = takeWithListHtml(dayId);
+    card.querySelector('.day-note-lbl').textContent = (card.dataset.prefix || '') + takeWithLabel(dayId);
+    card.classList.toggle('tw-empty', !takeWithItems(dayId).length);
+  });
+}
+function buildTakeWithCard(day, desktop) {
+  const card = document.createElement('div');
+  card.className = (desktop ? 'tw-card tw-desktop' : 'tw-card cc-note') + (takeWithItems(day.id).length ? '' : ' tw-empty');
+  card.dataset.takeWith = day.id;
+  // On desktop the lists sit side by side, so each one names its day.
+  if (desktop) card.dataset.prefix = `${day.name} ${day.date} · `;
+  card.innerHTML = `
+    <div class="day-note-lbl">${escHtml((card.dataset.prefix || '') + takeWithLabel(day.id))}</div>
+    <div class="tw-list">${takeWithListHtml(day.id)}</div>
+    <div class="tw-add">
+      <input type="text" class="dinner-add-input" placeholder="Something to bring…" maxlength="60" aria-label="Add something to take with on ${escAttr(day.name)}" />
+      <button class="dinner-add-btn" type="button" aria-label="Add to take with">＋</button>
+    </div>`;
+  const input = card.querySelector('input.dinner-add-input');
+  const submit = () => { addTakeWith(day.id, input.value); input.value = ''; };
+  card.querySelector('.dinner-add-btn').addEventListener('click', submit);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+  return card;
+}
+
 // Meals are drawn by the calendar on a phone and by their own row on desktop.
 function refreshMeals() { if (isDesktop()) renderMeals(); else renderCalendar(); }
 function findCenteredDay(container, itemSelector) {
