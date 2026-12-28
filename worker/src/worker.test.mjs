@@ -245,9 +245,26 @@ let mintedToken = null;
     assert.ok(repo.store['port-a-2026.json'].record.members.find(m => m.id === 'tyler').claimedAt);
   });
 
-  await check('claiming the same member twice is a 409', async () => {
+  await check('picking a taken name again hands back a token and writes nothing', async () => {
+    const before = repo.puts();
     const res = await redeem({ trip: 'port-a-2026.json', invite: 'invite-abc', claimMemberId: 'tyler' });
-    assert.equal(res.status, 409);
+    assert.equal(res.status, 200);
+    const b = await body(res);
+    assert.equal(b.memberId, 'tyler');
+    assert.ok(b.token, 'a phone that lost its token gets a new one');
+    assert.equal(repo.puts(), before, 'the seat was already theirs');
+  });
+
+  await check('a taken name cannot be picked with a wrong invite', async () => {
+    const res = await redeem({ trip: 'port-a-2026.json', invite: 'wrong', claimMemberId: 'tyler' });
+    assert.equal(res.status, 403);
+  });
+
+  await check('the who-are-you list names everyone, taken or not', async () => {
+    const res = await redeem({ trip: 'port-a-2026.json', invite: 'invite-abc' });
+    const b = await body(res);
+    assert.ok(b.members.some(m => m.id === 'tyler' && m.claimed === true));
+    assert.equal(b.members.length, repo.store['port-a-2026.json'].record.members.length);
   });
 
   await check('claiming somebody who is not on the trip is a 404', async () => {

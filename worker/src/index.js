@@ -604,10 +604,17 @@ async function handleRedeem(request, env) {
   if (typeof body.claimMemberId === 'string') {
     const member = members.find((m) => m.id === body.claimMemberId);
     if (!member) return jsonResponse({ error: 'No such member' }, 404);
-    if (member.claimedAt) return jsonResponse({ error: 'Already claimed' }, 409);
-    member.claimedAt = Date.now();
-    const res = await writeTrip(trip, env, record, read.sha, 'claim member');
-    if (!res.ok) return jsonResponse({ error: 'claim failed ' + res.status }, res.status);
+    // A name that is already taken can be picked again. A token lives only in
+    // one browser's storage, and phones lose that: private browsing, cleared
+    // site data, a new phone. Refusing here left that person with no way back
+    // to their own private lists, and nobody able to help them. The invite
+    // link is what proves they belong on the trip, the same as the first time.
+    // Nothing is written: the seat is already theirs.
+    if (!member.claimedAt) {
+      member.claimedAt = Date.now();
+      const res = await writeTrip(trip, env, record, read.sha, 'claim member');
+      if (!res.ok) return jsonResponse({ error: 'claim failed ' + res.status }, res.status);
+    }
     return jsonResponse({
       token: await mintToken(env.BEACH_TOKEN_SECRET, { memberId: member.id, trip, tokenVersion: version }),
       memberId: member.id,
@@ -619,8 +626,11 @@ async function handleRedeem(request, env) {
   if (!name) {
     // Nothing to claim and no name: tell the client who is claimable so it can
     // put up the "who are you?" screen.
+    // `unclaimed` is what older copies of join.html read; `members` is
+    // everyone, so somebody whose phone lost its token can pick their name.
     return jsonResponse({
       unclaimed: members.filter((m) => !m.claimedAt).map((m) => ({ id: m.id, name: m.name })),
+      members: members.map((m) => ({ id: m.id, name: m.name, color: m.color || null, claimed: !!m.claimedAt })),
     });
   }
 
