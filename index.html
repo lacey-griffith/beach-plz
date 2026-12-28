@@ -182,6 +182,8 @@ body {
 .pf { background: var(--green-bg); color: var(--green-d); text-transform: uppercase; }
 .pc { background: var(--amber-bg); color: var(--amber-d); }
 .pt { font-size: 12px; font-weight: 600; color: var(--muted); background: none; padding: 0; }
+.pon { background: var(--green-bg); color: var(--green-d); }
+.pback { background: #e6eef7; color: #2c4f7a; }
 .pr { font-family: inherit; border: 0; cursor: pointer; background: var(--amber-bg); color: var(--amber-d); font-size: 12px; padding: 3px 8px; position: relative; }
 .pr::after { content: ''; position: absolute; inset: -9px -6px; }
 .pr .pr-n { font-weight: 600; opacity: .85; }
@@ -1762,6 +1764,10 @@ let state = {
   // page never writes them, so a save from this page cannot change them.
   // { [actId]: { checked: 'YYYY-MM-DD', sites: [{ site, score, outOf, count }] } }
   ratings: {},
+  // What an event had when it was moved off a day and back to the ideas
+  // list, so putting it on a day again brings its settings with it.
+  // { [actId]: { span, who, attendees, from, fromSlot, ...meal/drive/override } }
+  shelved: {},
   takeWith: {}, // { [dayId]: [{id, text, done}] } — what to grab before heading out that day
 };
 let ui = {
@@ -2154,13 +2160,13 @@ let _unsaved = false;      // a change has not reached the server yet
 let _writeGen = 0;         // counts our completed writes; a read begun before one is stale
 let _renderPending = false;
 
-const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith'];
+const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved'];
 function plannerFields() {
-  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith };
+  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved };
 }
 function setPlannerFields(f) {
   // `trip` is not here on purpose: it is read from this device's trip list.
-  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith']
+  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved']
     .forEach(k => { if (f[k] !== undefined) state[k] = f[k]; });
 }
 function withoutPlannerKeys(rec) {
@@ -2390,6 +2396,7 @@ function applyRecordToState(record) {
   if (record.enrichment) state.enrichment = { ...state.enrichment, ...record.enrichment };
   if (record.masterChecklist) state.masterChecklist = migrateBuyThere(record.masterChecklist);
   if (record.takeWith) state.takeWith = record.takeWith;
+  if (record.shelved && typeof record.shelved === 'object' && !Array.isArray(record.shelved)) state.shelved = record.shelved;
   if (record.ratings && typeof record.ratings === 'object') state.ratings = record.ratings;
   if (record.dayNotes) {
     // Don't blow away what someone is typing right now: the poll runs every
@@ -2840,7 +2847,7 @@ function buildActCard(a, forSheet = false) {
   div.innerHTML = `
     <div class="ac-left">
       <div class="ac-name">${a.name}</div>
-      <div class="ac-meta">${cp}<span class="pill pt">~${a.dur*30}min</span>${ratingPillHtml(a.id)}${badge}</div>
+      <div class="ac-meta">${cp}<span class="pill pt">~${a.dur*30}min</span>${ratingPillHtml(a.id)}${badge}${ideaStatusHtml(a.id)}</div>
       ${closedText}
       ${ratingDetailHtml(a.id)}
     </div>
@@ -2975,30 +2982,78 @@ function placeAct(dayId, slot, actId) {
   if (isClosed(actId, dayId)) { toast(`⚠ ${a.name} closed on ${DAYS.find(d=>d.id===dayId)?.name}!`, 'e', 3500); return; }
   if (slot + a.dur > TOTAL_SLOTS) { toast('Not enough time — try earlier slot.', 'w'); return; }
   if (hasConflict(dayId, slot, a.dur)) { toast(`⚠ Conflict at ${slotToTime(slot)} — move something first.`, 'w'); return; }
-  for (let i = slot; i < slot + a.dur; i++) {
-    state.placed[dayId][i] = { actId, isStart: i === slot, span: a.dur, who: ui.currentWho, attendees: [ui.currentWho] };
+  // An idea that was moved back from a day comes with what it had there: its
+  // people, meal, driving setting and edits, and its length where that fits.
+  const kept = shelvedFor(actId);
+  let span = a.dur, who = ui.currentWho, attendees = [ui.currentWho], extras = {};
+  if (kept) {
+    const s = Math.round(Number(kept.span)) || 0;
+    if (s >= 1 && slot + s <= TOTAL_SLOTS && !hasConflict(dayId, slot, s)) span = s;
+    const known = (Array.isArray(kept.attendees) ? kept.attendees : []).filter(id => state.people.some(p => p.id === id));
+    if (known.length) { attendees = known; who = known.includes(kept.who) ? kept.who : known[0]; }
+    Object.keys(kept).forEach(k => { if (!SHELVED_OWN.includes(k)) extras[k] = kept[k]; });
+    delete state.shelved[actId];
   }
-  toast(`${a.name} added to ${DAYS.find(d => d.id === dayId)?.name} at ${slotToTime(slot)}`, 's', 2600);
+  for (let i = slot; i < slot + span; i++) {
+    state.placed[dayId][i] = { actId, isStart: i === slot, span, who, attendees, ...extras };
+  }
+  toast(`${kept ? getEffective(state.placed[dayId][slot], a).name : a.name} added to ${DAYS.find(d => d.id === dayId)?.name} at ${slotToTime(slot)}${kept ? ', with its people and edits' : ''}`, 's', kept ? 3400 : 2600);
   renderAll();
   saveBin();
 }
 
+// Taking an event off a day never deletes the idea: it goes back to the ideas
+// list behind +, and what it had on the day is kept with it, so a change of
+// mind in either direction loses nothing.
+const SHELVED_OWN = ['span', 'who', 'attendees', 'from', 'fromSlot'];
+function shelvedFor(actId) {
+  const k = state.shelved && state.shelved[actId];
+  return k && typeof k === 'object' ? k : null;
+}
 function removeAct(dayId, slot, span) {
+  const first = state.placed[dayId][slot];
   const undo = {};
   for (let i = slot; i < slot + span; i++) { undo[i] = state.placed[dayId][i]; delete state.placed[dayId][i]; }
-  const name = getAct(undo[slot]?.actId)?.name || 'Item';
+  const act = getAct(first?.actId);
+  const name = act && first ? getEffective(first, act).name : 'Item';
+  const before = first ? shelvedFor(first.actId) : null;
+  if (first && act) {
+    if (!state.shelved || typeof state.shelved !== 'object' || Array.isArray(state.shelved)) state.shelved = {};
+    state.shelved[first.actId] = { ...entryExtras(first), span: first.span, who: first.who, attendees: first.attendees, from: dayId, fromSlot: slot };
+  }
   renderAll();
   saveBin();
-  toast(`${name} removed`, 'w', 6000, { label: 'Undo', fn: () => {
+  toast(`${name} moved to ideas`, 'w', 6000, { label: 'Undo', fn: () => {
     // Only if the slots are still free — something may have been dropped there
     // in the six seconds the offer was up.
     const clash = Object.keys(undo).some(i => state.placed[dayId][i]);
     if (clash) { toast('Cannot undo — something else is there now.', 'e', 2600); return; }
     Object.entries(undo).forEach(([i, e]) => { if (e) state.placed[dayId][i] = e; });
-    toast(`${name} back`, 's', 1600);
+    if (first && state.shelved) { if (before) state.shelved[first.actId] = before; else delete state.shelved[first.actId]; }
+    toast(`${name} back on ${DAYS.find(d => d.id === dayId)?.name}`, 's', 1600);
     renderAll();
     saveBin();
   }});
+}
+function moveToIdeasFromDetail(dayId, slot) {
+  const entry = state.placed[dayId] && state.placed[dayId][slot];
+  if (!entry) return;
+  closeDetailModal();
+  removeAct(dayId, slot, entry.span);
+}
+// Which days an idea is on, for the ideas list.
+function daysWithAct(actId) {
+  return DAYS.filter(d => Object.values(state.placed[d.id] || {}).some(e => e && e.isStart && e.actId === actId));
+}
+function ideaStatusHtml(actId) {
+  const on = daysWithAct(actId);
+  if (on.length) {
+    const names = on.slice(0, 3).map(d => d.name).join(', ') + (on.length > 3 ? ` +${on.length - 3}` : '');
+    return `<span class="pill pon">On ${names}</span>`;
+  }
+  const kept = shelvedFor(actId);
+  const from = kept && DAYS.find(d => d.id === kept.from);
+  return kept ? `<span class="pill pback">Moved back${from ? ` from ${from.name}` : ''}</span>` : '';
 }
 
 function moveAct(fromDay, fromSlot, toDay, toSlot, actId, span, who, attendees) {
@@ -3054,7 +3109,7 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
   const items = [
     { cls: 'move', icon: '🕐', lbl: 'Time', action: () => { closeJellyMenu(); openMoveTpicker(dayId, slot, entry, act); } },
     { cls: 'people', special: 'attendees', lbl: 'Who', action: null },
-    { cls: 'del', icon: '<span class="jelly-x"></span>', lbl: 'Remove', action: () => { closeJellyMenu(); removeAct(dayId, slot, entry.span); } },
+    { cls: 'del', icon: '<b>↩</b>', lbl: 'To ideas', action: () => { closeJellyMenu(); removeAct(dayId, slot, entry.span); } },
     // A tap on an event the group drives to opens Maps, so this is the way to
     // its notes, edits and meal.
     { cls: 'info', icon: '<b>i</b>', lbl: 'Details', action: () => { closeJellyMenu(); openDetailModal(dayId, slot, state.placed[dayId][slot] || entry, act); } },
@@ -4924,6 +4979,10 @@ function openDetailModal(dayId, slot, entry, act) {
       <button class="dm-btn edit-btn" onclick="changeTimeFromDetail('${dayId}',${slot})">Change time</button>
       <button class="dm-btn edit-btn" onclick="openEditMode('${dayId}',${slot})">Edit</button>
     </div>
+    <div class="dm-actions" style="margin-top:8px">
+      <button class="dm-btn edit-btn" onclick="moveToIdeasFromDetail('${dayId}',${slot})">Move to ideas</button>
+    </div>
+    <div class="dm-hint">Takes it off ${DAYS.find(d => d.id === dayId)?.name || 'this day'} and keeps it in the ideas list behind +, with its people and edits.</div>
   `;
   document.getElementById('detailModalBody').innerHTML = html;
   document.getElementById('detailModal').style.display = 'flex';
