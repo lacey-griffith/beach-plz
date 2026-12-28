@@ -182,6 +182,11 @@ body {
 .pf { background: var(--green-bg); color: var(--green-d); text-transform: uppercase; }
 .pc { background: var(--amber-bg); color: var(--amber-d); }
 .pt { font-size: 12px; font-weight: 600; color: var(--muted); background: none; padding: 0; }
+.ideas-below { display: none; }
+.ideas-below-hdr { display: flex; align-items: baseline; gap: 10px; margin: 0 2px 10px; }
+.ideas-below-hdr h3 { margin: 0; font-family: var(--font-head, inherit); font-size: 20px; color: var(--ocean-d); }
+.ideas-below-day { font-size: 12px; font-weight: 700; color: var(--muted); }
+.ideas-below-more { width: 100%; margin-top: 2px; padding: 11px; border-radius: 12px; border: 1.5px solid var(--sand-d); background: rgba(255,253,247,.88); color: var(--ocean-d); font-family: inherit; font-weight: 800; font-size: 13px; cursor: pointer; }
 .pon { background: var(--green-bg); color: var(--green-d); }
 .pback { background: #e6eef7; color: #2c4f7a; }
 .pr { font-family: inherit; border: 0; cursor: pointer; background: var(--amber-bg); color: var(--amber-d); font-size: 12px; padding: 3px 8px; position: relative; }
@@ -779,6 +784,10 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   .cc-wrap { scroll-snap-type: x mandatory; padding: 6px 4px 8px; }
   .dinner-outer { margin-top: 22px; }
   .cal-carousel-wrap { margin-top: 22px; }
+  .ideas-below { display: block; margin: 18px 14px 0; position: relative; z-index: 2; }
+  .ideas-below .ac-del { display: none; }
+  /* On the left, clear of the floating + at the right edge of the screen. */
+  .ideas-below .ac-add { width: 44px; height: 44px; font-size: 22px; order: -1; margin-right: 12px; }
   .checklist-outer { margin-top: 8px; }
   .drag-hint { display: none; }
   .hdr { padding: 7px 12px; gap: 6px; }
@@ -1224,6 +1233,16 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     </div>
     <button class="carousel-arrow carousel-arrow-r" id="calNextBtn" onclick="navDay(1)" aria-label="Next day">›</button>
   </div>
+
+  <!-- IDEAS, on phones: the same list as behind +, in view under the day -->
+  <section class="ideas-below" id="ideasBelow" aria-labelledby="ideasBelowTitle">
+    <div class="ideas-below-hdr">
+      <h3 id="ideasBelowTitle">Ideas</h3>
+      <span class="ideas-below-day" id="ideasBelowDay"></span>
+    </div>
+    <div id="ideasBelowList"></div>
+    <button type="button" class="ideas-below-more" id="ideasBelowMore" hidden></button>
+  </section>
 
   <!-- DINNER PLANNING + SHOPPING LISTS -->
   <div class="dinner-outer">
@@ -2834,7 +2853,7 @@ function ratingDetailHtml(actId) {
   return `<div class="ac-rate" hidden>${rows}<div class="ac-rate-foot">${how}${checked ? `Checked ${checked}.` : ''}</div></div>`;
 }
 
-function buildActCard(a, forSheet = false) {
+function buildActCard(a, forSheet = false, opts = {}) {
   const used = isUsed(a.id);
   const closed = isClosed(a.id, ui.curDay);
   const div = document.createElement('div');
@@ -2877,7 +2896,9 @@ function buildActCard(a, forSheet = false) {
     });
     div.addEventListener('dragend', () => div.classList.remove('ac-dragging'));
     // Mobile/touch: drag the card itself onto the visible calendar below the sheet.
-    div.addEventListener('touchstart', e => startSidebarDrag(e, a.id, div), { passive: true });
+    // The list on the page itself is scrolled past all day, so a held touch
+    // there must not pick an idea up and drop it on the calendar.
+    if (opts.touchDrag !== false) div.addEventListener('touchstart', e => startSidebarDrag(e, a.id, div), { passive: true });
   }
   div.querySelector('[data-del]')?.addEventListener('click', e => {
     e.stopPropagation();
@@ -2886,7 +2907,35 @@ function buildActCard(a, forSheet = false) {
   return div;
 }
 
+// The ideas list under the calendar on phones. Same cards as behind +. Ideas
+// that are not on any day come first, the family's own before the built-in
+// ones, because those are the ones still to be decided. It starts short.
+const IDEAS_BELOW_SHORT = 5;
+function renderIdeasBelow() {
+  const list = document.getElementById('ideasBelowList');
+  if (!list) return;
+  const acts = allActs();
+  const rank = a => (daysWithAct(a.id).length ? 2 : a.isCustom ? 0 : 1);
+  const ordered = acts.map((a, i) => ({ a, i, r: rank(a) })).sort((x, y) => x.r - y.r || x.i - y.i).map(x => x.a);
+  const shown = ui.ideasBelowAll ? ordered : ordered.slice(0, IDEAS_BELOW_SHORT);
+  list.innerHTML = '';
+  if (!ordered.length) list.innerHTML = '<div style="padding:14px 4px;color:var(--muted);font-size:13px">No ideas yet. Tap + to add one.</div>';
+  shown.forEach(a => list.appendChild(buildActCard(a, true, { touchDrag: false })));
+  const more = document.getElementById('ideasBelowMore');
+  more.hidden = ordered.length <= IDEAS_BELOW_SHORT;
+  more.textContent = ui.ideasBelowAll ? 'Show fewer' : `Show all ${ordered.length} ideas`;
+  more.setAttribute('aria-expanded', String(!!ui.ideasBelowAll));
+  more.onclick = () => { ui.ideasBelowAll = !ui.ideasBelowAll; renderIdeasBelow(); };
+  syncIdeasDay();
+}
+function syncIdeasDay() {
+  const el = document.getElementById('ideasBelowDay');
+  const d = DAYS.find(x => x.id === ui.curDay);
+  if (el) el.textContent = d ? `＋ adds to ${d.name}` : '';
+}
+
 function renderSidebar() {
+  renderIdeasBelow();
   const list = document.getElementById('acList');
   const sheetList = document.getElementById('sheetAcList');
   if (ui.curFilter === 'hidden') {
@@ -4887,6 +4936,7 @@ async function fetchUrlEnrichment(targetUrl) {
 // The floating + and an empty day's own "+ Add something" do the same job, and
 // the + sits on top of it. Show only one of them.
 function syncFab() {
+  syncIdeasDay();
   const fab = document.getElementById('fab');
   if (!fab) return;
   if (isDesktop()) { fab.hidden = false; return; }
