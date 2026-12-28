@@ -312,7 +312,9 @@ pre {
   R.push('');
   R.push('BROWSER: ' + kind);
   R.push('iOS ' + (ios ? ios.replace(/_/g, '.') : '?') + ' · home-screen app: ' + standalone + ' · cookies enabled: ' + navigator.cookieEnabled);
-  R.push('came from: ' + (document.referrer ? new URL(document.referrer).host + new URL(document.referrer).pathname : '(nothing — typed, bookmark, or another app)'));
+  // Host and path only: a query string can carry an invite or a join token.
+  const cameFrom = document.referrer.replace(/^https?:\/\//, '').split(/[?#]/)[0];
+  R.push('came from: ' + (cameFrom || '(nothing — typed, bookmark, or another app)'));
   R.push('ua: ' + ua);
   R.push('quota: ' + (estimate ? kb(estimate.usage || 0) + ' used of ' + ((estimate.quota || 0) / 1048576).toFixed(0) + ' MB' : 'unknown')
        + ' · persisted: ' + persisted + ' · opfs: ' + opfs);
