@@ -9,7 +9,7 @@ one file each. It is all switched off until `assets/accounts-config.js` says so.
 | `copy/copy.mjs` | copies the old files in, checks nothing is missing, and writes old files back out. |
 | `switch.sh` | turns accounts on or off in the pages. |
 | `dev/stack.sh` | a local copy of what a Supabase project runs, for tests. |
-| `tests/all.sh` | every test: 143 access checks, then the real pages in Chrome's and Safari's engines. |
+| `tests/all.sh` | every test: access checks against the data API, then the real pages in Chrome's and Safari's engines. |
 | `../assets/beach-accounts.js` | signs people in and answers the pages' requests from the new storage. |
 | `../assets/beach-data.js` | turns rows into the record the pages know, and a changed record into the rows that changed. |
 

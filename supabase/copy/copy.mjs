@@ -106,6 +106,11 @@ export function tidy(file) {
   const people = new Map();
   (Array.isArray(r.people) ? r.people : []).concat(Array.isArray(r.members) ? r.members : []).forEach(p => { if (p && KEY.test(p.id || '')) people.set(p.id, { ...(people.get(p.id) || {}), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== null && v !== undefined)) }); });
   if (!people.size) (r.trip.crew || []).forEach(n => { if (String(n || '').trim()) people.set(slugKey(n), { id: slugKey(n), name: String(n).trim() }); });
+  // The planner adds anyone on the crew list who is not on the roster yet.
+  if (file.slug !== 'port-a-2026') (Array.isArray(r.trip.crew) ? r.trip.crew : []).forEach(n => {
+    const name = String(n || '').trim(), id = slugKey(name);
+    if (name && !people.has(id) && ![...people.values()].some(p => String(p.name || '').trim().toLowerCase() === name.toLowerCase())) people.set(id, { id, name });
+  });
   const roster = new Set(people.keys()), named = new Set();
   Object.values(r.placed || {}).forEach(day => Object.values(day || {}).forEach(e => { if (e && e.isStart) [e.who, ...(Array.isArray(e.attendees) ? e.attendees : [])].forEach(k => named.add(k)); }));
   r.flights.forEach(f => (Array.isArray(f.who) ? f.who : []).forEach(k => named.add(k)));
@@ -136,7 +141,7 @@ export function tidy(file) {
   people.forEach((p, k) => {
     const f = file.own.find(o => o.key === k), rec = f ? f.record : {}, shared = (r.personalLists || {})[k];
     const lists = { items: rec.items, souvenirs: rec.souvenirs, packing: Array.isArray(rec.packing) ? rec.packing : shared };
-    if (Array.isArray(rec.packing) && !rec.packing.length && Array.isArray(shared) && shared.length) notes.push(`${k}: an old shared packing list (${shared.length} things) stays in the kept file only, because their own is empty`);
+    if (Array.isArray(rec.packing) && shared && Object.keys(shared).length) notes.push(`${k}: an old shared packing list (${Object.keys(shared).length} things) stays in the kept file only, because they have one of their own now`);
     const mine = new Set(), out = {};
     Object.keys(lists).forEach(l => { out[l] = (Array.isArray(lists[l]) ? lists[l] : []).filter(x => isObj(x) && String(x.html ?? x.text ?? '').trim()).map((x, i) => {
       let id = KEY.test(String(x.id ?? '')) ? String(x.id) : `own-${l}-${i}`; const first = id; for (let n = 2; mine.has(l + id); n++) id = `${first}.${n}`; mine.add(l + id);
@@ -155,6 +160,21 @@ export function count(file) {
     'list items': n(r.masterChecklist) + vals(r.takeWith).reduce((t, d) => t + n(d), 0) + vals(r.meals).reduce((t, d) => t + vals(d).reduce((u, m) => u + n(m && m.items), 0), 0),
     messages: new Set((r.chat || []).map(c => `${c && c.who}|${c && c.ts}|${c && c.text}`)).size };
 }
+
+// The net under all of it: every piece of writing in the file, wherever it sits,
+// has to be somewhere in the copy. Knows nothing about what fields mean, so it
+// also finds what nobody thought of. Gives places, not the words themselves.
+export function leftovers(record, copy) {
+  const have = new Set(), flat = v => { if (typeof v === 'string') { have.add(v.trim()); have.add(D.clean(v).trim()); } else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => { have.add(k); flat(x); }); };
+  flat(copy); const out = [];
+  const walk = (v, path) => {
+    if (typeof v === 'string') { const t = v.trim(); if (t.length < 3 || SPENT.test(path)) return; if (![t, D.clean(t), D.cleanItem(t).trim(), D.linkToSave(t), t.slice(0, 200).trim(), t.slice(0, 60).trim()].some(x => have.has(x))) out.push(path); }
+    else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => walk(x, path ? `${path}.${k}` : k));
+  };
+  walk(record, ''); return out;
+}
+// Worked out afresh, or of no use any more.
+const SPENT = /^(trip\.(days|dataPath|slug|createdAt)\b|inviteToken$|tokenVersion$|(people|members)\.\d+\.(role|userId|createdAt|claimedAt|color|phone)$|masterChecklist\.\d+\.column$|.*\.(id|actId|type)$)/;
 
 export function builtInNames() {
   const html = readFileSync(fileURLToPath(new URL('../../index.html', import.meta.url)), 'utf8'), out = new Map();
@@ -195,6 +215,8 @@ export function toSql(folder, admin = 'lacey') {
       out.push(`insert into public.private_items (trip_id, member_key, id, owner_id, list, section, body, checked, position, extra)
         values (${T}, ${lit(k)}, ${lit(id)}, (select user_id from public.trip_members where trip_id = ${T} and key = ${lit(k)}), ${lit(list)}, ${lit(section ?? null)}, ${lit(html)}, ${!!checked}, ${i + 1}, ${jlit(rest)});`);
     })));
+    // For someone who has joined already, the same mark joining would have left.
+    out.push(`update public.private_items p set handed = jsonb_build_object('section', p.section, 'body', p.body, 'checked', p.checked, 'position', p.position, 'extra', p.extra) where p.trip_id = ${T} and p.owner_id is not null;`);
     out.push(`delete from private.history where trip_id = ${T} and by_user is null;`);
   });
   out.push('commit;');
@@ -242,6 +264,10 @@ export function check(folder, snaps) {
     const names = builtInNames();
     (got.snap.stops || []).forEach(x => { if (names.has(x.act_id) && x.title !== names.get(x.act_id)) wrong.push(`stop ${x.id}: its name is missing`); });
     (folder.orphans || []).forEach(o => { if (!wrong.length || !wrong.includes(`${o}: its trip is missing`)) wrong.push(`${o}: its trip is missing`); });
+    // Explained already in a note, or never shown any more: said, not failed.
+    const told = p => /^meals\..*\.(plan|venue)\b/.test(p) || (/^personalLists\./.test(p) && notes.some(n => n.includes('packing list'))) || (/^placed\./.test(p) && lost.includes('stop'));
+    const all = { ...got, names: [...names.values(), ...[...people].filter(([k]) => (seats.get(k) || {}).joined).map(([, p]) => p.name)] };
+    [['', file.record], ...file.own.map(o => [`${o.path}: `, o.record])].forEach(([w, rec]) => leftovers(rec, all).forEach(p => { if (!told(p)) wrong.push(`${w}${p}: this text is nowhere in the copy`); else if (/^placed/.test(p)) notes.push(`${p}: went with a stop that was left out`); }));
     // And the plain count, raw file against tables.
     const raw = count(file), out = n => lost.filter(l => n.includes(l)).length, S = got.snap, sum = Object.values(got.own || {}).reduce((t, a) => t + a.length, 0);
     lost.filter(l => l.startsWith('private lists')).forEach(l => wrong.push(`${l}: nobody on the trip has that name`));
@@ -258,6 +284,8 @@ export function check(folder, snaps) {
     });
     report.push({ slug: file.slug, pieces: Object.keys(a).length + people.size + mine, wrong, notes });
   });
+  // A file that is neither a trip nor a party plan is not something to skip quietly.
+  (folder.skipped || []).filter(f => !/^party-/.test(f)).forEach(f => report.push({ slug: f, pieces: 0, wrong: ['not a trip, so it was not copied'], notes: [] }));
   return report;
 }
 

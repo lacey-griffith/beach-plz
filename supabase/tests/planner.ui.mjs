@@ -69,6 +69,11 @@ await sync(c); await c.waitForTimeout(2600); await c.waitForFunction(() => typeo
 await a.evaluate(() => { openTripSettings(); document.getElementById('tsEnd').value = '2027-03-08'; saveTripSettings(); }); await a.waitForTimeout(600); await a.waitForFunction(() => typeof _snap !== 'undefined' && !!_snap); await settle(a, 900); await saved(a);
 ok(await a.evaluate(() => DAYS.length === 8 && BeachStops.read(state.placed).some(x => x.day === 'sat6' && x.actId === 'hi-waimea')), 'put back: the plans are on their days');
 
+await a.evaluate(() => { window.confirm = () => true; openTripSettings(); document.getElementById('tsStart').value = '2027-02-01'; document.getElementById('tsEnd').value = '2027-03-05'; saveTripSettings(); }); await a.waitForTimeout(600); await a.waitForSelector('#bpNotice'); const before = s;
+ok((await a.textContent('#bpNotice')).includes('four weeks'), 'dates that can\'t be are explained'); s = await truth();
+ok(s.trip.start_date === before.trip.start_date && JSON.stringify(s.stops.map(x => x.day).sort()) === JSON.stringify((await truth()).stops.map(x => x.day).sort()) && s.stops.every(x => x.day >= '2027-03-01'), 'and change neither the trip nor its plans', [s.trip.start_date, s.trip.end_date, s.stops.map(x => x.day)]);
+await a.waitForTimeout(5500); await a.waitForFunction(() => typeof _snap !== 'undefined' && !!_snap); ok(await a.evaluate(() => DAYS.length) === 8, 'and the page goes back to the real dates');
+
 section('Lists');
 await a.goto(`${BASE}/lists.html`); await a.waitForFunction(() => typeof _privateState !== 'undefined' && _privateState === 'ok'); await settle(a, 500);
 await a.evaluate(async () => { for (const t of ['Magnet', 'Shirt', 'Coffee', 'Shells']) { document.getElementById('souvenirAddInput').value = t; addSouvenirItem(); } await savePrivateList(); PERSONAL_LISTS[CURRENT_PERSON].find(i => i.id === 'p1').checked = true; await savePrivateList(); });

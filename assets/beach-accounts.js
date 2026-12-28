@@ -89,7 +89,11 @@
     if (r.status === 401 && !anon) {
       // Once more with a fresh session. If that is refused too, the phone only
       // thinks it is signed in: let go of it, or the pages send it in circles.
-      if (!again) { const { data: n } = await client.auth.refreshSession(); if (n && n.session) return A.rpc(name, args, { again: true }); }
+      if (!again) {
+        const { data: n, error: no } = await client.auth.refreshSession();
+        if (no && !(no.status >= 400 && no.status < 500)) throw new TypeError('Failed to fetch');   // no signal, not a no
+        if (n && n.session) return A.rpc(name, args, { again: true });
+      }
       put(AUTH_KEY, null); if (!open) toSignIn(); throw new Refused('sign_in', 401);
     }
     throw new Refused((data && data.code === 'P0001' && data.message) || (data && data.code === '42501' ? 'not_allowed' : 'bad_value'), r.status);
@@ -104,7 +108,7 @@
     no_such_link: 'This link isn’t complete. Ask for a new one.', link_off: 'This link was turned off. Ask for a new one.', link_expired: 'This link has expired. Ask for a new one.',
     link_used: 'This link has already been used. If that was you, sign in below.', seat_taken: 'Someone has just taken that name. Ask for your own link.',
     name_needed: 'Type your name first.', already_joined: 'They have already joined.', lists_waiting: 'Private lists are waiting for them, so only the System Admin can make this link.', no_such_person: 'That person isn’t on the trip.', admin_needs_personal_link: 'Someone who runs the trip needs their own link.',
-    password_short: 'Use at least 8 characters.', password_long: 'That password is too long.', too_many_people: 'That is more people than a trip can hold.', too_many_trips: 'You have reached the limit of 50 trips.',
+    trip_dates: 'A trip can be up to 60 days, and one that runs from February into March up to four weeks.', password_short: 'Use at least 8 characters.', password_long: 'That password is too long.', too_many_people: 'That is more people than a trip can hold.', too_many_trips: 'You have reached the limit of 50 trips.',
     only_system_admin: 'Only the System Admin can do that.',
   };
   A.words = e => (e instanceof Refused ? WORDS[e.why] || 'That didn’t work. Try again.' : 'No connection. Try again in a moment.');
@@ -121,6 +125,10 @@
       if (trying) unsentKeys().forEach(k => { unsent[k] = get(k); put(k, null); });
       put(OLD_MANIFEST, JSON.stringify({ trips: get(MANIFEST), active: get(ACTIVE), unsent }));
     }
+    // It was only trying, and now it is on for everyone: what was waiting then
+    // is sent after all.
+    const old = trying ? null : json(OLD_MANIFEST);
+    if (old && old.unsent && Object.keys(old.unsent).length) { Object.keys(old.unsent).forEach(k => { if (!get(k)) put(k, old.unsent[k]); }); old.unsent = {}; put(OLD_MANIFEST, JSON.stringify(old)); }
     // A change made in Trip Settings waits on this phone until the next save
     // sends it, so it is not overwritten with what the account last knew.
     const dirty = get(DIRTY), had = json(MANIFEST) || [];
@@ -193,9 +201,11 @@
   }
   async function send(tripId, ops, rev) {
     let refused = [];
+    send.rev = rev;
     for (let i = 0; i < ops.length; i += 400) {
       const part = ops.slice(i, i + 400), out = await A.rpc('apply_changes', Object.assign({ p_trip: tripId, p_ops: part }, rev !== undefined && !i ? { p_rev: rev } : {}));
       if (out.moved) return null;
+      send.rev = out.rev;
       refused = refused.concat(out.results.map((r, n) => (r.ok ? null : Object.assign({ op: part[n] }, r))).filter(Boolean));
     }
     return refused;
@@ -205,7 +215,7 @@
   async function salvage(tripId, refused) {
     const left = [], lost = [];
     for (const r of refused) {
-      const keys = r.why === 'bad_value' && r.op.set ? Object.keys(r.op.set) : [];
+      const keys = r.why === 'bad_value' && r.op.set && r.op.t !== 'trip' ? Object.keys(r.op.set) : [];
       if (keys.length < 2) { left.push(r); continue; }
       const out = await A.rpc('apply_changes', { p_trip: tripId, p_ops: keys.map(k => { const set = Object.assign({}, r.op.set); delete set[k]; return Object.assign({}, r.op, { set }); }) });
       const k = keys.filter((k, i) => out.results[i].ok);
@@ -219,22 +229,34 @@
     let from = served.get(`${slug} ${sent._sha}`) || served.get(`${slug} latest`);
     if (!from) { await read(slug); from = served.get(`${slug} latest`); }
     delete sent._sha;
-    const ops = D.changes({ base: JSON.parse(from.base), sent, snap: from.snap, me: t.me, nameOf: id => { try { const a = window.getAct && window.getAct(id); return a ? a.name : ''; } catch (e) { return ''; } } });
+    const work = () => D.changes({ base: JSON.parse(from.base), sent, snap: from.snap, me: t.me, nameOf: id => { try { const a = window.getAct && window.getAct(id); return a ? a.name : ''; } catch (e) { return ''; } } });
+    let ops = work(), refused = [], rev = from.snap.rev, noTrip = [];
     if (!ops.length) return reply(200, { ok: true });
-    let refused = await send(t.id, ops, from.snap.rev);
+    // The trip itself first, and alone: every day in the rest is read against
+    // its dates, so if those are refused, the rest is worked out without them.
+    const first = ops.filter(o => o.t === 'trip');
+    if (first.length) {
+      refused = await send(t.id, first, rev); rev = send.rev;
+      if (refused && refused.length) { noTrip = refused; refused = []; delete sent.trip; ops = work(); }
+      else ops = ops.filter(o => o.t !== 'trip');
+    }
+    if (refused && ops.length) refused = await send(t.id, ops, rev);
     if (refused === null) {
       // Somebody saved first. The page takes theirs, keeps its own on top, and
       // sends again: what it has always done.
       await read(slug); const now = served.get(`${slug} latest`);
       return reply(409, { error: 'Someone saved first', record: JSON.parse(now.base), sha: String(now.snap.rev) });
     }
+    refused = noTrip.concat(refused);
     if (refused.length) {
       const { left, lost } = await salvage(t.id, refused);
       stale.add(slug); refused = left;
       if (left.length) tell(left);
       else if (lost.length) say(`Saved, but this part couldn’t be: ${[...new Set(lost.map(k => PART[k] || k.replace(/_/g, ' ')))].join(', ')}.`);
       // Dates they may not change: put the page back on the trip's own.
-      if (left.some(r => r.op.t === 'trip')) { put(DIRTY, null); await A.refreshTrips().catch(() => {}); setTimeout(() => { if (!window.beachBusy || !window.beachBusy()) location.reload(); }, 5000); }
+      if (noTrip.length) { put(DIRTY, null); await A.refreshTrips().catch(() => {}); setTimeout(() => { if (!window.beachBusy || !window.beachBusy()) location.reload(); }, 5000); }
+      // The Me page has a line of its own for this, and would say "Saved".
+      if (left.length && here === 'profile.html') return reply(422, { error: left[0].why });
     }
     return reply(200, { ok: true });
   }
@@ -280,7 +302,7 @@
 
   // ── Saying what was not saved, and why ───────────────────────────────────
   function tell(refused) {
-    say(`Not saved. ${[...new Set(refused.map(r => r.why))].map(w => WORDS[w] || WORDS.bad_value).join(' ')}`);
+    say(`Not saved. ${[...new Set(refused.map(r => (r.why === 'bad_value' && r.op && r.op.t === 'trip' ? 'trip_dates' : r.why)))].map(w => WORDS[w] || WORDS.bad_value).join(' ')}`);
   }
   // Stops the calendar cannot show at their own time, said once each.
   const told = new Set();

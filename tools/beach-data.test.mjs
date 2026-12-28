@@ -36,6 +36,10 @@ ops = diff(snap(), r => { r.customActs.push({ id: 'custom-1', name: 'n'.repeat(5
 ok(ops[0].set.name.length === 200 && !ops[0].set.url && ops[0].set.note === 'keep', 'too much of one thing does not cost the rest', ops[0].set.url);
 const feb = snap({ trip: { ...snap().trip, start_date: '2027-02-01', end_date: '2027-02-03' }, stops: [stop('a', '2027-02-01', 600)] });
 ops = diff(feb, r => { r.trip.startDate = '2027-03-01'; r.trip.endDate = '2027-03-03'; }); ok(ops.some(o => o.t === 'stop' && o.set.day === '2027-03-01'), 'plans go along when a trip moves to dates with the same day names', ops);
+const more = { ...feb, day_notes: [{ day: '2027-02-01', body: 'Note' }], list_items: [{ id: 'i1', list: 'take_with', day: '2027-02-02', body: 'Hat', position: 1 }] };
+ops = diff(more, r => { r.trip.startDate = '2027-03-01'; r.trip.endDate = '2027-03-03'; });
+ok(ops.some(o => o.t === 'note' && o.id === '2027-03-01' && o.text === 'Note') && ops.some(o => o.t === 'note' && o.id === '2027-02-01' && o.text === '') && ops.some(o => o.t === 'item' && o.set.day === '2027-03-02'), 'and so do notes and things to take', ops);
+ok(D.toRecord(snap({ day_notes: [{ day: '2027-11-01', body: 'Stray' }, { day: '2027-03-01', body: 'Right' }] })).dayNotes.mon1 === 'Right', 'a stray note from other dates does not hide the real one');
 rec = D.toRecord(snap({ stops: [stop('a', '2027-03-01', 600, 60, { people: ['gone'], who: 'gone' })] })); ok(rec.placed.mon1[4].attendees.includes('ana'), 'a plan of someone who left still shows');
 ok(D.toRecord(snap({ stops: [stop('a', '2027-03-01', 600, 60, { people: ['gone'], who: 'gone' })] }), true).placed.mon1[4].attendees.join() === 'gone', 'and is copied as it is');
 console.log(`${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

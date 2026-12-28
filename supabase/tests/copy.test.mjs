@@ -18,6 +18,19 @@ for (const [q, what] of [[`update public.stops set start_min = start_min + 30 wh
   sql(q); ok(check(folder, snaps()).some(t => t.wrong.length), what); load();
 }
 
+section('The check notices what tidying never knew about');
+{
+  const c = x => JSON.parse(JSON.stringify(x)), i = folder.trips.findIndex(t => t.slug === 'trip-test-2027'), odd = (what, f, note) => { const x = c(folder); f(x.trips[i], x); const r = check(x, snaps()), t = r.find(t => t.slug === 'trip-test-2027'); ok(note ? t.notes.some(n => note.test(n)) : r.some(t => t.wrong.length), what, t.wrong.slice(0, 3)); };
+  odd('someone whose id does not fit', t => { t.record.people.push({ id: 'aunt may', name: 'Aunt May' }); });
+  odd('a name only on the crew list', t => { t.record.trip.crew.push('Zelda'); });
+  odd('something else in a private file', t => { t.own[0].record.diary = ['Dear diary']; });
+  odd('more on a meal', t => { t.record.meals.mon1 = { ...t.record.meals.mon1, dinner: { items: [], cook: 'Uncle Bob' } }; });
+  odd('a list kept as an object', t => { t.record.flights = { a: { id: 'f', note: 'Window seat please' } }; });
+  odd('an idea dropped from the file\'s copy', t => { t.record.customActs.push({ id: 'custom-7777', name: 'Never copied' }); });
+  odd('a file that is not a trip', (t, x) => { x.skipped.push('mystery.json'); });
+  odd('an old shared packing list next to a private one', t => { t.record.personalLists = { ana: [{ id: 'q', text: 'Old towel' }] }; t.own.find(o => o.key === 'ana').record.packing = [{ id: 'z', html: 'Hat' }]; }, /packing list/);
+}
+
 section('Again, after people have joined');
 {
   const inv = sql(`select private.first_invite('trip-test-2027', 'ana')`), u = Math.random().toString(36).slice(2, 7);

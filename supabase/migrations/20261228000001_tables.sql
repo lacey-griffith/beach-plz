@@ -229,6 +229,10 @@ create table public.private_items (
   checked     boolean not null default false,
   position    double precision not null default 0,
   extra       public.side_pocket not null default '{}',
+  -- Set only for something that was waiting in the seat when this person sat
+  -- down: what it said then, so it can go back to waiting if they were the
+  -- wrong person. Anything they wrote themselves has none, and stays theirs.
+  handed      jsonb,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   deleted_at  timestamptz,

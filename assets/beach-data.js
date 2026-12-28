@@ -42,7 +42,7 @@
   const cleanItem = s => (typeof s === 'string' ? s.split(TAG).map((x, i) => (i % 2 ? x : clean(x))).join('') : s);
   // Never shown as markup, and a door code or a password has to stay exactly
   // what was typed.
-  const EXACT = /^(doorCode|wifi|wifiPw)(_[234])?$/;
+  const EXACT = /^(doorCode|wifi|wifiPw|notes)(_[234])?$/;
   const NOT_KEYS = ['__proto__', 'constructor', 'prototype'];
   const link = s => { const t = text(s).trim(); return /^https?:\/\/[^\s"'<>`]+$/i.test(t) ? t : ''; };
   function cleanDeep(v, k) {
@@ -219,7 +219,9 @@
     // A day with no note says so: the planner takes a day that is missing for
     // one nobody else has touched, and would drop what was typed on this phone.
     rec.dayNotes = {}; days.forEach(d => { rec.dayNotes[d.id] = ''; });
-    (snap.day_notes || []).forEach(n => { rec.dayNotes[dayId(n.day, trip)] = clean(n.body); });
+    // Two dates can share a name when a trip has moved: the one on the trip is it.
+    const inTrip = d => d >= trip.start_date && d <= trip.end_date, notes = snap.day_notes || [];
+    notes.filter(n => !inTrip(n.day)).concat(notes.filter(n => inTrip(n.day))).forEach(n => { const id = dayId(n.day, trip); if (n.body || !rec.dayNotes[id]) rec.dayNotes[id] = clean(n.body); });
     rec.flights = (snap.flights || []).map(f => Object.assign(cleanDeep(f.extra || {}), { id: f.id, date: f.flight_date || '', from: clean(f.from_place), to: clean(f.to_place), num: clean(f.num),
       dep: f.departs, arr: f.arrives, nextDay: !!f.next_day, who: f.people || [], note: clean(f.note) }));
     rec.chat = (snap.chat || []).map(c => ({ who: c.who, text: clean(c.body), ts: Date.parse(c.sent_at) }));
@@ -457,6 +459,23 @@
       const b = text((base.dayNotes || {})[d]), s = text(sent.dayNotes[d]), day = b === s ? null : dayIso(d, tripAfter(trip, sent.trip));
       if (day) ops.push({ t: 'note', id: day, text: s, base: b });
     });
+
+    // New dates that give a day's name to another date: its note, dishes and
+    // things to take go with it, as its plans do.
+    const next = tripAfter(trip, sent.trip);
+    if (next !== trip) {
+      const to = day => { const d = dayIso(dayId(day, trip), next); return d && d !== day && d >= next.start_date && d <= next.end_date && !(day >= next.start_date && day <= next.end_date) ? d : null; };
+      (snap.day_notes || []).forEach(n => {
+        const d = n.body && to(n.day); if (!d) return;
+        const typed = ops.find(o => o.t === 'note' && o.id === d); if (!typed) ops.push({ t: 'note', id: d, text: n.body, base: '' });
+        ops.push({ t: 'note', id: n.day, text: '', base: n.body });
+      });
+      (snap.list_items || []).forEach(i => {
+        const d = i.day && to(i.day); if (!d) return;
+        const have = ops.find(o => o.t === 'item' && o.id === i.id); if (have && have.del) return;
+        if (have) { if (!has(have.set, 'day')) have.set.day = d; } else ops.push({ t: 'item', id: i.id, set: { day: d } });
+      });
+    }
 
     if (Array.isArray(sent.flights)) {
       const b = byId(base.flights), s = byId(sent.flights), at = placer(snap.flights);

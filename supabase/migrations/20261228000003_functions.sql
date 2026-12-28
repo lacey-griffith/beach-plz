@@ -181,8 +181,10 @@ declare m public.trip_members;
 begin
   select * into m from public.trip_members t where t.trip_id = p_trip and t.key = p_key;
   if m.user_id is null then return; end if;
-  update public.private_items p set owner_id = null
-  where p.trip_id = p_trip and p.member_key = p_key and p.owner_id = m.user_id and p.created_at < m.claimed_at;
+  update public.private_items p set (section, body, checked, position, extra, owner_id, handed, deleted_at) =
+    (select r.section, r.body, r.checked, r.position, r.extra, null::uuid, null::jsonb, null::timestamptz
+     from jsonb_populate_record(null::public.private_items, p.handed) r)
+  where p.trip_id = p_trip and p.member_key = p_key and p.owner_id = m.user_id and p.handed is not null;
   update public.private_items p set id = 'kept-' || replace(gen_random_uuid()::text, '-', '')
   where p.trip_id = p_trip and p.member_key = p_key and p.owner_id = m.user_id;
 end $$;
@@ -527,7 +529,12 @@ begin
   where m.trip_id = i.trip_id and m.key = v_key and m.user_id is null and m.removed_at is null;
   if not found then perform private.refuse('seat_taken'); end if;
   -- The lists that were waiting in this seat become this person's alone.
-  update public.private_items p set owner_id = v_uid where p.trip_id = i.trip_id and p.member_key = v_key and p.owner_id is null;
+  update public.private_items p set owner_id = v_uid,
+    handed = jsonb_build_object('section', p.section, 'body', p.body, 'checked', p.checked, 'position', p.position, 'extra', p.extra)
+  where p.trip_id = i.trip_id and p.member_key = v_key and p.owner_id is null;
+  -- Back on the trip in another seat: their own things come along.
+  update public.private_items p set member_key = v_key where p.trip_id = i.trip_id and p.owner_id = v_uid and p.member_key <> v_key
+    and not exists (select 1 from public.private_items q where q.trip_id = p.trip_id and q.member_key = v_key and q.list = p.list and q.id = p.id);
   update private.invites x set uses = uses + 1 where x.id = i.id;
   update public.profiles p set display_name = (select m.name from public.trip_members m where m.trip_id = i.trip_id and m.key = v_key)
   where p.id = v_uid and btrim(p.display_name) = '';

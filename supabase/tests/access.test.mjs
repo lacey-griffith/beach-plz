@@ -191,6 +191,21 @@ section('Bad values');
   ok(r.slice(0, bad.length).every(x => !x.ok), 'each is refused', r); ok(r.at(-1).ok, 'and does not take the good one down with it');
   ok(!(await rpc(ben, 'trip_snapshot', { p_trip: 'not-a-uuid' })).ok, 'a nonsense trip id is refused');
 }
+section('One seat, several people');
+{
+  const S = await crewTrip(), link = () => sql(`select private.first_invite('${S.slug}', 'dev')`), mine = async w => (await rpc(w, 'my_private_items', { p_trip: S.id })).data.map(i => i.body).sort().join();
+  sql(`insert into public.private_items (trip_id, member_key, id, list, body) values ('${S.id}', 'dev', 'w1', 'packing', 'Waiting one'), ('${S.id}', 'dev', 'w2', 'packing', 'Waiting two')`);
+  let l = link(); const dev = await signUp(`d1-${S.label}@example.com`, 'correct horse', l, 'Dev'); await rpc(dev, 'redeem_invite', { p_token: l });
+  await apply(dev, S.id, [{ t: 'mine', list: 'packing', id: 'own', set: { body: 'DEV SECRET' } }, { t: 'mine', list: 'packing', id: 'w1', del: true }, { t: 'mine', list: 'packing', id: 'w2', set: { body: 'typed over' } }]);
+  for (let i = 0; i < 2; i++) { await rpc(S.ana, 'save_member', { p_trip: S.id, p_key: 'dev', p_set: { removed: true } }); await rpc(S.ana, 'save_member', { p_trip: S.id, p_key: 'dev', p_set: { removed: false } }); l = link(); await rpc(dev, 'redeem_invite', { p_token: l }); }
+  ok((await mine(dev)).includes('DEV SECRET'), 'someone who comes back finds their own things');
+  await rpc(S.ana, 'release_seat', { p_trip: S.id, p_key: 'dev' }); l = link();
+  const eve = await signUp(`e9-${S.label}@example.com`, 'correct horse', l, 'Eve'); await rpc(eve, 'redeem_invite', { p_token: l });
+  ok(await mine(eve) === 'Waiting one,Waiting two', 'the next person gets what was waiting, as it was, and nothing of theirs, however often they came and went', await mine(eve));
+  await rpc(S.ana, 'save_member', { p_trip: S.id, p_key: 'fay', p_set: { name: 'Fay' } }); l = (await rpc(S.ana, 'create_invite', { p_trip: S.id, p_key: 'fay' })).data.token; await rpc(dev, 'redeem_invite', { p_token: l });
+  ok(await mine(dev) === 'DEV SECRET', 'and in another seat they still have their own', await mine(dev));
+}
+
 section('What the deep review found');
 {
   const V = await crewTrip(), at = (id, act, start) => ({ t: 'stop', id, set: { day: '2027-03-02', start_min: start, length_min: 60, act_id: act, title: act }, people_add: ['ben'] });
