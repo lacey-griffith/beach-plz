@@ -148,9 +148,15 @@ h1{
   </svg>
 </div>
 
+<script src="assets/tripkeys.js"></script>
 <script>
-const WHO_KEY = 'portA_who';
-const ONBOARD_KEY = 'portA_onboarded';
+// Who you signed in as, and whether you have seen the picker, are remembered
+// per trip (assets/tripkeys.js) — one trip's answer should not stand in for
+// another's. TRIP is resolved just below; these read it when they are called.
+const whoTripId = () => (TRIP && TRIP.id) || TripKeys.activeTripId();
+const getWho = () => TripKeys.get('who', whoTripId());
+const rememberWho = (who) => TripKeys.set('who', who, whoTripId());
+const rememberOnboarded = () => TripKeys.set('onboarded', 'true', whoTripId());
 const PALETTE = ['#C9798A','#6FCFC4','#E8A33D','#7C9D5C','#8B7BC7','#4FA8C9','#D97D5A','#5FB89C','#C77DA8','#A8935C','#5C8FC7','#B85C6B'];
 
 // The roster comes from the active trip's crew list, so this page offers the
@@ -412,8 +418,8 @@ function askPhone(who) {
 }
 
 function choose(who) {
-  localStorage.setItem(WHO_KEY, who);
-  localStorage.setItem(ONBOARD_KEY, 'true');
+  rememberWho(who);
+  rememberOnboarded();
   window.location.href = destFor(who);
 }
 
@@ -462,12 +468,12 @@ function render() {
   el.querySelectorAll('[data-who]').forEach(b =>
     b.addEventListener('click', () => chooseGuarded(b.dataset.who)));
   el.querySelectorAll('[data-go]').forEach(b =>
-    b.addEventListener('click', () => { localStorage.setItem(ONBOARD_KEY,'true'); location.href = b.dataset.go; }));
+    b.addEventListener('click', () => { rememberOnboarded(); location.href = b.dataset.go; }));
 }
 
 // Already chose on this device \u2014 only skip the picker if that person is still
 // on this trip's roster, otherwise show it again (e.g. after switching trips).
-const saved = localStorage.getItem(WHO_KEY);
+const saved = getWho();
 if (saved && PEOPLE.some(p => p.id === saved)) {
   // Already chosen on this device: a lock is not re-asked here, because the
   // person already got past it (or set it themselves) on this device.

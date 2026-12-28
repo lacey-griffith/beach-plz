@@ -125,6 +125,7 @@ h1{font-family:'Playfair Display',serif;font-size:32px;color:var(--ocean-d);marg
   </svg>
 </div>
 
+<script src="assets/tripkeys.js"></script>
 <script>
 // Redeeming an invite link happens on its own page rather than inside the
 // planner. The planner reads its trip list synchronously at boot, and a
@@ -137,8 +138,6 @@ const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 const TOKENS_KEY = 'bp_members';
 const TRIPS_KEY = 'beachplz_trips';
 const ACTIVE_TRIP_KEY = 'beachplz_activeTrip';
-const WHO_KEY = 'portA_who';
-const ONBOARD_KEY = 'portA_onboarded';
 const COLOR_PALETTE = ['#C9798A','#6FCFC4','#E8A33D','#7C9D5C','#8B7BC7','#4FA8C9','#D97D5A','#5FB89C','#C77DA8','#A8935C','#5C8FC7','#B85C6B'];
 
 const params = new URLSearchParams(location.search);
@@ -317,9 +316,15 @@ async function finish(token, memberId) {
   // No token on the fallback path; storing a null one would look like a
   // membership this device cannot prove.
   if (token) setTokenFor(TRIP, token);
-  localStorage.setItem(WHO_KEY, memberId);
-  localStorage.setItem(ONBOARD_KEY, 'true');
   const ready = await adoptTrip(token);
+  // Who you are is remembered per trip (assets/tripkeys.js), so it is written
+  // once the trip is in this device's list and there is a trip id to hang it
+  // on — not before, or it would land on whichever trip was open until now.
+  const joined = getManifest().find(t => t.dataPath === TRIP);
+  if (joined) {
+    TripKeys.set('who', memberId, joined.id);
+    TripKeys.set('onboarded', 'true', joined.id);
+  }
   if (!ready) {
     showLoading(false);
     setStatus('Joined, but this trip has no dates saved yet. Ask whoever invited you to open it once.', true);

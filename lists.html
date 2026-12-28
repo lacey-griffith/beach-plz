@@ -379,6 +379,7 @@ body {
 </div>
 <div id="saveStatus" role="status" aria-live="polite"><span id="saveStatusText"></span></div>
 <script src="assets/merge3.js"></script>
+<script src="assets/tripkeys.js"></script>
 <div class="page">
 
   <!-- TOP ACTIONS -->
@@ -580,7 +581,7 @@ let PEOPLE = [];
 let PERSONAL_LISTS = {}; // { [personId]: [{id, section, html, checked}] }
 let MASTER_CHECKLIST = []; // [{id, text, column, checked, section}] — same shared list as the main planner
 // Auto-detected from the same device identity used on the main planner (no manual switcher here).
-let CURRENT_PERSON = localStorage.getItem('portA_who') || null;
+let CURRENT_PERSON = TripKeys.get('who', TripKeys.tripIdForDataPath(TRIP_DATA_PATH)) || null;
 
 // ── MEMBER TOKENS ─────────────────────────────────────────────────────────
 // Minted by join.html when someone claims their place from an invite link,

@@ -60,6 +60,7 @@
 })();
 </script>
 <script src="assets/merge3.js"></script>
+<script src="assets/tripkeys.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -1676,9 +1677,9 @@ let state = {
 let ui = {
   curDay: null,   // set from defaultDayId() once DAYS is known
   curFilter: 'all',
-  currentWho: localStorage.getItem('portA_who') || null,
+  currentWho: TripKeys.get('who', _activeTrip.id) || null,
   visibleIds: null, // null = "everyone" until people load; then a Set of ids
-  calView: localStorage.getItem('portA_calView') || 'all',
+  calView: TripKeys.get('calView', _activeTrip.id) || 'all',
   pendingAct: null,
   lastEtag: null,
   pollTimer: null,
@@ -1770,13 +1771,13 @@ function ensureVisibleIds() {
   const allIds = state.people.map(p => p.id);
   if (!ui.visibleIds) {
     let saved = null;
-    try { saved = JSON.parse(localStorage.getItem('portA_visibleIds') || 'null'); } catch {}
+    try { saved = JSON.parse(TripKeys.get('visibleIds', _activeTrip.id) || 'null'); } catch {}
     ui.visibleIds = new Set(saved && saved.length ? saved.filter(id => allIds.includes(id)) : allIds);
   }
   // Always keep newly-added people visible by default
-  allIds.forEach(id => { if (!ui.visibleIds.has(id) && !localStorage.getItem('portA_visibleIds')) ui.visibleIds.add(id); });
+  allIds.forEach(id => { if (!ui.visibleIds.has(id) && !TripKeys.get('visibleIds', _activeTrip.id)) ui.visibleIds.add(id); });
 }
-function saveVisibleIds() { localStorage.setItem('portA_visibleIds', JSON.stringify([...ui.visibleIds])); }
+function saveVisibleIds() { TripKeys.set('visibleIds', JSON.stringify([...ui.visibleIds]), _activeTrip.id); }
 
 // ── HELPERS ───────────────────────────────────────────────────────
 function allActs() {
@@ -2301,7 +2302,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 function setWho(who, { persist = true } = {}) {
   ui.currentWho = who;
   if (persist) {
-    if (who) localStorage.setItem('portA_who', who); else localStorage.removeItem('portA_who');
+    if (who) TripKeys.set('who', who, _activeTrip.id); else TripKeys.remove('who', _activeTrip.id);
   }
   document.body.classList.toggle('has-active', !!who);
   document.body.style.setProperty('--active-c', who ? personColor(who) : 'var(--ocean)');
@@ -2446,10 +2447,10 @@ function renderLoginGate() {
     </button>`;
 }
 function maybeShowLoginGate() {
-  if (localStorage.getItem('portA_onboarded')) return;
-  if (localStorage.getItem('portA_who')) {
+  if (TripKeys.get('onboarded', _activeTrip.id)) return;
+  if (TripKeys.get('who', _activeTrip.id)) {
     // Returning user from before the login gate existed — don't block them.
-    localStorage.setItem('portA_onboarded', 'true');
+    TripKeys.set('onboarded', 'true', _activeTrip.id);
     return;
   }
   renderLoginGate();
@@ -2458,7 +2459,7 @@ function maybeShowLoginGate() {
 
 function setCalView(view) {
   ui.calView = view;
-  localStorage.setItem('portA_calView', view);
+  TripKeys.set('calView', view, _activeTrip.id);
   const el = document.getElementById('mCalView'); if (el) el.checked = view === 'all';
   renderCalendar();
 }
@@ -4854,7 +4855,7 @@ window.addEventListener('resize', () => {
 // ── LOGIN GATE ────────────────────────────────────────────────────
 function completeLogin(who) {
   setWho(who);
-  localStorage.setItem('portA_onboarded', 'true');
+  TripKeys.set('onboarded', 'true', _activeTrip.id);
   document.getElementById('loginGate').style.display = 'none';
 }
 

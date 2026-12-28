@@ -205,10 +205,10 @@ h2.sec {
 
 </div>
 
+<script src="assets/tripkeys.js"></script>
 <script>
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 const TRIPS_KEY = 'beachplz_trips';
-const WHO_KEY = 'portA_who';
 const TOKENS_KEY = 'bp_members';
 
 const $ = (id) => document.getElementById(id);
@@ -252,7 +252,7 @@ function fmtRange(a, b) {
 
 // Who the page is about: ?who= wins, else whoever is remembered on this device.
 const askedFor = new URLSearchParams(location.search).get('who');
-const remembered = localStorage.getItem(WHO_KEY) || null;
+const remembered = TripKeys.get('who') || null;
 // The planner links here with your own id in ?who=, so honour it only when it
 // agrees with this device. Anything else falls back to whoever is signed in.
 let WHO = (askedFor && (!remembered || askedFor === remembered)) ? askedFor : remembered;
@@ -301,7 +301,7 @@ function rosterOf(record, entry) {
 // A PIN is a latch against someone tapping your name on a shared device. It
 // is not protection from anyone willing to open devtools, and the card says
 // so rather than letting the padlock imply more than it delivers.
-const ME = localStorage.getItem(WHO_KEY) || null;
+const ME = TripKeys.get('who') || null;
 
 async function pinHash(pin, personId, tripId) {
   const data = new TextEncoder().encode(`bp1:${tripId}:${personId}:${String(pin)}`);
