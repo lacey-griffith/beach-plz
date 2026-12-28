@@ -181,7 +181,8 @@
       if (!has) {
         trips.push(CURRENT_TRIP);
         localStorage.setItem(TRIPS_KEY, JSON.stringify(trips));
-        localStorage.setItem(ACTIVE_KEY, CURRENT_TRIP.id);
+        // Not over a trip that a link opened a moment ago: that is the one asked for.
+        if (!global.bpOpenedByLink) localStorage.setItem(ACTIVE_KEY, CURRENT_TRIP.id);
       }
       localStorage.setItem(OFFERED_KEY, JSON.stringify(offered.concat(CURRENT_TRIP.id)));
       return !has;

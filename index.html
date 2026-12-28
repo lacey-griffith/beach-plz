@@ -51,6 +51,7 @@
     localStorage.setItem('beachplz_pendingJoin', meta.dataPath);
     // Read once the trip has loaded: see maybeRouteToJoin().
     localStorage.setItem('beachplz_joinVia', meta.dataPath);
+    window.bpOpenedByLink = true;   // assets/tripkeys.js: leave this trip open
   } catch (e) {
     console.warn('Could not read that trip link:', e);
   }
@@ -60,6 +61,8 @@
 })();
 </script>
 <script src="assets/merge3.js"></script>
+<script src="assets/stops.js"></script>
+<script src="assets/pending.js"></script>
 <script src="assets/tripkeys.js"></script>
 <script src="assets/fresh.js"></script>
 <style>
@@ -203,6 +206,9 @@ body {
 .ac-rate-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--sand-d); color: var(--muted); font-size: 11px; line-height: 1.35; }
 .ac-add { width: 34px; height: 34px; border-radius: 999px; background: var(--teal); color: #fff; border: none; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: background .12s; }
 .ac-add:hover { background: var(--teal-hover); }
+.hidden-ideas { margin-top: 12px; }
+.hidden-ideas summary { padding: 12px 4px; min-height: 44px; font-size: 13px; font-weight: 800; color: var(--ocean-d); cursor: pointer; }
+.hidden-ideas .ideas-below-more { width: auto; margin: 0; padding: 0 14px; flex-shrink: 0; }
 .ac-del { width: 34px; height: 34px; border-radius: 999px; background: #fffdf7; color: #b0806f; border: 1.5px solid var(--sand-d); font-size: 15px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: all .12s; }
 .ac-del:hover { border-color: var(--coral); color: var(--coral-d); background: #fffdf7; }
 
@@ -499,10 +505,17 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 /* ── TOAST ── */
 .toast-c { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 9999; display: flex; flex-direction: column; gap: 5px; pointer-events: none; width: 90%; max-width: 320px; }
 .toast { padding: 9px 14px; border-radius: 9px; font-size: 12px; font-weight: 700; color: #fff; animation: toast-in .18s ease; text-align: center; font-family: var(--font-body); }
+.toast-action { pointer-events: auto; display: inline-block; margin: -4px -6px -4px 10px; min-height: 40px; padding: 0 16px; border: 1.5px solid rgba(255,255,255,.85); border-radius: 999px; background: rgba(255,255,255,.18); color: #fff; font: inherit; cursor: pointer; }
 .toast-w { background: var(--coral); }
 .toast-e { background: #C0392B; }
 .toast-s { background: var(--teal); }
 @keyframes toast-in { from { transform: translateY(-20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* ── NOT SAVED YET ── */
+.unsaved-bar { position: fixed; left: 12px; right: 88px; bottom: 22px; z-index: 380; display: flex; align-items: center; gap: 10px; max-width: 420px; padding: 8px 8px 8px 14px; border-radius: 14px; background: #fff6e6; color: #6b4a12; border: 1.5px solid #e3b663; box-shadow: 0 6px 20px rgba(27,60,70,.2); font-size: 12.5px; font-weight: 700; line-height: 1.35; }
+.unsaved-bar[hidden] { display: none; }
+.unsaved-bar span { flex: 1 1 auto; }
+.unsaved-bar button { flex: 0 0 auto; min-height: 40px; padding: 0 14px; border: none; border-radius: 10px; background: #8a5a10; color: #fff; font: inherit; cursor: pointer; }
 
 /* ── AMBIENT OCEAN ANIMATION LAYER ── */
 @keyframes pulseDot { 0%,100% { opacity: 1; } 50% { opacity: .4; } }
@@ -1387,6 +1400,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
 <!-- TOAST -->
 <div class="toast-c" id="toastContainer"></div>
+<div class="unsaved-bar" id="unsavedBar" role="status" hidden><span>Not saved yet. It's kept on this phone and will save when you have signal.</span><button type="button" onclick="saveBin()">Try now</button></div>
 
 <script>
 'use strict';
@@ -1582,11 +1596,13 @@ function tripMeta() {
     address: t.address, startDate: t.startDate, endDate: t.endDate,
     crew: Array.isArray(t.crew) ? t.crew : [], actsKey: t.actsKey || null,
     days: t.days,
+    ...(t.datesAt ? { datesAt: t.datesAt } : {}),
   };
 }
 // Only ever fills gaps, except for the plain text fields, which follow the
-// record. Days and dates are left alone once set: changing them under a live
-// session would point the calendar at days its placed data doesn't use.
+// record, and the dates when someone has changed them in Trip Settings since
+// (`datesAt` says when). New dates mean new days, which only a reload can
+// draw, so the page reloads itself once nobody is in the middle of anything.
 function adoptTripMeta(meta) {
   if (!meta || typeof meta !== 'object') return;
   const manifest = getTripManifest();
@@ -1599,10 +1615,25 @@ function adoptTripMeta(meta) {
   for (const key of ['startDate', 'endDate']) {
     if (meta[key] && !t[key]) { t[key] = meta[key]; changed = true; }
   }
+  if (Number(meta.datesAt) > (Number(t.datesAt) || 0) && meta.startDate && meta.endDate
+      && new Date(meta.endDate) >= new Date(meta.startDate)) {
+    const moved = t.startDate !== meta.startDate || t.endDate !== meta.endDate;
+    t.datesAt = Number(meta.datesAt);
+    changed = true;
+    if (moved) {
+      t.startDate = meta.startDate; t.endDate = meta.endDate;
+      t.days = generateTripDays(meta.startDate, meta.endDate);
+      setTimeout(reloadForNewDates, 1500);
+    }
+  }
   if ((!t.crew || !t.crew.length) && Array.isArray(meta.crew) && meta.crew.length) { t.crew = meta.crew; changed = true; }
   if (!t.actsKey && meta.actsKey) { t.actsKey = meta.actsKey; changed = true; }
   if ((!t.days || !t.days.length) && Array.isArray(meta.days) && meta.days.length) { t.days = meta.days; changed = true; }
   if (changed) saveTripManifest(manifest);
+}
+function reloadForNewDates() {
+  if (isMidTask() || _unsaved || _savePromise) { setTimeout(reloadForNewDates, 4000); return; }
+  location.reload();
 }
 applyTheme(_activeTrip.theme || DEFAULT_THEME);
 renderAmbient((_activeTrip.theme && THEMES[_activeTrip.theme] && !THEMES[_activeTrip.theme].locked) ? _activeTrip.theme : DEFAULT_THEME);
@@ -1731,41 +1762,41 @@ const ACTS_PORT_A = [
 // synced record, not in source.
 const ACTS_HAWAII = [
   // Travel \u2014 fill in flight numbers and times per trip
-  {id:'hi-fly-out',e:'\\u2708\\uFE0F',name:'Flight out',type:'travel',dur:9,cost:0,cl:[],
+  {id:'hi-fly-out',e:'\u2708\uFE0F',name:'Flight out',type:'travel',dur:9,cost:0,cl:[],
    n:'Add the flight numbers and times in this activity\'s notes.'},
-  {id:'hi-fly-inter',e:'\\u2708\\uFE0F',name:'Inter-island flight',type:'travel',dur:2,cost:0,cl:[],
-   n:'Hopping between islands \\u00b7 add the details in the notes.'},
-  {id:'hi-fly-home',e:'\\u2708\\uFE0F',name:'Flight home',type:'travel',dur:3,cost:0,cl:[],
+  {id:'hi-fly-inter',e:'\u2708\uFE0F',name:'Inter-island flight',type:'travel',dur:2,cost:0,cl:[],
+   n:'Hopping between islands \u00b7 add the details in the notes.'},
+  {id:'hi-fly-home',e:'\u2708\uFE0F',name:'Flight home',type:'travel',dur:3,cost:0,cl:[],
    n:'Add the flight numbers and times in this activity\'s notes.'},
   // Car
-  {id:'hi-car-pickup',e:'\\uD83D\\uDE97',name:'Rental car pick up',type:'drive',dur:1,cost:0,cl:[],
+  {id:'hi-car-pickup',e:'\uD83D\uDE97',name:'Rental car pick up',type:'drive',dur:1,cost:0,cl:[],
    n:'Keep the booking reference in the notes, not in the name.'},
-  {id:'hi-car-return',e:'\\uD83D\\uDE97',name:'Return rental car',type:'drive',dur:1,cost:0,cl:[],
+  {id:'hi-car-return',e:'\uD83D\uDE97',name:'Return rental car',type:'drive',dur:1,cost:0,cl:[],
    n:'Allow time to refuel before you drop it off.'},
   // Lodging
-  {id:'hi-checkin',e:'\\uD83C\\uDFE0',name:'Check in',type:'other',dur:2,cost:0,cl:[],
+  {id:'hi-checkin',e:'\uD83C\uDFE0',name:'Check in',type:'other',dur:2,cost:0,cl:[],
    n:'Unpack, claim beds. Address and door code go on the house card.'},
-  {id:'hi-checkout',e:'\\uD83C\\uDFE0',name:'Check out',type:'other',dur:2,cost:0,cl:[],
+  {id:'hi-checkout',e:'\uD83C\uDFE0',name:'Check out',type:'other',dur:2,cost:0,cl:[],
    n:'Pack up, tidy, leave on time.'},
   // Oahu
-  {id:'hi-luau',e:'\\uD83D\\uDD25',name:'Luau',type:'food',dur:4,cost:0,cl:[],
-   n:'Book ahead \\u00b7 check the price when you book',
+  {id:'hi-luau',e:'\uD83D\uDD25',name:'Luau',type:'food',dur:4,cost:0,cl:[],
+   n:'Book ahead \u00b7 check the price when you book',
    addr:'Oahu, HI'},
-  {id:'hi-pcc',e:'\\uD83D\\uDDFF',name:'Polynesian Cultural Center',type:'other',dur:6,cost:0,cl:[],
+  {id:'hi-pcc',e:'\uD83D\uDDFF',name:'Polynesian Cultural Center',type:'other',dur:6,cost:0,cl:[],
    n:'Check opening days and ticket price before booking',
    addr:'Polynesian Cultural Center, Laie, HI'},
-  {id:'hi-waimea',e:'\\uD83C\\uDF3A',name:'Waimea Valley Botanical Gardens',type:'nature',dur:3,cost:0,cl:[],
-   n:'North Shore \\u00b7 check hours and entry fee',
+  {id:'hi-waimea',e:'\uD83C\uDF3A',name:'Waimea Valley Botanical Gardens',type:'nature',dur:3,cost:0,cl:[],
+   n:'North Shore \u00b7 check hours and entry fee',
    addr:'Waimea Valley, Haleiwa, HI'},
-  {id:'hi-haleiwa',e:'\\uD83C\\uDFC4',name:'Haleiwa',type:'beach',dur:4,cost:0,cl:[],
+  {id:'hi-haleiwa',e:'\uD83C\uDFC4',name:'Haleiwa',type:'beach',dur:4,cost:0,cl:[],
    n:'Surf town on the North Shore',
    addr:'Haleiwa, HI'},
-  {id:'hi-beach',e:'\\uD83C\\uDFD6\\uFE0F',name:'Beach day',type:'beach',dur:4,cost:0,cl:[],
+  {id:'hi-beach',e:'\uD83C\uDFD6\uFE0F',name:'Beach day',type:'beach',dur:4,cost:0,cl:[],
    n:'Drop it wherever it fits.'},
   // Big Island
-  {id:'hi-volcano',e:'\\uD83C\\uDF0B',name:'Volcano National Park',type:'nature',dur:6,cost:0,cl:[],
-   n:'Big Island \\u00b7 check park hours and entry fee before you go',
-   addr:'Hawai\\u02BBi Volcanoes National Park, HI'},
+  {id:'hi-volcano',e:'\uD83C\uDF0B',name:'Volcano National Park',type:'nature',dur:6,cost:0,cl:[],
+   n:'Big Island \u00b7 check park hours and entry fee before you go',
+   addr:'Hawai\u02BBi Volcanoes National Park, HI'},
 ];
 
 const ACT_LIBRARIES = { 'port-a': ACTS_PORT_A, 'hawaii': ACTS_HAWAII };
@@ -1915,7 +1946,8 @@ function allActs() {
   const base = baseActsForTrip();
   return [...base.filter(a => !state.hiddenBase.includes(a.id)), ...state.customActs];
 }
-function getAct(id) { return allActs().find(a => a.id === id); }
+// Hiding an idea takes it off the ideas list, not off the days it is already on.
+function getAct(id) { return allActs().find(a => a.id === id) || baseActsForTrip().find(a => a.id === id); }
 function isDesktop() { return window.innerWidth >= 768; }
 function slotH() { return isDesktop() ? SLOT_H_DESKTOP : SLOT_H_MOBILE; }
 
@@ -1985,6 +2017,9 @@ function mealEventsFor(dayId, mealKey) {
   return out.sort((a, b) => a.slot - b.slot);
 }
 function setEventMeal(dayId, slot, mealKey) {
+  const at = detailStop(dayId, slot);
+  if (!at) return;
+  ({ dayId, slot } = at);
   const entry = state.placed[dayId] && state.placed[dayId][slot];
   const act = entry && getAct(entry.actId);
   if (!act) return;
@@ -2027,6 +2062,11 @@ function openDirections(entry, act) {
 // and it travels with the event when its time changes.
 function isEventDone(entry) { return !!(entry && entry.done === true); }
 function setEventDone(dayId, slot, on, reopen = false) {
+  if (reopen) {   // from the details window, which may have been open a while
+    const at = detailStop(dayId, slot);
+    if (!at) return;
+    ({ dayId, slot } = at);
+  }
   const entry = state.placed[dayId] && state.placed[dayId][slot];
   const act = entry && getAct(entry.actId);
   if (!act) return;
@@ -2042,6 +2082,9 @@ function doneBtnHtml(cls, entry, name) {
   return `<button type="button" class="${cls}" aria-pressed="${on}" aria-label="${escAttr(on ? `${name} is done. Tap to undo.` : `Mark ${name} done`)}"><i aria-hidden="true">✓</i></button>`;
 }
 function setEventDriving(dayId, slot, on) {
+  const at = detailStop(dayId, slot);
+  if (!at) return;
+  ({ dayId, slot } = at);
   const entry = state.placed[dayId] && state.placed[dayId][slot];
   const act = entry && getAct(entry.actId);
   if (!act) return;
@@ -2114,13 +2157,15 @@ function entryExtras(entry) {
 
 // assets/fresh.js reloads the page when a newer version has been published,
 // but never across something a person is in the middle of.
-window.beachBusy = function () {
-  if (_unsaved || _savePromise) return true;
+window.beachBusy = function () { return !!(_unsaved || _savePromise) || isMidTask(); };
+function isMidTask() {
+  if (_drag || isTypingInBoard()) return true;
+  if ([...document.querySelectorAll('.dinner-add-input')].some(el => el.value.trim())) return true;
   if (document.getElementById('sheetOverlay')?.classList.contains('on')) return true;
   if (document.querySelector('.jelly-overlay')) return true;
   return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal']
     .some(id => { const el = document.getElementById(id); return !!el && el.style.display !== 'none'; });
-};
+}
 
 // A day's id is 'wed' on Port Aransas and 'sat26' on every trip generated
 // since. The closed-day dropdown only ever stored the weekday, so comparing it
@@ -2134,6 +2179,11 @@ function isClosed(actId, dayId) {
   if (!cl || !cl.length) return false;
   const wd = dayWeekday(dayId);
   return cl.some(c => dayWeekday(c) === wd);
+}
+
+const WEEKDAYS = { sun: 'Sun', mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat' };
+function closedDayNames(cl) {
+  return [...new Set((cl || []).map(d => WEEKDAYS[dayWeekday(d)]).filter(Boolean))].join(', ');
 }
 
 function isUsed(actId) {
@@ -2183,6 +2233,9 @@ function setSyncState(s) {
   const lbl = document.getElementById('slbl');
   if (dot) dot.className = 'sdot' + (s === 'busy' ? ' busy' : s === 'err' ? ' err' : '');
   if (lbl) lbl.textContent = s === 'busy' ? 'Saving...' : s === 'err' ? 'Sync error' : 'Live · synced';
+  // Only for a change that is still waiting. Failing to refresh loses nothing.
+  const bar = document.getElementById('unsavedBar');
+  if (bar && s !== 'busy') bar.hidden = !(s === 'err' && _unsaved);
 }
 
 // ── SAVING WITHOUT OVERWRITING EACH OTHER ─────────────────────────
@@ -2250,20 +2303,82 @@ function buildPayload() {
 // Folds a copy of the record from the server into this page. Whatever was
 // changed here since the last one is kept on top. Returns true when showing
 // it meant repairing or extending it, which the caller follows with a save.
+let _bootSnap = null;      // the planner's fields before the trip had loaded
+let _mergeNews = [];       // things the merge had to move, to tell the person about
+function unsentName() { return `planner:${DATA_PATH}`; }
+// A visit that never managed to load the trip keeps its changes under a name of
+// its own, so they do not replace what an earlier visit is still holding.
+const EARLY_NAME = `${unsentName()}#${Date.now()}`;
+function keepUnsent() {
+  if (_snap) BeachPending.keep(unsentName(), withoutTrip(_snap), withoutTrip(plannerFields()));
+  else if (_bootSnap) BeachPending.keep(EARLY_NAME, withoutTrip(_bootSnap), withoutTrip(plannerFields()));
+}
+function clearUnsent() { BeachPending.names(unsentName()).forEach(BeachPending.clear); }
+function withoutTrip(f) { const o = Object.assign({}, f); delete o.trip; return o; }
+
+// merge3 for the planner's fields, with the calendar merged stop by stop
+// (assets/stops.js) and a note both people wrote in kept from both.
+function mergePlanner(base, mine, theirs) {
+  const out = BeachMerge.merge3(base, mine, theirs);
+  if (base.placed && mine.placed && theirs.placed) {
+    const r = BeachStops.merge(base.placed, mine.placed, theirs.placed, TOTAL_SLOTS);
+    out.placed = r.placed;
+    // Put aside by one person while another changed it: it stays on its day,
+    // so it is not also waiting in the ideas list.
+    const shelf = out.shelved && typeof out.shelved === 'object' ? out.shelved : (out.shelved = {});
+    r.kept.forEach(k => { const sh = shelf[k.actId]; if (sh && sh.from === k.day && Number(sh.fromSlot) === k.slot) delete shelf[k.actId]; });
+    r.homeless.forEach(({ stop }) => { if (!shelf[stop.actId]) shelf[stop.actId] = shelfCopy(stop.data, stop.span, stop.day, stop.slot); });
+    // An activity deleted by one person while another put it on a day is kept.
+    // Without it the stop would be there but invisible, holding its time.
+    const known = new Set((out.customActs || []).map(a => a.id));
+    BeachStops.read(out.placed).forEach(st => {
+      if (known.has(st.actId)) return;
+      const act = [...(mine.customActs || []), ...(theirs.customActs || []), ...(base.customActs || [])].find(a => a && a.id === st.actId);
+      if (act) { out.customActs = (out.customActs || []).concat(BeachMerge.clone(act)); known.add(st.actId); }
+    });
+    const nameOf = st => (st.data.override && st.data.override.name) || (out.customActs || []).concat(baseActsForTrip()).find(a => a.id === st.actId)?.name || 'A stop';
+    const dayOf = id => DAYS.find(d => d.id === id)?.name || 'that day';
+    r.bumped.forEach(({ stop, from }) => _mergeNews.push(`${slotToTime(from)} on ${dayOf(stop.day)} was just taken, so ${nameOf(stop)} is at ${slotToTime(stop.slot)}.`));
+    r.homeless.forEach(({ stop }) => _mergeNews.push(`${dayOf(stop.day)} just filled up, so ${nameOf(stop)} is back in ideas.`));
+  }
+  const bn = base.dayNotes || {}, mn = mine.dayNotes || {}, tn = theirs.dayNotes || {};
+  Object.keys(mn).forEach(day => {
+    const b = String(bn[day] || ''), m = String(mn[day] || ''), t = String(tn[day] || '');
+    if (m === b || t === b || m === t || !m.trim() || !t.trim()) return;
+    out.dayNotes[day] = m.includes(t) ? m : t.includes(m) ? t : `${t}\n${m}`;
+  });
+  return out;
+}
+
 function absorbRemote(theirsRaw, sha) {
   const first = !_snap;
-  const mineNow = first ? null : BeachMerge.clone(plannerFields());
+  const mineNow = BeachMerge.clone(plannerFields());
   const mineRest = first ? null : withoutPlannerKeys(_fullRecord);
 
-  const needsSave = applyRecordToState(BeachMerge.clone(theirsRaw));
+  let needsSave = applyRecordToState(BeachMerge.clone(theirsRaw));
   const theirsNow = BeachMerge.clone(plannerFields());
 
   if (first) {
     _fullRecord = BeachMerge.clone(theirsRaw);
+    // Anything an earlier visit could not send, oldest first, and then
+    // anything added before the trip had finished loading, goes on top of what
+    // just arrived.
+    BeachPending.names(unsentName()).filter(n => n !== EARLY_NAME).forEach(name => {
+      const unsent = BeachPending.read(name);
+      if (!unsent) return;
+      const now = withoutTrip(BeachMerge.clone(plannerFields()));
+      const merged = mergePlanner(Object.assign(BeachMerge.clone(now), unsent.base), Object.assign(BeachMerge.clone(now), unsent.mine), now);
+      if (!BeachMerge.deepEqual(merged, now)) { setPlannerFields(merged); needsSave = true; }
+      else BeachPending.clear(name);
+    });
+    if (_bootSnap && !BeachMerge.deepEqual(withoutTrip(_bootSnap), withoutTrip(mineNow))) {
+      setPlannerFields(mergePlanner(_bootSnap, mineNow, BeachMerge.clone(plannerFields())));
+      needsSave = true;
+    }
   } else {
     // All three are in the shape this page keeps them in, so the only
     // differences between _snap and mineNow are edits made here.
-    setPlannerFields(BeachMerge.merge3(_snap, mineNow, theirsNow));
+    setPlannerFields(mergePlanner(_snap, mineNow, theirsNow));
     const rest = BeachMerge.merge3(withoutPlannerKeys(_baseRaw), mineRest, withoutPlannerKeys(theirsRaw));
     const next = {};
     PLANNER_KEYS.forEach(k => { if (theirsRaw[k] !== undefined) next[k] = BeachMerge.clone(theirsRaw[k]); });
@@ -2281,6 +2396,7 @@ function absorbRemote(theirsRaw, sha) {
 function saveBin() {
   _saveWanted = true;
   _unsaved = true;
+  keepUnsent();
   if (!_savePromise) {
     _savePromise = (async () => {
       try {
@@ -2343,7 +2459,8 @@ async function saveOnce() {
       }
     }
   } catch { ok = false; }
-  if (ok && !_saveWanted) _unsaved = false;
+  if (ok && !_saveWanted) { _unsaved = false; clearUnsent(); }
+  else keepUnsent();
   setSyncState(ok ? 'ok' : 'err');
 }
 
@@ -2398,7 +2515,7 @@ function repairSpanCorruption() {
   DAYS.forEach(d => {
     const dayPlaced = state.placed[d.id];
     if (!dayPlaced) return;
-    const rebuilt = {};
+    const rebuilt = {}, crowded = [];
     Object.keys(dayPlaced)
       .map(Number)
       .filter(s => dayPlaced[s] && dayPlaced[s].isStart)
@@ -2407,10 +2524,22 @@ function repairSpanCorruption() {
         const entry = dayPlaced[s];
         const span = Math.max(1, entry.span || 1);
         for (let i = s; i < s + span; i++) {
-          if (rebuilt[i]) return; // overlapping starts — first one wins, don't clobber
+          // Overlapping starts: the first keeps its time. A second copy of the
+          // same activity is the old resize bug's leftovers; a different one is
+          // a real stop, and finds another time below.
+          if (rebuilt[i]) { if (rebuilt[i].actId !== entry.actId && i === s) crowded.push({ s, entry }); return; }
           rebuilt[i] = { actId: entry.actId, isStart: i === s, span, who: entry.who, attendees: entry.attendees, ...entryExtras(entry) };
         }
       });
+    crowded.forEach(({ s, entry }) => {
+      const span = Math.max(1, entry.span || 1);
+      const to = BeachStops.nextFree(rebuilt, s, span, TOTAL_SLOTS);
+      if (to === null) {
+        if (!shelvedFor(entry.actId)) state.shelved[entry.actId] = shelfCopy({ who: entry.who, attendees: entry.attendees, ...entryExtras(entry) }, span, d.id, s);
+        return;
+      }
+      for (let i = to; i < to + span; i++) rebuilt[i] = { actId: entry.actId, isStart: i === to, span, who: entry.who, attendees: entry.attendees, ...entryExtras(entry) };
+    });
     const oldKeys = Object.keys(dayPlaced).sort().join(',');
     const newKeys = Object.keys(rebuilt).sort().join(',');
     if (oldKeys !== newKeys || JSON.stringify(dayPlaced) !== JSON.stringify(rebuilt)) {
@@ -2435,7 +2564,12 @@ function applyRecordToState(record) {
     if (incomingCount === 0 && localCount > 0) {
       console.warn('Skipped suspicious empty sync read — kept local calendar data.');
     } else {
-      DAYS.forEach(d => { state.placed[d.id] = record.placed[d.id] || {}; });
+      // Days outside this phone's dates are carried along untouched. Leaving
+      // them out would delete them for everyone at the next save.
+      const placed = {};
+      Object.keys(record.placed).forEach(id => { placed[id] = record.placed[id] || {}; });
+      DAYS.forEach(d => { if (!placed[d.id]) placed[d.id] = {}; });
+      state.placed = placed;
     }
   }
   if (record.customActs) state.customActs = record.customActs;
@@ -2443,6 +2577,7 @@ function applyRecordToState(record) {
   if (record.condoInfo)  mergeCondoInfo(record.condoInfo);
   if (record.meals) {
     migrateSnacks(record.meals);
+    Object.keys(record.meals).forEach(id => { if (record.meals[id]) state.meals[id] = record.meals[id]; });
     DAYS.forEach(d => {
       state.meals[d.id] = record.meals[d.id] || state.meals[d.id] || newDayMeals();
     });
@@ -2469,6 +2604,17 @@ function applyRecordToState(record) {
     // Port A is left exactly as recorded: it is a finished trip, and widening
     // its roster would write three new people into the shared file for nothing.
     if (_activeTrip.id !== 'port-a-2026') {
+      // Someone who joined from an invite link is in `members` until they are
+      // on the roster too. Off it, their own stops show on nobody's calendar.
+      (Array.isArray(record.members) ? record.members : []).forEach(m => {
+        const name = String((m && m.name) || '').trim();
+        if (!m || !m.id || !name || !m.claimedAt) return;
+        if (state.people.some(p => p.id === m.id || String(p.name || '').trim().toLowerCase() === name.toLowerCase())) return;
+        const used = new Set(state.people.map(p => (p.color || '').toLowerCase()));
+        const color = m.color || COLOR_PALETTE.find(c => !used.has(c.toLowerCase())) || COLOR_PALETTE[state.people.length % COLOR_PALETTE.length];
+        state.people = state.people.concat({ id: m.id, name, color });
+        needsSave = true;
+      });
       const withCrew = crewToPeople(_activeTrip.crew, state.people);
       if (withCrew.length !== state.people.length) { state.people = withCrew; needsSave = true; }
     }
@@ -2492,7 +2638,19 @@ function renderRemote() {
   ensureVisibleIds();
   updateFilterLabels();
   updateChatPlaceholder();
+  // Typed but not added yet: the redraw replaces the boxes, so carry it over.
+  const boxes = () => [...document.querySelectorAll('.dinner-add-input')].map(el => {
+    const row = el.parentElement, day = el.closest('[data-take-with]');
+    return { el, key: el.id || `tw-${day ? day.dataset.takeWith : ''}`, sel: row && row.querySelector('select') };
+  });
+  const drafts = boxes().filter(b => b.el.value).map(b => ({ key: b.key, text: b.el.value, meal: b.sel && b.sel.value }));
   renderAll();
+  if (drafts.length) boxes().forEach(b => {
+    const d = drafts.find(x => x.key === b.key);
+    if (!d) return;
+    b.el.value = d.text;
+    if (b.sel && d.meal) b.sel.value = d.meal;
+  });
   Chat.renderMessages();
 }
 
@@ -2517,7 +2675,8 @@ function maybeRouteToJoin() {
 // if it changed what is on screen, and send anything it left us owing.
 function takeRemote(record, sha) {
   const first = !_snap;
-  const before = first ? null : BeachMerge.clone(plannerFields());
+  const shown = () => ({ ...plannerFields(), flights: _fullRecord && _fullRecord.flights, ratings: state.ratings });
+  const before = first ? null : BeachMerge.clone(shown());
   const prevChatLen = state.chat.length;
   const needsSave = absorbRemote(record || {}, sha);
   if (first && maybeRouteToJoin()) return;
@@ -2527,12 +2686,13 @@ function takeRemote(record, sha) {
       document.getElementById('chatFab')?.classList.add('has-unread');
     }
   }
-  if (first || !BeachMerge.deepEqual(before, plannerFields())) {
+  if (first || !BeachMerge.deepEqual(before, shown())) {
     // A redraw in the middle of a drag would swap the cards out from under
     // the finger, so it waits for the drop, as it waits for typing.
     if (!first && (isTypingInBoard() || _drag)) _renderPending = true;
     else renderRemote();
   }
+  _mergeNews.splice(0).forEach(msg => toast(msg, 'w', 6000));
   maybeShowLoginGate();
   // A save already running sends the state as it is now, repairs included.
   if ((needsSave || (first && tripDirty())) && !_savePromise) saveBin();
@@ -2591,9 +2751,24 @@ document.addEventListener('focusout', () => {
 
 function startPolling() {
   clearInterval(ui.pollTimer);
-  ui.pollTimer = setInterval(() => { if (!document.hidden) refreshFromRemote(); }, 20000);
+  ui.pollTimer = setInterval(() => { if (!document.hidden) { followToday(); refreshFromRemote(); } }, 20000);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshFromRemote(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { followToday(); refreshFromRemote(); } });
+window.addEventListener('online', () => refreshFromRemote());
+window.addEventListener('pageshow', () => followToday());
+
+// A planner left open overnight kept showing yesterday, and put new stops
+// there. Once the date changes it moves on to today, unless the person had
+// gone to look at some other day or is in the middle of something.
+let _today = null;
+function followToday() {
+  const now = defaultDayId();
+  if (_today === null) { _today = now; return; }
+  if (now === _today || isMidTask()) return;
+  const wasOnIt = ui.curDay === _today;
+  _today = now;
+  if (wasOnIt) { ui.curDay = now; renderAll(); }
+}
 
 // ── WHO ───────────────────────────────────────────────────────────
 // `persist: false` is for the call on boot, which is only applying what is
@@ -2723,11 +2898,12 @@ function submitAccount() {
   ui.visibleIds.add(person.id);
   saveVisibleIds();
   updateFilterLabels();
-  toast(`Welcome, ${name}!`, 's');
   if (_acctContext === 'onboard') {
+    toast(`Welcome, ${name}!`, 's');
     completeLogin(person.id);
   } else {
-    setWho(person.id);
+    // Adding someone else does not make this phone theirs.
+    toast(`${name} is on the trip`, 's');
     renderCalendar();
   }
 }
@@ -2891,17 +3067,21 @@ function ratingDetailHtml(actId) {
 function buildActCard(a, forSheet = false, opts = {}) {
   const used = isUsed(a.id);
   const closed = isClosed(a.id, ui.curDay);
+  // Moved back from a day, it shows the name and length it had there.
+  const kept = daysWithAct(a.id).length ? null : shelvedFor(a.id);
+  const name = kept ? getEffective(kept, a).name : a.name;
+  const dur = kept && Number(kept.span) >= 1 ? Math.round(Number(kept.span)) : a.dur;
   const div = document.createElement('div');
   div.className = `ac${a.isCustom ? ' custom-card' : ''}${used ? ' used' : ''}`;
   const cp = a.cost === 0 ? `<span class="pill pf">Free</span>` : `<span class="pill pc">~$${a.cost}/p</span>`;
   const closedText = closed
     ? `<div class="ac-closed">⚠ Closed ${DAYS.find(d=>d.id===ui.curDay)?.name}</div>`
-    : a.cl?.length ? `<div class="ac-closed">⚠ Closed: ${a.cl.map(d=>DAYS.find(x=>x.id===d)?.name).filter(Boolean).join(', ')}</div>` : '';
+    : a.cl?.length ? `<div class="ac-closed">⚠ Closed: ${closedDayNames(a.cl)}</div>` : '';
   const badge = a.isCustom ? `<span class="pill" style="background:var(--mint-l);color:var(--ocean-d)">${personName(a.createdBy)}</span>` : '';
   div.innerHTML = `
     <div class="ac-left">
-      <div class="ac-name">${a.name}</div>
-      <div class="ac-meta">${cp}<span class="pill pt">~${a.dur*30}min</span>${ratingPillHtml(a.id)}${badge}${ideaStatusHtml(a.id)}</div>
+      <div class="ac-name">${name}</div>
+      <div class="ac-meta">${cp}<span class="pill pt">~${dur*30}min</span>${ratingPillHtml(a.id)}${badge}${ideaStatusHtml(a.id)}</div>
       ${closedText}
       ${ratingDetailHtml(a.id)}
     </div>
@@ -2995,7 +3175,26 @@ function renderSidebar() {
     : allActs().filter(a => a.type === ui.curFilter);
   const empty = '<div style="text-align:center;padding:20px;color:var(--muted);font-size:11px">No activities here</div>';
   if (list) { list.innerHTML = ''; acts.length ? acts.forEach(a => list.appendChild(buildActCard(a))) : list.innerHTML = empty; }
-  if (sheetList) { sheetList.innerHTML = ''; acts.length ? acts.forEach(a => sheetList.appendChild(buildActCard(a, true))) : sheetList.innerHTML = empty; }
+  if (sheetList) {
+    sheetList.innerHTML = '';
+    acts.length ? acts.forEach(a => sheetList.appendChild(buildActCard(a, true))) : sheetList.innerHTML = empty;
+    // The Hidden tab is only on the computer layout, so on a phone the hidden
+    // ideas wait at the end of the list.
+    const hidden = baseActsForTrip().filter(a => state.hiddenBase.includes(a.id));
+    if (hidden.length) {
+      const box = document.createElement('details');
+      box.className = 'hidden-ideas';
+      box.innerHTML = `<summary>Hidden ideas (${hidden.length})</summary>`;
+      hidden.forEach(a => {
+        const row = document.createElement('div');
+        row.className = 'ac';
+        row.innerHTML = `<div class="ac-left"><div class="ac-name">${a.name}</div></div><button type="button" class="ideas-below-more">Show again</button>`;
+        row.querySelector('button').addEventListener('click', () => restoreBaseAct(a.id));
+        box.appendChild(row);
+      });
+      sheetList.appendChild(box);
+    }
+  }
 }
 
 // ── ACTIVITY PICKER ───────────────────────────────────────────────
@@ -3069,10 +3268,15 @@ function placeAct(dayId, slot, actId) {
   // An idea that was moved back from a day comes with what it had there: its
   // people, meal, driving setting and edits, and its length where that fits.
   const kept = shelvedFor(actId);
-  let span = a.dur, who = ui.currentWho, attendees = [ui.currentWho], extras = {};
+  let span = a.dur, who = ui.currentWho, attendees = [ui.currentWho], extras = {}, shorter = false;
   if (kept) {
     const s = Math.round(Number(kept.span)) || 0;
-    if (s >= 1 && slot + s <= TOTAL_SLOTS && !hasConflict(dayId, slot, s)) span = s;
+    if (s >= 1) {
+      // As long as it was, or as much of that as is free here.
+      span = Math.min(s, a.dur);
+      while (span < s && slot + span < TOTAL_SLOTS && !hasConflict(dayId, slot + span, 1)) span++;
+      shorter = span < s;
+    }
     const known = (Array.isArray(kept.attendees) ? kept.attendees : []).filter(id => state.people.some(p => p.id === id));
     if (known.length) { attendees = known; who = known.includes(kept.who) ? kept.who : known[0]; }
     Object.keys(kept).forEach(k => { if (!SHELVED_OWN.includes(k)) extras[k] = kept[k]; });
@@ -3081,7 +3285,7 @@ function placeAct(dayId, slot, actId) {
   for (let i = slot; i < slot + span; i++) {
     state.placed[dayId][i] = { actId, isStart: i === slot, span, who, attendees, ...extras };
   }
-  toast(`${kept ? getEffective(state.placed[dayId][slot], a).name : a.name} added to ${DAYS.find(d => d.id === dayId)?.name} at ${slotToTime(slot)}${kept ? ', with its people and edits' : ''}`, 's', kept ? 3400 : 2600);
+  toast(`${kept ? getEffective(state.placed[dayId][slot], a).name : a.name} added to ${DAYS.find(d => d.id === dayId)?.name} at ${slotToTime(slot)}${shorter ? `. Only ${durLabel(span)} was free, so it's shorter than before` : kept ? ', with its people and edits' : ''}`, shorter ? 'w' : 's', shorter ? 5000 : kept ? 3400 : 2600);
   renderAll();
   saveBin();
 }
@@ -3090,12 +3294,40 @@ function placeAct(dayId, slot, actId) {
 // list behind +, and what it had on the day is kept with it, so a change of
 // mind in either direction loses nothing.
 const SHELVED_OWN = ['span', 'who', 'attendees', 'from', 'fromSlot'];
+// What is kept with an idea that comes off a day: everything but "done".
+function shelfCopy(data, span, from, fromSlot) {
+  const { done: _wasDone, ...keep } = data;
+  return { ...keep, span, from, fromSlot };
+}
 function shelvedFor(actId) {
   const k = state.shelved && state.shelved[actId];
   return k && typeof k === 'object' ? k : null;
 }
-function removeAct(dayId, slot, span) {
+// A stop is remembered by its day and time while a menu, the time picker or a
+// drag is open, and another phone can move it meanwhile. This finds it again:
+// where it was, or where it is now if there is only one of it.
+function findStop(dayId, slot, actId) {
+  const here = state.placed[dayId] && state.placed[dayId][slot];
+  if (here && here.isStart && (!actId || here.actId === actId)) return { dayId, slot, moved: false };
+  if (!actId) return null;
+  const all = BeachStops.read(state.placed).filter(s => s.actId === actId && DAYS.some(d => d.id === s.day));
+  return all.length === 1 ? { dayId: all[0].day, slot: all[0].slot, moved: true } : null;
+}
+// Moving or taking off a stop that is no longer there would hit whatever is
+// there now, so it stops and says where the stop went instead.
+function stopStillThere(dayId, slot, actId) {
+  const at = findStop(dayId, slot, actId);
+  if (at && !at.moved) return true;
+  const name = getAct(actId)?.name || 'That stop';
+  const day = at && DAYS.find(d => d.id === at.dayId);
+  toast(at ? `${name} was just moved to ${day.name} at ${slotToTime(at.slot)}. Nothing was changed.` : `${name} was just moved or taken off. Nothing was changed.`, 'w', 5000);
+  renderAll();
+  return false;
+}
+function removeAct(dayId, slot, span, actId) {
+  if (actId && !stopStillThere(dayId, slot, actId)) return;
   const first = state.placed[dayId][slot];
+  if (first && first.span) span = first.span;
   const undo = {};
   for (let i = slot; i < slot + span; i++) { undo[i] = state.placed[dayId][i]; delete state.placed[dayId][i]; }
   const act = getAct(first?.actId);
@@ -3103,8 +3335,7 @@ function removeAct(dayId, slot, span) {
   const before = first ? shelvedFor(first.actId) : null;
   if (first && act) {
     if (!state.shelved || typeof state.shelved !== 'object' || Array.isArray(state.shelved)) state.shelved = {};
-    const { done: _wasDone, ...keep } = entryExtras(first);
-    state.shelved[first.actId] = { ...keep, span: first.span, who: first.who, attendees: first.attendees, from: dayId, fromSlot: slot };
+    state.shelved[first.actId] = shelfCopy({ who: first.who, attendees: first.attendees, ...entryExtras(first) }, first.span, dayId, slot);
   }
   renderAll();
   saveBin();
@@ -3123,8 +3354,9 @@ function removeAct(dayId, slot, span) {
 function moveToIdeasFromDetail(dayId, slot) {
   const entry = state.placed[dayId] && state.placed[dayId][slot];
   if (!entry) return;
+  const actId = detailActId() || entry.actId;
   closeDetailModal();
-  removeAct(dayId, slot, entry.span);
+  removeAct(dayId, slot, entry.span, actId);
 }
 // Which days an idea is on, for the ideas list.
 function daysWithAct(actId) {
@@ -3144,6 +3376,10 @@ function ideaStatusHtml(actId) {
 function moveAct(fromDay, fromSlot, toDay, toSlot, actId, span, who, attendees) {
   const a = getAct(actId);
   if (!a) return;
+  if (!stopStillThere(fromDay, fromSlot, actId)) return;
+  // As it is now, not as it was when the picker or the drag began.
+  const now = state.placed[fromDay][fromSlot];
+  span = now.span || span; who = now.who || who; attendees = now.attendees || attendees;
   toSlot = Math.max(0, Math.min(toSlot, TOTAL_SLOTS - span));
   if (isClosed(actId, toDay)) { toast(`⚠ ${a.name} closed on ${DAYS.find(d=>d.id===toDay)?.name}!`, 'e', 3500); return; }
   // Temporarily clear source
@@ -3184,6 +3420,7 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
     } else {
       current = [...current, person];
     }
+    if (!stopStillThere(dayId, slot, entry.actId)) { closeJellyMenu(); return; }
     const newWho = current.length === 1 ? current[0] : entry.who;
     for (let i = slot; i < slot + entry.span; i++) {
       state.placed[dayId][i] = { ...state.placed[dayId][i], attendees: current, who: newWho };
@@ -3192,12 +3429,12 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
   };
 
   const items = [
-    { cls: 'move', icon: '🕐', lbl: 'Time', action: () => { closeJellyMenu(); openMoveTpicker(dayId, slot, entry, act); } },
+    { cls: 'move', icon: '🕐', lbl: 'Time', action: () => { closeJellyMenu(); if (stopStillThere(dayId, slot, entry.actId)) openMoveTpicker(dayId, slot, state.placed[dayId][slot], act); } },
     { cls: 'people', special: 'attendees', lbl: 'Who', action: null },
-    { cls: 'del', icon: '<b>↩</b>', lbl: 'To ideas', action: () => { closeJellyMenu(); removeAct(dayId, slot, entry.span); } },
+    { cls: 'del', icon: '<b>↩</b>', lbl: 'To ideas', action: () => { closeJellyMenu(); removeAct(dayId, slot, entry.span, entry.actId); } },
     // A tap on an event the group drives to opens Maps, so this is the way to
     // its notes, edits and meal.
-    { cls: 'info', icon: '<b>i</b>', lbl: 'Details', action: () => { closeJellyMenu(); openDetailModal(dayId, slot, state.placed[dayId][slot] || entry, act); } },
+    { cls: 'info', icon: '<b>i</b>', lbl: 'Details', action: () => { closeJellyMenu(); if (stopStillThere(dayId, slot, entry.actId)) openDetailModal(dayId, slot, state.placed[dayId][slot], act); } },
   ];
 
   // (offsets account for the jelly's own ~46x52 box so left/top mark its visual center)
@@ -3503,17 +3740,32 @@ function startCardDrag(e, dayId, slot, entry, act) {
 // there. An edge only counts once the finger has been carried towards it and
 // has rested there a moment; otherwise a plain up-or-down drag slid the
 // carousel to the day before and dropped the event on it.
+//
+// It goes one day at a time and waits on each. Scrolling for as long as the
+// finger was held ran two days a second, straight past the one wanted.
 function _dragEdgeScroll() {
   if (!_drag || !_drag.wrap) return;
-  const EDGE = 46, MAX = 14, TOWARDS = 20, REST_MS = 350;
+  const EDGE = 46, STEP = 18, TOWARDS = 20, REST_MS = 350, WAIT_MS = 900;
   const r = _drag.wrap.getBoundingClientRect();
   let dx = 0;
-  if (_drag.x < r.left + EDGE && _drag.x < _drag.startX - TOWARDS)        dx = -MAX * Math.min(1, (r.left + EDGE - _drag.x) / EDGE);
-  else if (_drag.x > r.right - EDGE && _drag.x > _drag.startX + TOWARDS)  dx =  MAX * Math.min(1, (_drag.x - (r.right - EDGE)) / EDGE);
+  if (_drag.x < r.left + EDGE && _drag.x < _drag.startX - TOWARDS)        dx = -1;
+  else if (_drag.x > r.right - EDGE && _drag.x > _drag.startX + TOWARDS)  dx = 1;
   const now = performance.now();
-  if (!dx) _drag.edgeSince = null;
+  if (_drag.scrollTo != null) {
+    // On the way to the next day: finish getting there, wherever the finger is.
+    const left = _drag.scrollTo - _drag.wrap.scrollLeft;
+    const was = _drag.wrap.scrollLeft;
+    _drag.wrap.scrollLeft = Math.abs(left) <= STEP ? _drag.scrollTo : was + Math.sign(left) * STEP;
+    if (Math.abs(left) <= STEP || _drag.wrap.scrollLeft === was) { _drag.scrollTo = null; _drag.edgeSince = now + WAIT_MS - REST_MS; }
+  } else if (!dx) _drag.edgeSince = null;
   else if (_drag.edgeSince == null) _drag.edgeSince = now;
-  if (dx && now - _drag.edgeSince >= REST_MS) _drag.wrap.scrollLeft += dx;
+  else if (now - _drag.edgeSince >= REST_MS) {
+    const cols = [..._drag.wrap.querySelectorAll('.cc-col')];
+    const mid = r.left + r.width / 2;
+    const at = cols.findIndex(c => { const b = c.getBoundingClientRect(); return b.left <= mid && b.right >= mid; });
+    const next = at === -1 ? null : cols[at + dx];
+    if (next) _drag.scrollTo = _drag.wrap.scrollLeft + next.getBoundingClientRect().left - cols[at].getBoundingClientRect().left;
+  }
   _drag.edgeRaf = requestAnimationFrame(_dragEdgeScroll);
 }
 
@@ -3553,7 +3805,9 @@ function _onDragEnd(e) {
   document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
   if (_drag.wrap) _drag.wrap.style.scrollSnapType = '';
 
-  if (targetDayId && _drag.moved) {
+  // A call or an alert ends the touch wherever the finger happened to be.
+  // Nobody let go there on purpose, so the stop stays where it was.
+  if (targetDayId && _drag.moved && e.type !== 'touchcancel') {
     const act = getAct(_drag.entry.actId);
     const e = _drag.entry;
     const toSlot = slotFromDrop(targetDayId, t.clientY, e.span, e.actId, targetDayId === _drag.dayId ? _drag.slot : null);
@@ -3731,7 +3985,7 @@ function renderCardCalendar(grid) {
         const closest = findCenteredDay(wrap, '.cc-col');
         if (closest && closest !== ui.curDay) {
           ui.curDay = closest;
-          highlightDayTab(closest); updateCarouselArrows(); syncFab();
+          highlightDayTab(closest); updateCarouselArrows(); renderIdeasBelow(); syncFab();
           const dinnerEl = document.getElementById('dinnerSection');
           if (dinnerEl) scrollCarouselToDay(dinnerEl, closest, '.dinner-card');
         }
@@ -4521,7 +4775,7 @@ function commitPasteList() {
   // version of the same note tops it up instead of doubling it.
   const have = new Set(state.masterChecklist
     .filter(it => it.column === column)
-    .map(it => it.text.replace(/<[^>]+>/g, '').trim().toLowerCase()));
+    .map(it => plainListText(it.text).trim().toLowerCase()));
 
   let added = 0, skipped = 0;
   parsed.forEach(item => {
@@ -4544,11 +4798,14 @@ function commitPasteList() {
   toast(added + ' item' + (added === 1 ? '' : 's') + ' added' + (skipped ? ` \u00b7 ${skipped} already there` : ''), 's');
 }
 
+// Checklist text is kept in the form the page shows it in ("Mac &amp; cheese"),
+// so it is turned back into plain words to edit or compare.
+function plainListText(html) { const d = document.createElement('div'); d.innerHTML = html; return d.textContent || ''; }
 function addChecklistItem(column) {
   const input = document.getElementById(`checklistAdd-${column}`);
   const text = input.value.trim();
   if (!text) return;
-  state.masterChecklist.push({ id: 'mc' + Date.now() + Math.random().toString(36).slice(2, 6), text, column, checked: false });
+  state.masterChecklist.push({ id: 'mc' + Date.now() + Math.random().toString(36).slice(2, 6), text: escHtml(text), column, checked: false });
   input.value = '';
   renderMasterChecklist();
   saveBin();
@@ -4567,7 +4824,7 @@ function startEditChecklistItem(itemId, labelEl) {
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'ci-edit-input';
-  input.value = it.text;
+  input.value = plainListText(it.text);
   labelEl.replaceWith(input);
   input.focus();
   input.select();
@@ -4576,7 +4833,7 @@ function startEditChecklistItem(itemId, labelEl) {
     if (done) return;
     done = true;
     const val = input.value.trim();
-    if (val) it.text = val;
+    if (val) it.text = escHtml(val);
     renderMasterChecklist();
     saveBin();
   };
@@ -4829,7 +5086,7 @@ function buildMealCard(day, desktop) {
     const addInput = card.querySelector(`#addItemInput-${day.id}`);
     const addSelect = card.querySelector(`#addItemSelect-${day.id}`);
     const addBtn = card.querySelector(`#addItemBtn-${day.id}`);
-    const submitAdd = () => { addMealItem(day.id, addSelect.value, addInput.value); };
+    const submitAdd = () => { const text = addInput.value; addInput.value = ''; addMealItem(day.id, addSelect.value, text); };
     addBtn.addEventListener('click', submitAdd);
     addInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitAdd(); } });
     return card;
@@ -5008,6 +5265,12 @@ document.getElementById('ftabs').addEventListener('click', e => {
 
 // ── CUSTOM ACTIVITY ───────────────────────────────────────────────
 function openModal() { document.getElementById('modal').style.display = 'flex'; setTimeout(() => document.getElementById('mName').focus(), 60); }
+// "dashop.com" on its own is read as a page of this site, so give it the start
+// it is missing.
+function webAddress(v) {
+  const t = String(v || '').trim();
+  return !t || /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^[a-z][a-z0-9+.-]*:(?!\d)\/*/i, '')}`;
+}
 function getEffective(entry, act) {
   const o = entry.override || {};
   return {
@@ -5015,15 +5278,28 @@ function getEffective(entry, act) {
     name: o.name !== undefined ? o.name : act.name,
     cost: o.cost !== undefined ? o.cost : act.cost,
     n:    o.n    !== undefined ? o.n    : (act.n || ''),
-    url:  o.url  !== undefined ? o.url  : (act.url || ''),
+    url:  webAddress(o.url !== undefined ? o.url : (act.url || '')),
   };
 }
 
+// The stop the details window was opened on, wherever it is by now. Its buttons
+// carry a day and time from when it was drawn.
+function detailActId() {
+  const el = document.getElementById('detailModal');
+  return el && el.style.display !== 'none' ? el.dataset.actId || null : null;
+}
+function detailStop(dayId, slot) {
+  const at = findStop(dayId, slot, detailActId());
+  if (at) return at;
+  toast('That stop was just moved or taken off. Nothing was changed.', 'w', 5000);
+  closeDetailModal();
+  return null;
+}
 function openDetailModal(dayId, slot, entry, act) {
   const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.people[0]?.id];
   const ownerLbl = att.length > 1 ? att.map(personName).join(' & ') : personName(att[0]);
   const day = DAYS.find(d => d.id === dayId);
-  const isClosedToday = act.cl && act.cl.includes(dayId);
+  const isClosedToday = isClosed(act.id, dayId);
   const eff = getEffective(entry, act);
   const mapsUrl = directionsUrl(entry, act);
   const driving = isDrivingThere(entry, act);
@@ -5092,6 +5368,9 @@ function openDetailModal(dayId, slot, entry, act) {
 // The day-and-time picker the Time jellyfish opens, reached from the event's
 // own pop-up as well — tapping an event is the first thing anyone tries.
 function changeTimeFromDetail(dayId, slot) {
+  const at = detailStop(dayId, slot);
+  if (!at) return;
+  ({ dayId, slot } = at);
   const entry = state.placed[dayId] && state.placed[dayId][slot];
   const act = entry && getAct(entry.actId);
   if (!act) return;
@@ -5138,6 +5417,9 @@ async function runEnrichment(actId, act, eff) {
 }
 
 function openEditMode(dayId, slot) {
+  const at = detailStop(dayId, slot);
+  if (!at) return;
+  ({ dayId, slot } = at);
   const entry = state.placed[dayId][slot];
   if (!entry) return;
   const act = getAct(entry.actId);
@@ -5183,13 +5465,16 @@ function openEditMode(dayId, slot) {
 }
 
 function saveEdit(dayId, slot) {
+  const at = detailStop(dayId, slot);
+  if (!at) return;
+  ({ dayId, slot } = at);
   const entry = state.placed[dayId][slot];
   if (!entry) return;
   const act = getAct(entry.actId);
   const name  = document.getElementById('editName').value.trim() || act.name;
   const cost  = Math.max(0, parseInt(document.getElementById('editCost').value) || 0);
   const n     = document.getElementById('editNotes').value.trim();
-  const url   = document.getElementById('editUrl').value.trim();
+  const url   = webAddress(document.getElementById('editUrl').value);
 
   const override = { name, cost, n, url };
   // A new length keeps the start time. Growing into another event is refused
@@ -5198,7 +5483,7 @@ function saveEdit(dayId, slot) {
   const newSpan = Math.max(1, Math.min(TOTAL_SLOTS - slot, parseInt(lenEl && lenEl.value) || entry.span));
   for (let i = slot + entry.span; i < slot + newSpan; i++) {
     const other = state.placed[dayId][i];
-    if (other && other.actId !== entry.actId) {
+    if (other) {   // anything past its own end is another stop, even of the same activity
       let start = i;
       while (start > 0 && state.placed[dayId][start] && !state.placed[dayId][start].isStart) start--;
       const otherAct = getAct(other.actId);
@@ -5217,10 +5502,13 @@ function saveEdit(dayId, slot) {
   renderCalendar();
   saveBin();
   openDetailModal(dayId, slot, state.placed[dayId][slot], act);
-  toast('Changes saved ✓', 'ok');
+  toast(at.moved ? `Saved. It was moved to ${DAYS.find(d => d.id === dayId)?.name} at ${slotToTime(slot)} meanwhile.` : 'Changes saved ✓', at.moved ? 's' : 'ok', at.moved ? 4500 : 2200);
 }
 
 function clearOverride(dayId, slot) {
+  const at = detailStop(dayId, slot);
+  if (!at) return;
+  ({ dayId, slot } = at);
   const entry = state.placed[dayId][slot];
   if (!entry) return;
   const act = getAct(entry.actId);
@@ -5250,7 +5538,7 @@ function submitCustom() {
   const name = document.getElementById('mName').value.trim();
   if (!name) { toast('Name is required!', 'e'); return; }
   const addr = document.getElementById('mAddr').value.trim();
-  const siteUrl = document.getElementById('mUrl').value.trim();
+  const siteUrl = webAddress(document.getElementById('mUrl').value);
   const act = {
     id: `custom-${Date.now()}`,
     e: '',
@@ -5276,26 +5564,52 @@ function submitCustom() {
   if (addr) {
     geocodeAddress(addr).then(coords => {
       if (!coords) return;
-      act.lat = coords.lat;
-      act.lng = coords.lng;
+      // The list may have been replaced by a refresh while this was looked up.
+      const live = state.customActs.find(a => a.id === act.id);
+      if (!live) return;
+      live.lat = coords.lat;
+      live.lng = coords.lng;
       saveBin();
     });
   }
 }
 function deleteCustom(id) {
+  const act = state.customActs.find(a => a.id === id);
+  if (!act) return;
+  const on = daysWithAct(id).map(d => d.name);
+  const days = on.length > 1 ? `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}` : on[0];
+  if (!confirm(on.length ? `Delete "${act.name}" for everyone? It also comes off ${days}.` : `Delete "${act.name}" for everyone?`)) return;
+  const index = state.customActs.indexOf(act);
+  const taken = [];
   state.customActs = state.customActs.filter(a => a.id !== id);
-  DAYS.forEach(d => { Object.keys(state.placed[d.id]).forEach(s => { if (state.placed[d.id][s]?.actId === id) delete state.placed[d.id][s]; }); });
-  toast('Custom activity removed', 'w');
+  Object.keys(state.placed).forEach(d => { Object.keys(state.placed[d]).forEach(s => {
+    if (state.placed[d][s]?.actId === id) { taken.push([d, s, state.placed[d][s]]); delete state.placed[d][s]; }
+  }); });
+  const shelf = shelvedFor(id);
+  if (shelf) delete state.shelved[id];
   renderAll();
   saveBin();
+  toast(`${act.name} deleted`, 'w', 8000, { label: 'Undo', fn: () => {
+    if (!state.customActs.some(a => a.id === id)) state.customActs.splice(Math.min(index, state.customActs.length), 0, act);
+    if (shelf) state.shelved[id] = shelf;
+    // Back on its days, except where something else has been put since.
+    let blocked = false;
+    BeachStops.read(taken.reduce((p, [d, s, e]) => { (p[d] = p[d] || {})[s] = e; return p; }, {})).forEach(st => {
+      const day = state.placed[st.day] || (state.placed[st.day] = {});
+      if (BeachStops.free(day, st.slot, st.span, TOTAL_SLOTS)) BeachStops.write(day, st.slot, st); else blocked = true;
+    });
+    toast(blocked ? `${act.name} is back in the list. Its time was taken, so add it again.` : `${act.name} is back`, blocked ? 'w' : 's', blocked ? 4500 : 1800);
+    renderAll();
+    saveBin();
+  } });
 }
 
 function hideBaseAct(id) {
-  if (!confirm('Remove this from the activity list? You can restore it later from Filters → Hidden.')) return;
+  if (!confirm('Hide this from the ideas list? It stays on any day it is already on.')) return;
   if (!state.hiddenBase.includes(id)) state.hiddenBase.push(id);
-  toast('Removed from list', 'w');
   renderAll();
   saveBin();
+  toast('Hidden from the ideas list', 'w', 6000, { label: 'Undo', fn: () => restoreBaseAct(id) });
 }
 
 function restoreBaseAct(id) {
@@ -5874,6 +6188,13 @@ function closeTripSettings() {
   document.body.classList.remove('modal-open');
   document.getElementById('tripSettingsModal').style.display = 'none';
 }
+function dayHasPlans(dayId) {
+  const meals = state.meals[dayId] || {};
+  return Object.values(state.placed[dayId] || {}).some(e => e && e.isStart)
+    || Object.values(meals).some(m => m && Array.isArray(m.items) && m.items.length)
+    || !!String(state.dayNotes[dayId] || '').trim()
+    || takeWithItems(dayId).length > 0;
+}
 function saveTripSettings() {
   const name = document.getElementById('tsName').value.trim();
   const startStr = document.getElementById('tsStart').value;
@@ -5887,6 +6208,13 @@ function saveTripSettings() {
   if (idx === -1) { statusEl.textContent = 'Could not find this trip in your list.'; return; }
 
   const datesChanged = manifest[idx].startDate !== startStr || manifest[idx].endDate !== endStr;
+  // Days left out of the new dates keep their plans in the trip's file, so
+  // putting the dates back brings them back. Say so before they vanish.
+  const newDays = datesChanged ? generateTripDays(startStr, endStr) : null;
+  if (newDays) {
+    const cut = DAYS.filter(d => !newDays.some(n => n.id === d.id) && dayHasPlans(d.id));
+    if (cut.length && !confirm(`${cut.map(d => `${d.name} ${d.date}`).join(', ')} ${cut.length === 1 ? 'has' : 'have'} plans and won't show with these dates. The plans are kept, and come back if you add the day again. Change the dates?`)) return;
+  }
   manifest[idx] = {
     ...manifest[idx],
     name,
@@ -5897,7 +6225,8 @@ function saveTripSettings() {
     crew: document.getElementById('tsCrew').value.split(',').map(s => s.trim()).filter(Boolean),
     theme: tsSelectedTheme,
     actsKey: (document.getElementById('tsActs') || {}).value || null,
-    days: datesChanged ? generateTripDays(startStr, endStr) : manifest[idx].days,
+    days: newDays || manifest[idx].days,
+    ...(datesChanged ? { datesAt: Date.now() } : {}),
   };
   saveTripManifest(manifest);
   // Sent to everyone else by the first save after the reload below.
@@ -6045,11 +6374,13 @@ renderAll();
 updateFilterLabels();
 // DAYS is known by now, so the carousel has a real day to start from.
 if (!ui.curDay || !DAYS.some(d => d.id === ui.curDay)) ui.curDay = defaultDayId();
+followToday();   // notes which day is today, to notice when that changes
+_bootSnap = BeachMerge.clone(plannerFields());
 startCountdown();
 startClocks();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }
 loadBin()
-  .then(() => { startPolling(); setSyncState('ok'); loadWeather(); })
+  .then(() => { startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
   .catch(() => { setSyncState('err'); renderAll(); });
 </script>
 </body>

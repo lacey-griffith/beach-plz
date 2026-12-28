@@ -88,7 +88,7 @@ document.getElementById('hdrTitle').textContent = TRIP_NAME;
 document.getElementById('hdrSub').textContent   = [DATES, LOC].filter(Boolean).join(' · ');
 
 // Time helpers
-const H_START = 7;
+const H_START = 8;   // the planner's day starts at 8am (index.html)
 function slotToTime(s) {
   const m = H_START * 60 + s * 30;
   const h = Math.floor(m/60), min = m%60;
@@ -100,6 +100,14 @@ function durLabel(slots) {
   return (m/60)+'hrs';
 }
 
+// The planner's built-in activities, by the ids it saves.
+const BUILT_IN_NAMES = {
+  'hi-fly-out': 'Flight out', 'hi-fly-inter': 'Inter-island flight', 'hi-fly-home': 'Flight home',
+  'hi-car-pickup': 'Rental car pick up', 'hi-car-return': 'Return rental car', 'hi-checkin': 'Check in',
+  'hi-checkout': 'Check out', 'hi-luau': 'Luau', 'hi-pcc': 'Polynesian Cultural Center',
+  'hi-waimea': 'Waimea Valley Botanical Gardens', 'hi-haleiwa': 'Haleiwa', 'hi-beach': 'Beach day',
+  'hi-volcano': 'Volcano National Park',
+};
 const DAYS_ORDER = ['wed','thu','fri','sat','sun','mon','tue'];
 const DAY_LABELS = {wed:'Wednesday',thu:'Thursday',fri:'Friday',sat:'Saturday',sun:'Sunday',mon:'Monday',tue:'Tuesday'};
 
@@ -158,7 +166,18 @@ function renderAll(record) {
   }
 
   // --- DAY PLANS ---
-  const dayKeys = Object.keys(placed).sort((a,b) => DAYS_ORDER.indexOf(a) - DAYS_ORDER.indexOf(b));
+  // A trip made in the planner names its days "mon28" and lists them in order;
+  // the first trip used the bare weekday.
+  const tripDays = (record.trip && Array.isArray(record.trip.days)) ? record.trip.days : [];
+  const orderOf = id => { const i = tripDays.findIndex(d => d.id === id); return i !== -1 ? i : 100 + DAYS_ORDER.indexOf(id); };
+  // Days cut from the trip keep their plans in the file but are not on it.
+  const dayKeys = Object.keys(placed).filter(id => !tripDays.length || tripDays.some(d => d.id === id)).sort((a,b) => orderOf(a) - orderOf(b));
+  const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const nameOf = id => {
+    const own = (record.customActs || []).find(a => a && a.id === id);
+    if (own) return own.name;
+    return BUILT_IN_NAMES[id] || (/^custom-/.test(id) ? 'Activity' : String(id || 'Activity').replace(/^hi-/, '').replace(/-/g, ' ').replace(/^./, c => c.toUpperCase()));
+  };
   const hasAny = dayKeys.some(d => Object.keys(placed[d]).length > 0);
   if (hasAny) {
     html += `<div class="section"><div class="section-title">The plan</div>`;
@@ -169,11 +188,12 @@ function renderAll(record) {
         const e = daySlots[s];
         if (e?.isStart) {
           const eff = e.override || {};
-          acts.push({ slot: Number(s), name: (eff.name||e.actId||'Activity'), span: e.span||1, cost: eff.cost!==undefined?eff.cost:null, e: eff.e||'📅' });
+          acts.push({ slot: Number(s), name: esc(eff.name || nameOf(e.actId)), span: e.span||1, cost: eff.cost!==undefined?eff.cost:null, e: eff.e||'📅' });
         }
       });
       if (!acts.length) return;
-      const dayName = DAY_LABELS[dayId] || dayId.charAt(0).toUpperCase()+dayId.slice(1);
+      const td = tripDays.find(d => d.id === dayId);
+      const dayName = (td && `${td.name}, ${td.date}`) || DAY_LABELS[dayId] || dayId.charAt(0).toUpperCase()+dayId.slice(1);
       html += `<div class="day-card">
         <div class="day-hdr"><div class="day-name">${dayName}</div></div>`;
       acts.forEach(a => {
