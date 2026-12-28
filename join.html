@@ -350,6 +350,9 @@ async function skipJoin(e) {
   location.replace('index.html');
 }
 
+// `people` is everyone on the trip where the Worker says so. A name that has
+// been picked before stays on the list: a phone that lost its sign-in has no
+// other way back to that person's private lists.
 function renderChoices(unclaimed) {
   showLoading(false);
   $('prompt').style.display = 'block';
@@ -366,7 +369,7 @@ function renderChoices(unclaimed) {
         <div class="choice-initial">${escHtml(initial)}</div>
         <div class="choice-text">
           <div class="choice-name">${escHtml(m.name)}</div>
-          <div class="choice-sub">That's me →</div>
+          <div class="choice-sub">${m.claimed ? 'That’s me, sign me back in →' : 'That’s me →'}</div>
         </div>
       </button>`;
   }).join('');
@@ -480,7 +483,8 @@ async function start() {
     return;
   }
   setStatus('');
-  renderChoices(Array.isArray(data.unclaimed) ? data.unclaimed : []);
+  renderChoices(Array.isArray(data.members) ? data.members
+              : Array.isArray(data.unclaimed) ? data.unclaimed : []);
 }
 
 $('skipLink').addEventListener('click', skipJoin);

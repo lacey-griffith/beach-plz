@@ -2,6 +2,12 @@ name = "beach-plz-proxy"
 main = "src/index.js"
 compatibility_date = "2026-12-24"
 
+# The live Worker was set up by hand in the Cloudflare dashboard before this
+# file existed. Without this, a deploy from here deletes any dashboard variable
+# this file does not list — and if GITHUB_TOKEN was saved there as a plain
+# variable instead of a secret, that deploy would take every trip offline.
+keep_vars = true
+
 # Secrets are NOT set here — they are stored on the Worker:
 #   npx wrangler secret put GITHUB_TOKEN
 #   npx wrangler secret put BEACH_TOKEN_SECRET

@@ -60,6 +60,25 @@ jobs:
             exit 1
           fi
 
+      # Each phone's sign-in key is signed with BEACH_TOKEN_SECRET, and /redeem
+      # answers 503 without it. Nobody ever needs to read its value, so it is
+      # made here the first time and left alone after that: making a new one
+      # would sign every phone out. A failed listing stops the job rather than
+      # being read as "there is none".
+      - name: Make sure the Worker has a signing secret
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          names=$(npx --yes wrangler@4 secret list --format json)
+          if printf '%s' "$names" | grep -q '"BEACH_TOKEN_SECRET"'; then
+            echo "Signing secret already set; leaving it alone."
+          else
+            openssl rand -hex 32 | npx --yes wrangler@4 secret put BEACH_TOKEN_SECRET
+            echo "Signing secret created."
+          fi
+
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         with:
@@ -82,3 +101,26 @@ jobs:
             exit 1
           fi
           echo "The Worker is serving this commit."
+
+      # The trip people are on right now has to keep opening. If the new Worker
+      # cannot read it (a lost GITHUB_TOKEN is the likely way), put the previous
+      # version back at once instead of leaving the app down until somebody
+      # notices.
+      - name: Check the current trip still opens, or roll back
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          TRIP=$(grep -o "dataPath: *'[^']*'" ../assets/tripkeys.js | head -1 | cut -d"'" -f2)
+          if [ -z "$TRIP" ]; then echo "No current trip named in tripkeys.js; nothing to check."; exit 0; fi
+          BASE=https://beach-plz-proxy.lacey-griffith04.workers.dev/data
+          for try in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/$TRIP")
+            echo "GET $TRIP -> $code"
+            [ "$code" = "200" ] && { echo "The current trip opens."; exit 0; }
+            sleep 5
+          done
+          echo "::error::The current trip does not open on the new Worker ($code). Rolling back."
+          npx --yes wrangler@4 rollback --yes --message "deploy check failed: trip did not open"
+          exit 1
+

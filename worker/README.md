@@ -75,7 +75,7 @@ should keep working.
 | `/data/<trip>.json` | GET | Returns `{ record, sha }`. Honours `If-None-Match` |
 | `/data/<trip>.json` | PUT | Send `_sha` from the last GET; a stale one gets a `409` with the current `record` and `sha` rather than an overwrite |
 | `/data/<trip>.json` | POST | Create only — `409` if the file exists |
-| `/redeem` | POST | `{ trip, invite, claimMemberId? , name? }`. With neither `claimMemberId` nor `name`, returns the claimable members so the client can ask "who are you?" |
+| `/redeem` | POST | `{ trip, invite, claimMemberId? , name? }`. With neither `claimMemberId` nor `name`, returns everyone on the trip (`members`, each with `claimed`) so the client can ask "who are you?". A name that is already claimed can be picked again with a valid invite: that is how a phone that lost its token gets a new one. |
 | `/enrich?url=` | GET | Fetches and parses a page. Redirects are followed by hand and every hop re-validated |
 
 ## Develop
