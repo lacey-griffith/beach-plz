@@ -686,6 +686,29 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
    without the card-in-a-card shadow and heavy rules of the standalone one. */
 .dinner-card.cc-meals { background: var(--card-glass-grad); border: 1px solid rgba(255,255,255,.6); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; box-shadow: 0 3px 9px rgba(15,90,106,.13), inset 0 1px 0 rgba(255,255,255,.6); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); padding: 8px 9px 9px; margin-top: 7px; gap: 2px; animation: none; }
 .cc-meals .day-note-lbl { margin-bottom: 2px; }
+/* Take with: a short per-day list at the top of the day, built from the same
+   parts as the Meals list below it. */
+.tw-list { display: flex; flex-direction: column; }
+.tw-item { display: flex; align-items: center; gap: 4px; }
+.tw-check { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 2px 0; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
+.tw-check input { flex-shrink: 0; width: 20px; height: 20px; margin: 0; accent-color: var(--teal); }
+.tw-check span { min-width: 0; overflow-wrap: anywhere; }
+.tw-item.done .tw-check span { text-decoration: line-through; color: var(--muted); }
+.tw-x { flex-shrink: 0; width: 36px; height: 36px; border: none; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; opacity: .55; }
+.tw-x:hover { opacity: 1; color: var(--coral-d); }
+.tw-add { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+/* A day with nothing on the list is one row: the label sits beside the box. */
+.cc-note.tw-empty { display: flex; align-items: center; gap: 8px; }
+.cc-note.tw-empty .day-note-lbl { margin: 0; flex-shrink: 0; }
+.cc-note.tw-empty .tw-add { flex: 1 1 auto; min-width: 0; margin-top: 0; }
+.tw-empty .tw-list { display: none; }
+/* Desktop: one panel above the meals row, a small list per day. */
+.tw-panel { grid-column: 1 / -1; max-width: none; }
+.tw-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px 18px; }
+.tw-desktop .tw-check { min-height: 30px; font-size: 12px; }
+.tw-desktop .tw-check input { width: 16px; height: 16px; }
+.tw-desktop .tw-x { width: 28px; height: 28px; }
+.tw-desktop.tw-empty .tw-add { margin-top: 0; }
 .cc-meals .meal-slot { padding-top: 5px; margin-top: 5px; }
 .cc-meals .meal-slot:first-of-type { padding-top: 0; margin-top: 0; border-top: none; }
 .cc-meals .meal-slot-hdr { margin-bottom: 1px; }
@@ -1712,6 +1735,7 @@ let state = {
   people: [], // [{id, name, color}] — accounts are open: anyone can create one, no password
   masterChecklist: [], // [{id, text, column, checked}] — shared house/food packing list
   dayNotes: {}, // { [dayId]: 'free text' } — the "things to do today" column off a paper plan
+  takeWith: {}, // { [dayId]: [{id, text, done}] } — what to grab before heading out that day
 };
 let ui = {
   curDay: null,   // set from defaultDayId() once DAYS is known
@@ -2068,13 +2092,13 @@ let _unsaved = false;      // a change has not reached the server yet
 let _writeGen = 0;         // counts our completed writes; a read begun before one is stale
 let _renderPending = false;
 
-const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes'];
+const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith'];
 function plannerFields() {
-  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes };
+  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith };
 }
 function setPlannerFields(f) {
   // `trip` is not here on purpose: it is read from this device's trip list.
-  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes']
+  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith']
     .forEach(k => { if (f[k] !== undefined) state[k] = f[k]; });
 }
 function withoutPlannerKeys(rec) {
@@ -2303,6 +2327,7 @@ function applyRecordToState(record) {
   }
   if (record.enrichment) state.enrichment = { ...state.enrichment, ...record.enrichment };
   if (record.masterChecklist) state.masterChecklist = migrateBuyThere(record.masterChecklist);
+  if (record.takeWith) state.takeWith = record.takeWith;
   if (record.dayNotes) {
     // Don't blow away what someone is typing right now: the poll runs every
     // 20s and would otherwise yank the textarea out from under them.
@@ -3268,6 +3293,8 @@ function renderCardCalendar(grid) {
     // flights, and those are events now (below). A day that still has text
     // saved keeps showing it, so nothing anyone wrote disappears from view;
     // once that text is cleared the box does not come back.
+    body.appendChild(buildTakeWithCard(day));
+
     if (String(state.dayNotes[day.id] || '').trim()) {
       const noteCard = document.createElement('div');
       noteCard.className = 'cc-note';
@@ -4400,6 +4427,13 @@ function renderMeals() {
   container.style.display = 'grid';
   container.style.gridTemplateColumns = `repeat(${daysToRender.length}, minmax(0, 1fr))`;
   container.style.gap = '16px';
+  // The day columns are too narrow to read a list in, so on desktop "Take
+  // with" is one panel across the top with a small list per day.
+  const panel = document.createElement('div');
+  panel.className = 'dinner-card tw-panel';
+  panel.innerHTML = '<div class="day-note-lbl">Take with</div><div class="tw-days"></div>';
+  daysToRender.forEach(day => panel.querySelector('.tw-days').appendChild(buildTakeWithCard(day, true)));
+  container.appendChild(panel);
   daysToRender.forEach(day => container.appendChild(buildMealCard(day, true)));
 }
 // One day's Breakfast / Lunch / Dinner. Desktop lays these out as a row of
@@ -4462,6 +4496,82 @@ function buildMealCard(day, desktop) {
     addInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitAdd(); } });
     return card;
 }
+// ── Take with ─────────────────────────────────────────────────────────────
+// What to grab before heading out, kept per day: Monday's list shows on
+// Monday and nowhere else. Shared by the whole trip. Every item has its own
+// id, so two phones adding or ticking at once both keep their changes when
+// the saves merge.
+function takeWithItems(dayId) {
+  const list = state.takeWith && state.takeWith[dayId];
+  return Array.isArray(list) ? list : [];
+}
+function addTakeWith(dayId, text) {
+  const val = (text || '').trim();
+  if (!val) return;
+  if (!state.takeWith || typeof state.takeWith !== 'object') state.takeWith = {};
+  if (!Array.isArray(state.takeWith[dayId])) state.takeWith[dayId] = [];
+  state.takeWith[dayId].push({ id: 'tw' + Date.now() + Math.random().toString(36).slice(2, 6), text: val, done: false });
+  saveBin();
+  refreshTakeWith(dayId);
+}
+function toggleTakeWith(dayId, itemId) {
+  const item = takeWithItems(dayId).find(i => i.id === itemId);
+  if (!item) return;
+  item.done = !item.done;
+  saveBin();
+  refreshTakeWith(dayId);
+}
+function removeTakeWith(dayId, itemId) {
+  if (!takeWithItems(dayId).some(i => i.id === itemId)) return;
+  state.takeWith[dayId] = state.takeWith[dayId].filter(i => i.id !== itemId);
+  saveBin();
+  refreshTakeWith(dayId);
+}
+function takeWithListHtml(dayId) {
+  return takeWithItems(dayId).map(item => `
+    <div class="tw-item${item.done ? ' done' : ''}">
+      <label class="tw-check">
+        <input type="checkbox" ${item.done ? 'checked' : ''} onchange="toggleTakeWith('${dayId}','${item.id}')" />
+        <span>${escHtml(item.text)}</span>
+      </label>
+      <button class="tw-x" type="button" onclick="removeTakeWith('${dayId}','${item.id}')" aria-label="Remove ${escAttr(item.text)}">✕</button>
+    </div>`).join('');
+}
+function takeWithLabel(dayId) {
+  const items = takeWithItems(dayId);
+  const left = items.filter(i => !i.done).length;
+  if (!items.length) return 'Take with';
+  return left ? `Take with · ${left} to grab` : 'Take with · all packed';
+}
+// Only the list and its count are redrawn, so the box someone is adding
+// several things into keeps the keyboard up.
+function refreshTakeWith(dayId) {
+  document.querySelectorAll(`.tw-card[data-take-with="${dayId}"]`).forEach(card => {
+    card.querySelector('.tw-list').innerHTML = takeWithListHtml(dayId);
+    card.querySelector('.day-note-lbl').textContent = (card.dataset.prefix || '') + takeWithLabel(dayId);
+    card.classList.toggle('tw-empty', !takeWithItems(dayId).length);
+  });
+}
+function buildTakeWithCard(day, desktop) {
+  const card = document.createElement('div');
+  card.className = (desktop ? 'tw-card tw-desktop' : 'tw-card cc-note') + (takeWithItems(day.id).length ? '' : ' tw-empty');
+  card.dataset.takeWith = day.id;
+  // On desktop the lists sit side by side, so each one names its day.
+  if (desktop) card.dataset.prefix = `${day.name} ${day.date} · `;
+  card.innerHTML = `
+    <div class="day-note-lbl">${escHtml((card.dataset.prefix || '') + takeWithLabel(day.id))}</div>
+    <div class="tw-list">${takeWithListHtml(day.id)}</div>
+    <div class="tw-add">
+      <input type="text" class="dinner-add-input" placeholder="Something to bring…" maxlength="60" aria-label="Add something to take with on ${escAttr(day.name)}" />
+      <button class="dinner-add-btn" type="button" aria-label="Add to take with">＋</button>
+    </div>`;
+  const input = card.querySelector('input.dinner-add-input');
+  const submit = () => { addTakeWith(day.id, input.value); input.value = ''; };
+  card.querySelector('.dinner-add-btn').addEventListener('click', submit);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+  return card;
+}
+
 // Meals are drawn by the calendar on a phone and by their own row on desktop.
 function refreshMeals() { if (isDesktop()) renderMeals(); else renderCalendar(); }
 function findCenteredDay(container, itemSelector) {
