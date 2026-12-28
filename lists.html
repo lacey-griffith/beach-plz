@@ -423,6 +423,7 @@ body {
 <div id="saveStatus" role="status" aria-live="polite"><span id="saveStatusText"></span></div>
 <script src="assets/merge3.js"></script>
 <script src="assets/tripkeys.js"></script>
+<script src="assets/fresh.js"></script>
 <div class="page">
 
   <!-- TOP ACTIONS -->
@@ -1908,6 +1909,12 @@ window.addEventListener('afterprint', () => {
 });
 
 // ── LIGHT POLLING so this page stays in sync with the main planner ──
+// assets/fresh.js reloads the page when a newer version has been published,
+// but never across a save that has not finished or a flight being filled in.
+window.beachBusy = function () {
+  const form = document.getElementById('flightForm');
+  return _unsaved > 0 || !!_sharedSaving || (!!form && !form.hidden);
+};
 function isEditingSomething() {
   const ae = document.activeElement;
   return !!ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA');

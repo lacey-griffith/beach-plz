@@ -61,6 +61,7 @@
 </script>
 <script src="assets/merge3.js"></script>
 <script src="assets/tripkeys.js"></script>
+<script src="assets/fresh.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -1952,16 +1953,28 @@ function flightsHref() {
   return `lists.html?trip=${encodeURIComponent(_activeTrip.dataPath)}#flights`;
 }
 
-// What a placed event carries beyond where it sits: its own edited details and
-// which meal it counts as. Everything that rebuilds an event's slots goes
-// through this, or a move, a resize or the load-time repair silently drops
-// them.
+// What a placed event carries beyond where it sits: its own edited details,
+// which meal it counts as, and anything a later version of this page adds.
+// Everything that rebuilds an event's slots goes through this. Rebuilding from
+// a fixed list of fields is what let a phone still on an older page wipe the
+// meal choice off an event the moment it next saved, so nothing is dropped
+// here just because this version has not heard of it.
+const ENTRY_CORE = ['actId', 'isStart', 'span', 'who', 'attendees'];
 function entryExtras(entry) {
   const x = {};
-  if (entry && entry.override) x.override = entry.override;
-  if (entry && entry.meal) x.meal = entry.meal;
+  Object.keys(entry || {}).forEach(k => { if (!ENTRY_CORE.includes(k)) x[k] = entry[k]; });
   return x;
 }
+
+// assets/fresh.js reloads the page when a newer version has been published,
+// but never across something a person is in the middle of.
+window.beachBusy = function () {
+  if (_unsaved || _savePromise) return true;
+  if (document.getElementById('sheetOverlay')?.classList.contains('on')) return true;
+  if (document.querySelector('.jelly-overlay')) return true;
+  return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal']
+    .some(id => { const el = document.getElementById(id); return !!el && el.style.display !== 'none'; });
+};
 
 // A day's id is 'wed' on Port Aransas and 'sat26' on every trip generated
 // since. The closed-day dropdown only ever stored the weekday, so comparing it
