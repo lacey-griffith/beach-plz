@@ -160,11 +160,6 @@ h2.sec {
     <div>
       <div class="who-name" id="whoName">…</div>
       <div class="who-sub" id="whoSub"></div>
-      <div class="lock-card" id="lockCard" hidden>
-        <div class="lock-head"><span id="lockState">🔓 Profile unlocked</span></div>
-        <p class="lock-note" id="lockNote"></p>
-        <div class="lock-actions" id="lockActions"></div>
-      </div>
     </div>
   </div>
 
@@ -294,130 +289,9 @@ function rosterOf(record, entry) {
   }));
 }
 
-// ── PROFILE LOCK ─────────────────────────────────────────────────────────
-// Your PIN is yours: only you can set or change it. The one exception is the
-// trip's organiser, who can clear a lock — somebody has to be able to help
-// when a PIN is forgotten mid-trip, and there is no password reset here.
-// A PIN is a latch against someone tapping your name on a shared device. It
-// is not protection from anyone willing to open devtools, and the card says
-// so rather than letting the padlock imply more than it delivers.
+// Who this device is signed in as. There are no passcodes: a profile is
+// picked by name on the sign-in screen and that is all there is to it.
 const ME = TripKeys.get('who') || null;
-
-async function pinHash(pin, personId, tripId) {
-  const data = new TextEncoder().encode(`bp1:${tripId}:${personId}:${String(pin)}`);
-  const buf = await crypto.subtle.digest('SHA-256', data);
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-// Letters and symbols are allowed, and case matters. Four digits is about
-// ten thousand guesses, which is nothing; a mixed-case passphrase is the
-// difference between a latch someone rattles and one they give up on.
-function askPin(label) {
-  const v = window.prompt(label);
-  if (v === null) return null;
-  const t = v.trim();
-  if (t.length < 4 || t.length > 64) {
-    alert('Use between 4 and 64 characters. Letters, numbers and symbols all count, and capitals matter.');
-    return undefined;
-  }
-  return t;
-}
-
-async function saveLock(entry, personId, hash) {
-  const url = `${PROXY_BASE}/data/${encodeURIComponent(entry.dataPath)}`;
-  const t = tokenFor(entry.dataPath);
-  const auth = t ? { Authorization: `Bearer ${t}` } : {};
-  // Read, change one field, write back — with the sha that was read, so the
-  // Worker refuses the write if anyone saved in between and it is done again
-  // on their copy. It sent the sha under the wrong name before, which the
-  // Worker ignored (and stored in the trip file as a stray "sha" key), so a
-  // passcode saved at the wrong moment could undo someone else's change.
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await fetch(url, { cache: 'no-store', headers: auth });
-    if (!res.ok) throw new Error('could not read the trip');
-    const { record, sha } = await res.json();
-    const rec = record || {};
-    delete rec.sha;
-    const list = Array.isArray(rec.members) && rec.members.length ? rec.members
-               : Array.isArray(rec.people) ? rec.people : [];
-    const m = list.find(x => x && x.id === personId);
-    if (!m) throw new Error('that person is not on the trip');
-    if (hash === null) delete m.pinHash; else m.pinHash = hash;
-    const put = await fetch(url, {
-      method: 'PUT',
-      headers: Object.assign({ 'Content-Type': 'application/json' }, auth),
-      // `members: list` is deliberate: the home page reads passcodes from
-      // `members` only, so a trip that still keeps its roster under `people`
-      // gets it written there as well.
-      body: JSON.stringify(Object.assign({}, rec, { members: list }, sha ? { _sha: sha } : {})),
-    });
-    if (put.ok) return;
-    if (put.status !== 409) throw new Error('could not save (' + put.status + ')');
-  }
-  throw new Error('could not save — the trip kept changing, try again');
-}
-
-function renderLockCard(entry, member, iAmOwner) {
-  const card = $('lockCard');
-  if (!card || !entry || !member) return;
-  const isMe = ME && member.id === ME;
-  const locked = !!member.pinHash;
-  card.hidden = false;
-  $('lockState').textContent = locked ? '🔒 Profile locked' : '🔓 Profile unlocked';
-
-  const acts = $('lockActions');
-  acts.innerHTML = '';
-  const add = (label, primary, fn) => {
-    const b = document.createElement('button');
-    b.className = 'lock-btn' + (primary ? ' primary' : '');
-    b.textContent = label; b.addEventListener('click', fn); acts.appendChild(b);
-  };
-
-  if (!isMe && !iAmOwner) {
-    $('lockNote').textContent = locked
-      ? 'Only they can change this passcode.'
-      : 'Only they can put a passcode on this profile.';
-    return;
-  }
-
-  $('lockNote').innerHTML = isMe
-    ? 'Stops someone tapping your name on a shared phone. Letters and capitals '
-      + 'allowed. A latch, not a lock — it won\'t stop anyone who knows browsers.'
-    : 'You set this trip up, so you can clear this lock if the passcode is '
-      + 'forgotten. You can\'t see it or set a new one.';
-
-  const run = async (fn) => {
-    try { await fn(); location.reload(); }
-    catch (e) { alert('Nothing changed: ' + e.message); }
-  };
-
-  if (isMe) {
-    add(locked ? 'Change passcode' : 'Set a passcode', true, () => run(async () => {
-      if (locked) {
-        const cur = askPin('Enter your current passcode:');
-        if (cur === null || cur === undefined) return;
-        if (await pinHash(cur, member.id, entry.id) !== member.pinHash) throw new Error('that passcode did not match');
-      }
-      const a = askPin('Choose a passcode (4–64 characters — letters, numbers, symbols; capitals matter):');
-      if (a === null || a === undefined) return;
-      const b = askPin('Type it once more:');
-      if (b === null || b === undefined) return;
-      if (a !== b) throw new Error('those two did not match');
-      await saveLock(entry, member.id, await pinHash(a, member.id, entry.id));
-    }));
-    if (locked) add('Remove passcode', false, () => run(async () => {
-      const cur = askPin('Enter your passcode to remove it:');
-      if (cur === null || cur === undefined) return;
-      if (await pinHash(cur, member.id, entry.id) !== member.pinHash) throw new Error('that PIN did not match');
-      await saveLock(entry, member.id, null);
-    }));
-  } else if (iAmOwner && locked) {
-    add('Clear their lock', false, () => run(async () => {
-      if (!confirm(`Clear the passcode on ${member.name}'s profile? They can set a new one themselves.`)) return;
-      await saveLock(entry, member.id, null);
-    }));
-  }
-}
 
 // ── PHONE NUMBERS ────────────────────────────────────────────────────────
 // A number is saved on your own entry in the trip's roster, so the rest of
@@ -618,8 +492,8 @@ function renderPerson(name, color, trips, offlineCount) {
 
 // This page is about you and nobody else. It used to list everyone on the
 // device and let you open their profile, and ?who= would show any name you
-// typed — so anyone picking up the phone could read another person's page and
-// see their lock state. Your own identity comes from this device; a ?who= that
+// typed — so anyone picking up the phone could read another person's page.
+// Your own identity comes from this device; a ?who= that
 // names someone else is ignored rather than obeyed.
 
 async function start() {
@@ -652,9 +526,8 @@ async function start() {
 
   let offlineCount = 0;
   const mine = [];
-  // The lock card belongs to the trip that is currently active, because that
-  // is the roster home.html checks when someone taps a name.
-  let lockEntry = null, lockMember = null, lockIAmOwner = false;
+  // The phone card belongs to the trip that is currently active.
+  let lockEntry = null, lockMember = null;
   let activeRoster = null, activeName = '';
   const activeId = localStorage.getItem('beachplz_activeTrip');
   trips.forEach((entry, i) => {
@@ -664,8 +537,6 @@ async function start() {
     if (record && entry.id === activeId) { activeRoster = roster; activeName = (record.trip && record.trip.name) || entry.name || ''; }
     if (record && entry.id === activeId && me) {
       lockEntry = entry; lockMember = me;
-      const myself = roster.find(m => m && m.id === ME);
-      lockIAmOwner = !!(myself && myself.role === 'owner');
     }
     if (!me) return;
     if (!record) offlineCount++;
@@ -689,10 +560,6 @@ async function start() {
   });
 
   renderPerson(whoName || WHO, whoColor, mine, offlineCount);
-
-  // Only when the trip record actually loaded: without it a PIN cannot be
-  // read or written, and an enabled-looking button would be a lie.
-  if (lockEntry && lockMember) renderLockCard(lockEntry, lockMember, lockIAmOwner);
 
   // Same condition for the same reason: a number can only be saved to, and a
   // crew list only read from, a trip record that actually loaded.

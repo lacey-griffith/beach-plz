@@ -99,25 +99,6 @@ h1{
   <p class="prompt" id="prompt">Sign in</p>
   <p class="which-trip" id="whichTrip"></p>
   <div class="choices" id="choices"></div>
-  <!-- Shown in place of the roster once a locked profile is picked. Replaces a
-       window.prompt(), which looked like the browser asking, not the app. -->
-  <div class="signin" id="signin">
-    <div class="signin-as">
-      <div class="signin-initial" id="signinInitial"></div>
-      <div>
-        <div class="signin-name" id="signinName"></div>
-        <div class="signin-sub">Passcode required</div>
-      </div>
-    </div>
-    <label class="signin-lbl" for="signinPin">Passcode</label>
-    <input class="signin-input" id="signinPin" type="password" inputmode="text"
-           autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="Enter passcode">
-    <div class="signin-err" id="signinErr"></div>
-    <div class="signin-row">
-      <button type="button" class="signin-btn" id="signinGo">Sign in</button>
-      <button type="button" class="signin-cancel" id="signinBack">Back</button>
-    </div>
-  </div>
   <!-- Asked once, the first time someone checks in, so the crew list has a way
        to reach each other. Skippable: nobody gets locked out of the trip for
        not wanting to give a number. -->
@@ -234,98 +215,27 @@ function escHtml(str) {
 
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 
-// ── PROFILE LOCKS ────────────────────────────────────────────────────────
-// A PIN here stops someone tapping your name on a shared device. It is NOT
-// protection against anyone who opens devtools or fetches the JSON directly:
-// the page has to know the hash in order to check it. What actually keeps a
-// determined person out of a private list is the Worker refusing to serve it
-// without a member token. This is a door latch, not a lock, and the UI says so.
-let LOCKS = {};        // { [personId]: pinHash }
-let LOCKS_LOADED = false;
+// ── ROSTER ───────────────────────────────────────────────────────────────
+// There are no passcodes: tapping a name signs you in. What keeps a private
+// list private is the Worker refusing to serve it without a member token.
+let ROSTER_LOADED = false;
 const TOKENS_KEY = 'bp_members';
 function tokenFor(path) {
   try { return (JSON.parse(localStorage.getItem(TOKENS_KEY) || '{}') || {})[path] || null; }
   catch { return null; }
 }
 
-async function pinHash(pin, personId, tripId) {
-  const data = new TextEncoder().encode(`bp1:${tripId}:${personId}:${String(pin)}`);
-  const buf = await crypto.subtle.digest('SHA-256', data);
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-async function loadLocks() {
+async function loadRoster() {
   const path = TRIP && TRIP.dataPath;
-  if (!path) { LOCKS_LOADED = true; return; }
+  if (!path) { ROSTER_LOADED = true; return; }
   try {
     const r = await fetch(`${PROXY_BASE}/data/${encodeURIComponent(path)}`, { cache: 'no-store' });
-    if (!r.ok) { LOCKS_LOADED = true; return; }
+    if (!r.ok) { ROSTER_LOADED = true; return; }
     const rec = (await r.json()).record || {};
     const members = Array.isArray(rec.members) ? rec.members : [];
-    members.forEach(m => { if (m && m.id && m.pinHash) LOCKS[m.id] = m.pinHash; });
     if (members.length) MEMBERS = members;
-  } catch { /* offline — fall through unlocked rather than stranding anyone */ }
-  LOCKS_LOADED = true;
-}
-
-// Returns true when the person may proceed. The passcode is asked for in the
-// card itself; it used to be a window.prompt(), which reads as the browser
-// interrupting rather than the app signing you in. Same hash, same three
-// tries, same door latch — only the asking changed.
-function passesLock(who) {
-  const want = LOCKS[who];
-  if (!want) return Promise.resolve(true);
-
-  const person = PEOPLE.find(p => p.id === who) || {};
-  const panel = document.getElementById('signin');
-  const pin   = document.getElementById('signinPin');
-  const err   = document.getElementById('signinErr');
-  const go    = document.getElementById('signinGo');
-  const back  = document.getElementById('signinBack');
-  const prompt = document.getElementById('prompt');
-  const initial = document.getElementById('signinInitial');
-
-  document.getElementById('signinName').textContent = person.name || 'this profile';
-  initial.textContent = ((person.name || '?').trim()[0] || '?').toUpperCase();
-  initial.style.background = who === 'lacey'
-    ? 'linear-gradient(150deg,var(--lacey-l),var(--lacey-d))'
-    : who === 'nicole'
-      ? 'linear-gradient(150deg,var(--nicole-l),var(--nicole-d))'
-      : 'linear-gradient(150deg,#AEE8E0,#1F7A6F)';
-
-  document.getElementById('choices').style.display = 'none';
-  if (prompt) prompt.textContent = 'Sign in';
-  panel.classList.add('on');
-  pin.value = ''; err.textContent = '';
-  setTimeout(() => pin.focus(), 50);
-
-  return new Promise(resolve => {
-    let tries = 3;
-    const close = (result) => {
-      panel.classList.remove('on');
-      document.getElementById('choices').style.display = '';
-      go.removeEventListener('click', submit);
-      back.removeEventListener('click', cancel);
-      pin.removeEventListener('keydown', onKey);
-      pin.value = '';
-      resolve(result);
-    };
-    const cancel = () => close(false);
-    const onKey = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
-    async function submit() {
-      // Trimmed, but NOT lower-cased: capitals are part of the passcode.
-      const got = await pinHash(pin.value.trim(), who, (TRIP && TRIP.id) || '');
-      if (got === want) return close(true);
-      tries--;
-      pin.value = '';
-      if (tries <= 0) { err.textContent = 'That passcode did not match.'; return close(false); }
-      err.textContent = `That passcode did not match — ${tries} ${tries === 1 ? 'try' : 'tries'} left.`;
-      pin.focus();
-    }
-    go.addEventListener('click', submit);
-    back.addEventListener('click', cancel);
-    pin.addEventListener('keydown', onKey);
-  });
+  } catch { /* offline — carry on with the roster this device already has */ }
+  ROSTER_LOADED = true;
 }
 
 // Read, set one field on one person, write back with the sha that was read.
@@ -424,8 +334,7 @@ function choose(who) {
 }
 
 async function chooseGuarded(who) {
-  if (!LOCKS_LOADED) await loadLocks();
-  if (!await passesLock(who)) return;
+  if (!ROSTER_LOADED) await loadRoster();
   await askPhone(who);
   choose(who);
 }
@@ -475,13 +384,11 @@ function render() {
 // on this trip's roster, otherwise show it again (e.g. after switching trips).
 const saved = getWho();
 if (saved && PEOPLE.some(p => p.id === saved)) {
-  // Already chosen on this device: a lock is not re-asked here, because the
-  // person already got past it (or set it themselves) on this device.
+  // Already chosen on this device, so go straight in.
   window.location.replace(destFor(saved));
 } else {
   render();
-  // Label the locked ones once the roster's locks are known.
-  loadLocks().then(() => {
+  loadRoster().then(() => {
     // Anyone invited since this device last looked is in MEMBERS but not in
     // the roster drawn a moment ago, so draw it again now it is known.
     if (Array.isArray(MEMBERS) && MEMBERS.length) {
@@ -489,10 +396,6 @@ if (saved && PEOPLE.some(p => p.id === saved)) {
       roster().forEach(p => PEOPLE.push(p));
       render();
     }
-    Object.keys(LOCKS).forEach(id => {
-      const el = document.querySelector(`[data-sub-for="${CSS.escape(id)}"]`);
-      if (el) el.textContent = '🔒 Passcode required';
-    });
   });
 }
 </script>
