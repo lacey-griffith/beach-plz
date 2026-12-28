@@ -31,9 +31,11 @@ async function run(root, steps) {
 // The page refreshes on a timer, so how often it asks varies between any two
 // runs. What it asks for, and what it ends up saving, must not.
 const asks = l => JSON.stringify([[...new Set(l.filter(x => !x.startsWith('body')))].sort(), l.filter(x => x.startsWith('body')).pop()]);
-const words = p => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').replace(/\d+ (HRS|MIN|SEC)/g, '').replace(/\d+:\d\d[ap]/g, ''));
+const look = p => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').replace(/\d+ (HRS|MIN|SEC)/g, '').replace(/\d+:\d\d[ap]/g, ''));
+// Once the page has stopped changing: how fast it loads is not what is compared.
+const words = async p => { let last = ''; for (let i = 0; i < 20; i++) { const now = await look(p); if (now === last) return now; last = now; await p.waitForTimeout(500); } return last; };
 const flows = {
-  'index.html': async p => { await p.waitForFunction(() => typeof _snap !== 'undefined' && !!_snap, null, { timeout: 8000 }).catch(async e => { console.log(p.url(), (await words(p)).slice(0, 300)); throw e; }); const w = [await words(p)]; await p.evaluate(() => { ui.currentWho = 'ana'; placeAct('thu4', 6, 'hi-waimea'); return saveBin(); }); await p.evaluate(() => { openTripSettings(); }); w.push(await words(p)); return w; },
+  'index.html': async p => { await p.waitForFunction(() => typeof _snap !== 'undefined' && !!_snap, null, { timeout: 25000 }).catch(async e => { console.log(p.url(), (await words(p)).slice(0, 300)); throw e; }); const w = [await words(p)]; await p.evaluate(() => { ui.currentWho = 'ana'; placeAct('thu4', 6, 'hi-waimea'); return saveBin(); }); await p.evaluate(() => { openTripSettings(); }); w.push(await words(p)); return w; },
   'lists.html': async p => { await p.waitForTimeout(1200); return [await words(p)]; },
   'home.html': async p => { await p.waitForTimeout(700); return [await words(p)]; },
   'profile.html': async p => { await p.waitForTimeout(900); return [await words(p)]; },

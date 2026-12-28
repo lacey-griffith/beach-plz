@@ -41,5 +41,15 @@ await a.goto(`${BASE}/trips.html`); await a.waitForSelector('#newBtn'); await a.
 ok(await a.evaluate(() => DAYS.length === 4 && state.people.length === 3), 'a new trip opens in the planner', await a.evaluate(() => [DAYS.length, state.people]));
 await a.goto(`${BASE}/trips.html`); await a.waitForSelector('.trip'); await settle(a); ok((await a.locator('.trip').count()) === 2, 'and is in the hub'); await a.screenshot({ path: `/shots/${engine}-13-two-trips.png` });
 
+section('Trying it on one phone, then going back');
+{ const T = await phone(b, { on: false }), t = T.page; await t.goto(`${BASE}/account.html`);
+  const mine = [{ id: 'old-1', name: 'Old one', dataPath: 'old-1.json', startDate: '2026-01-01', endDate: '2026-01-02', days: [], crew: ['Ana'] }];
+  await t.evaluate(m => { localStorage.setItem('beachplz_offered', '["trip-1798244629237"]'); localStorage.setItem('beachplz_trips', JSON.stringify(m)); localStorage.setItem('beachplz_activeTrip', 'old-1'); localStorage.setItem('bp_unsent:planner:old-1.json', 'waiting'); }, mine);
+  const kept = () => t.evaluate(() => [localStorage.getItem('beachplz_trips'), localStorage.getItem('beachplz_activeTrip'), localStorage.getItem('bp_unsent:planner:old-1.json')]), before = JSON.stringify(await kept());
+  await t.goto(`${BASE}/index.html?accounts=try`); await t.waitForSelector('#email'); await t.fill('#email', mail('ana')); await t.fill('#password', 'another good one'); await t.click('button:has-text("Sign in")'); await t.waitForURL('**/index.html'); await ready(t);
+  ok(await t.evaluate(() => !localStorage.getItem('bp_unsent:planner:old-1.json') && _activeTrip.name !== 'Old one'), 'the account\'s trips, and nothing waiting for the old storage goes to the new');
+  await t.goto(`${BASE}/account.html`); await t.click('text=Sign out'); await t.waitForSelector('#email'); await t.goto(`${BASE}/plan.html?accounts=stop`); await t.goto(`${BASE}/account.html?accounts=stop`); await settle(t, 300);
+  ok(JSON.stringify(await kept()) === before && await t.evaluate(() => !localStorage.getItem('bp_acct_on')), 'going back finds the phone as it was, even after signing out', await kept()); }
+
 for (const [n, x] of Object.entries({ ana: A, ben: B, boss: S, reset: R })) { ok(!x.errors.length, `no script errors for ${n}`, x.errors); ok(!x.old.length, `nothing asked of the old server for ${n}`, x.old); }
 await b.close(); done();

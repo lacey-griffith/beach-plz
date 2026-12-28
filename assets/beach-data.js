@@ -216,7 +216,9 @@
     });
     rec.condoInfo.stayCount = count;
 
-    rec.dayNotes = {};
+    // A day with no note says so: the planner takes a day that is missing for
+    // one nobody else has touched, and would drop what was typed on this phone.
+    rec.dayNotes = {}; days.forEach(d => { rec.dayNotes[d.id] = ''; });
     (snap.day_notes || []).forEach(n => { rec.dayNotes[dayId(n.day, trip)] = clean(n.body); });
     rec.flights = (snap.flights || []).map(f => Object.assign(cleanDeep(f.extra || {}), { id: f.id, date: f.flight_date || '', from: clean(f.from_place), to: clean(f.to_place), num: clean(f.num),
       dep: f.departs, arr: f.arrives, nextDay: !!f.next_day, who: f.people || [], note: clean(f.note) }));
