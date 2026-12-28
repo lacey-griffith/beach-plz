@@ -1215,8 +1215,17 @@ async function loadPrivateList() {
 async function loadPrivateListInner() {
   const path = privatePathFor(CURRENT_PERSON);
   if (!path) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; _privateState = 'nobody'; return; }
-  // No token: the Worker would answer 401, so don't ask.
-  if (!tokenFor(TRIP_DATA_PATH)) { PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; _privateState = 'signin'; return; }
+  // No token. The Worker in this repo answers 401 to that, but the one that is
+  // actually live predates tokens: it serves the file to anyone and cannot hand
+  // a token out. Refusing here was then the only thing between a person and
+  // their own packing list, on every phone, with no way to fix it. So ask
+  // anyway, but only on a device that was told who it is, never on the
+  // first-name-on-the-roster fallback, which would show one person's lists as
+  // another's. Once the Worker is updated the answer is 401 and the note above
+  // points at the invite link, as before.
+  if (!tokenFor(TRIP_DATA_PATH) && flightMe() !== CURRENT_PERSON) {
+    PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; _privateState = 'signin'; return;
+  }
   try {
     const r = await fetch(`${PROXY_BASE}/data/${path}`, { headers: typeof authHeaders === 'function' ? authHeaders() : {} });
     if (r.status === 404) {
