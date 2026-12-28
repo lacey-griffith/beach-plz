@@ -138,6 +138,9 @@ body {
 /* ── DAY TABS (mobile only) ── */
 .day-tabs { display: flex; background: var(--white); border-bottom: 2px solid var(--border); overflow-x: auto; scrollbar-width: none; flex-shrink: 0; position: relative; z-index: 2; }
 .day-tabs::-webkit-scrollbar { display: none; }
+/* The strip of day tabs is retired: its weather and its day-jumping now live
+   in each day card's own header, so the day is read in one place. */
+#dayTabs { display: none !important; }
 .day-tab { flex: 1; min-width: 60px; padding: 7px 4px; text-align: center; cursor: pointer; border-bottom: 3px solid transparent; transition: all .14s; user-select: none; }
 .day-tab .dt-name { font-size: 11px; font-weight: 800; color: var(--muted); }
 .day-tab .dt-date { font-size: 9px; color: var(--muted); margin-top: 1px; }
@@ -234,6 +237,10 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 .cc-col-hdr .dn { font-size: 12px; font-weight: 800; }
 .cc-col-hdr .dd { font-size: 8.5px; opacity: .85; }
 .cc-col-hdr .dc { font-size: 8.5px; font-weight: 800; color: #A8FFE8; margin-top: 1px; }
+.cc-col-hdr .dw { font-size: 10px; font-weight: 800; margin-top: 2px; white-space: nowrap; }
+.cc-col-hdr .dn-caret { font-size: 9px; opacity: .8; }
+.cc-day-jump { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; border: 0; margin: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.cc-col-hdr:focus-within { outline: 2px solid #fff; outline-offset: -3px; }
 .cc-col-body { background: var(--col-body-grad); border-radius: 10px 10px 14px 18px / 10px 10px 16px 12px; min-height: 200px; padding: 8px 6px; backdrop-filter: blur(2px); border: 1px solid rgba(255,255,255,.4); border-top: none; }
 /* A phone has no drag-and-drop, so the column needs only enough body to read.
    Desktop keeps 200px, where the column is a drop target. */
@@ -284,6 +291,10 @@ a.cc-flight { text-decoration: none; color: inherit; padding-left: 39px; border-
 .jelly-cap.del .jelly-x::before { transform: translate(-50%,-50%) rotate(45deg); }
 .jelly-cap.del .jelly-x::after { transform: translate(-50%,-50%) rotate(-45deg); }
 .jelly-tentacles { width: 30px; height: 16px; margin-top: -3px; opacity: .55; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 6px); -webkit-mask: linear-gradient(to bottom, #000, transparent); mask: linear-gradient(to bottom, #000, transparent); }
+.jelly-cap.info { background: linear-gradient(160deg, #9CC7E8, var(--ocean)); color: #fff; font-size: 17px; font-family: Georgia, serif; }
+.jelly-cap.info ~ .jelly-tentacles { color: var(--ocean); }
+.dm-hint { font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.35; }
+.cc-maps { color: var(--ocean); font-weight: 700; white-space: nowrap; }
 .jelly-cap.move ~ .jelly-tentacles { color: var(--teal); }
 .jelly-cap.people ~ .jelly-tentacles { color: var(--teal); }
 .jelly-cap.del ~ .jelly-tentacles { color: var(--coral); }
@@ -1930,6 +1941,41 @@ function setEventMeal(dayId, slot, mealKey) {
   saveBin();
   openDetailModal(dayId, slot, state.placed[dayId][slot], act);
 }
+// ── Driving there ─────────────────────────────────────────────────────────
+// An event the group drives to opens Maps when tapped on a phone: in the car
+// that is the one thing wanted from it. Its details stay one tap away, under
+// ⋯. An event with an address counts as a drive unless someone says otherwise.
+function eventAddress(act) { return String((act && act.addr) || '').trim(); }
+function isDrivingThere(entry, act) {
+  return entry && typeof entry.drive === 'boolean' ? entry.drive : !!eventAddress(act);
+}
+// The address when there is one. A name alone can find the wrong branch.
+function directionsUrl(entry, act) {
+  const place = eventAddress(act) || `${getEffective(entry, act).name}, ${_activeTrip.location || ''}`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(place)}`;
+}
+// A real link, clicked inside the tap, so a phone hands it to its Maps app.
+function openDirections(entry, act) {
+  const link = document.createElement('a');
+  link.href = directionsUrl(entry, act);
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.style.display = 'none';
+  document.body.appendChild(link);   // some browsers ignore a click on a link that is not in the page
+  link.click();
+  document.body.removeChild(link);
+}
+function setEventDriving(dayId, slot, on) {
+  const entry = state.placed[dayId] && state.placed[dayId][slot];
+  const act = entry && getAct(entry.actId);
+  if (!act) return;
+  for (let i = slot; i < slot + entry.span; i++) {
+    if (state.placed[dayId][i]) state.placed[dayId][i] = { ...state.placed[dayId][i], drive: !!on };
+  }
+  renderCalendar();
+  saveBin();
+  openDetailModal(dayId, slot, state.placed[dayId][slot], act);
+}
 // Flights are saved once, on the Lists page (record.flights), and shown here on
 // the day they leave. They are drawn from that list every time rather than
 // copied into the calendar, so the two can never disagree about a time or about
@@ -2791,6 +2837,12 @@ function pickActivity(actId) {
   // Show time picker
   document.getElementById('tpTitle').textContent = `${a.name}`;
   document.getElementById('tpSub').textContent = `Pick a start time on ${DAYS.find(d=>d.id===ui.curDay)?.name} · ~${durLabel(a.dur)}`;
+  // "Change time" leaves its day buttons in this same picker. Left there,
+  // tapping one would move that older event instead of adding this one.
+  document.getElementById('tpDayRow').innerHTML = '';
+  // A just-created activity always ends up on the day: backing out of the
+  // picker takes the next free time rather than leaving it in the + list.
+  document.querySelector('#tpicker .tp-cancel').textContent = ui.autoPlace === actId ? 'Use the next free time' : 'Cancel';
   const grid = document.getElementById('tpGrid');
   grid.innerHTML = '';
   for (let s = 0; s < TOTAL_SLOTS; s++) {
@@ -2798,14 +2850,43 @@ function pickActivity(actId) {
     btn.className = 'tp-slot' + (hasConflict(ui.curDay, s, a.dur) || s + a.dur > TOTAL_SLOTS ? ' taken' : '');
     btn.textContent = slotToTime(s);
     if (!btn.classList.contains('taken')) {
-      btn.addEventListener('click', () => { closeTpicker(); placeAct(ui.curDay, s, actId); });
+      btn.addEventListener('click', () => { ui.autoPlace = null; closeTpicker(); placeAct(ui.curDay, s, actId); });
     }
     grid.appendChild(btn);
   }
   document.getElementById('tpicker').style.display = 'flex';
 }
 
-function closeTpicker() { document.getElementById('tpicker').style.display = 'none'; ui.pendingAct = null; }
+function closeTpicker() {
+  document.getElementById('tpicker').style.display = 'none';
+  document.getElementById('tpDayRow').innerHTML = '';
+  document.querySelector('#tpicker .tp-cancel').textContent = 'Cancel';
+  const auto = ui.autoPlace;
+  ui.autoPlace = null;
+  ui.pendingAct = null;
+  if (auto) autoPlaceNew(auto);
+}
+
+// The first time on a day that fits: after that day's last event if there is
+// room there, otherwise the first gap.
+function firstFreeSlot(dayId, span) {
+  let after = 0;
+  Object.keys(state.placed[dayId] || {}).forEach(k => { after = Math.max(after, Number(k) + 1); });
+  for (let s = after; s + span <= TOTAL_SLOTS; s++) if (!hasConflict(dayId, s, span)) return s;
+  for (let s = 0; s + span <= TOTAL_SLOTS; s++) if (!hasConflict(dayId, s, span)) return s;
+  return null;
+}
+// A new custom activity goes on the day being looked at. If it cannot, it is
+// kept in the + list and the message says so, so "added" is never a guess.
+function autoPlaceNew(actId) {
+  const a = getAct(actId);
+  const day = DAYS.find(d => d.id === ui.curDay);
+  if (!a || !day || isUsed(actId)) return;
+  if (isClosed(actId, day.id)) { toast(`"${a.name}" is closed on ${day.name}. It is saved in the + list.`, 'w', 4500); return; }
+  const slot = firstFreeSlot(day.id, a.dur);
+  if (slot === null) { toast(`No room left on ${day.name}. "${a.name}" is saved in the + list.`, 'w', 4500); return; }
+  placeAct(day.id, slot, actId);
+}
 
 // ── PLACE / REMOVE / MOVE ─────────────────────────────────────────
 function placeAct(dayId, slot, actId) {
@@ -2818,7 +2899,7 @@ function placeAct(dayId, slot, actId) {
   for (let i = slot; i < slot + a.dur; i++) {
     state.placed[dayId][i] = { actId, isStart: i === slot, span: a.dur, who: ui.currentWho, attendees: [ui.currentWho] };
   }
-  toast(`${a.name} added!`, 's', 1600);
+  toast(`${a.name} added to ${DAYS.find(d => d.id === dayId)?.name} at ${slotToTime(slot)}`, 's', 2600);
   renderAll();
   saveBin();
 }
@@ -2895,6 +2976,9 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
     { cls: 'move', icon: '🕐', lbl: 'Time', action: () => { closeJellyMenu(); openMoveTpicker(dayId, slot, entry, act); } },
     { cls: 'people', special: 'attendees', lbl: 'Who', action: null },
     { cls: 'del', icon: '<span class="jelly-x"></span>', lbl: 'Remove', action: () => { closeJellyMenu(); removeAct(dayId, slot, entry.span); } },
+    // A tap on an event the group drives to opens Maps, so this is the way to
+    // its notes, edits and meal.
+    { cls: 'info', icon: '<b>i</b>', lbl: 'Details', action: () => { closeJellyMenu(); openDetailModal(dayId, slot, state.placed[dayId][slot] || entry, act); } },
   ];
 
   // (offsets account for the jelly's own ~46x52 box so left/top mark its visual center)
@@ -2955,6 +3039,7 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
     { left: topLeft, top: topY },
     { left: whoLeft, top: whoTop },
     { left: topLeft - 56, top: topY },
+    { left: topLeft - 112, top: topY },
   ];
 
   // Force layout, then animate each jelly out to its target spot, staggered.
@@ -3175,7 +3260,10 @@ function startCardDrag(e, dayId, slot, entry, act) {
 
   _drag = { dayId, slot, entry, act, card, ghost, wrap,
     offX: touch.clientX - rect.left, offY: touch.clientY - rect.top,
-    x: touch.clientX, y: touch.clientY, edgeRaf: null };
+    x: touch.clientX, y: touch.clientY, edgeRaf: null,
+    // A touch that never travels is a tap on the handle, not a drag. It used
+    // to be dropped where the finger was, which could shift the event's time.
+    startX: touch.clientX, startY: touch.clientY, moved: false };
   if (wrap) _dragEdgeScroll();
 
   document.addEventListener('touchmove', _onDragMove, { passive: false });
@@ -3201,6 +3289,7 @@ function _onDragMove(e) {
   if (!_drag) return; e.preventDefault();
   const t = e.touches[0];
   _drag.x = t.clientX; _drag.y = t.clientY;
+  if (Math.hypot(t.clientX - _drag.startX, t.clientY - _drag.startY) > 8) _drag.moved = true;
   _drag.ghost.style.left = (t.clientX - _drag.offX) + 'px';
   _drag.ghost.style.top  = (t.clientY - _drag.offY) + 'px';
 
@@ -3232,7 +3321,7 @@ function _onDragEnd(e) {
   document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
   if (_drag.wrap) _drag.wrap.style.scrollSnapType = '';
 
-  if (targetDayId) {
+  if (targetDayId && _drag.moved) {
     const act = getAct(_drag.entry.actId);
     const e = _drag.entry;
     const toSlot = slotFromDrop(targetDayId, t.clientY, e.span, e.actId);
@@ -3283,7 +3372,14 @@ function renderCardCalendar(grid) {
     col.dataset.dayId = day.id;
     const hdr = document.createElement('div');
     hdr.className = 'cc-col-hdr';
-    hdr.innerHTML = `<div class="dn">${day.name}</div><div class="dd">${day.date} · ${day.label}</div>`;
+    // The header carries what the strip of day tabs above the card used to:
+    // the day's weather, and a way to jump to any other day. The whole header
+    // is the jump control, a native list so it works the same on every phone.
+    const dayIdx = DAYS.indexOf(day);
+    const wx = wxLineFor(dayIdx, dayIdx === 0 || dayIdx === DAYS.length - 1);
+    hdr.innerHTML = `<div class="dn">${day.name}<span class="dn-caret" aria-hidden="true"> ▾</span></div><div class="dd">${day.date} · ${day.label}</div>${wx ? `<div class="dw">${wx}</div>` : ''}
+      <select class="cc-day-jump" aria-label="Jump to another day">${DAYS.map(d => `<option value="${d.id}"${d.id === day.id ? ' selected' : ''}>${d.name}, ${d.date}</option>`).join('')}</select>`;
+    hdr.querySelector('.cc-day-jump').addEventListener('change', e => { ui.curDay = e.target.value; renderAll(); syncFab(); });
     col.appendChild(hdr);
 
     const body = document.createElement('div');
@@ -3340,7 +3436,7 @@ function renderCardCalendar(grid) {
         <div class="cc-drag-handle" title="Drag to move"><span></span><span></span><span></span></div>
         <div class="cc-rail" style="background:${ownerBg(att)}"></div>
         <div class="cc-time"><div class="h">${timeParts ? timeParts[1] : slotToTime(s)}</div><div class="m">${timeParts ? timeParts[2].toUpperCase() : ''}</div></div>
-        <div class="cc-body"><div class="nm">${eff.name}</div><div class="mt">${durLabel(entry.span)} · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}</div></div>
+        <div class="cc-body"><div class="nm">${eff.name}</div><div class="mt">${durLabel(entry.span)} · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}${isDrivingThere(entry, a) ? ' · <span class="cc-maps">Maps ↗</span>' : ''}</div></div>
         <div class="cc-who" title="Tap to change who's going">
           ${avatarsHtml}
         </div>
@@ -3359,7 +3455,11 @@ function renderCardCalendar(grid) {
         e.stopPropagation();
         showJellyMenu(card, day.id, s, entry, a, att);
       });
-      card.addEventListener('click', () => { ui.curDay = day.id; openDetailModal(day.id, s, entry, a); });
+      card.addEventListener('click', () => {
+        ui.curDay = day.id;
+        if (isDrivingThere(entry, a)) openDirections(entry, a);
+        else openDetailModal(day.id, s, entry, a);
+      });
       body.appendChild(card);
     }
     addFlightsBefore(Infinity);
@@ -4686,7 +4786,8 @@ function openDetailModal(dayId, slot, entry, act) {
   const day = DAYS.find(d => d.id === dayId);
   const isClosedToday = act.cl && act.cl.includes(dayId);
   const eff = getEffective(entry, act);
-  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(eff.name + ', ' + (_activeTrip.location || ''))}`;
+  const mapsUrl = directionsUrl(entry, act);
+  const driving = isDrivingThere(entry, act);
 
   let html = `
     <div class="dm-hdr">
@@ -4707,6 +4808,9 @@ function openDetailModal(dayId, slot, entry, act) {
   if (act.addr) html += `<div class="dm-section"><div class="lbl">Address</div><div class="val">${act.addr}</div></div>`;
 
   const mealNow = eventMeal(dayId, slot, entry);
+  html += `<div class="dm-section"><div class="lbl">Getting there</div><div class="dm-meals">
+    <button type="button" class="dm-meal${driving ? ' on' : ''}" aria-pressed="${driving}" onclick="setEventDriving('${dayId}',${slot},${!driving})">We're driving there</button>
+  </div><div class="dm-hint">${driving ? 'Tapping this event on the calendar opens Maps. Its details are under ⋯.' : 'Turn this on and tapping the event on the calendar opens Maps.'}</div></div>`;
   html += `<div class="dm-section"><div class="lbl">Counts as a meal</div><div class="dm-meals">${
     MEAL_SLOTS.map(m => `<button type="button" class="dm-meal${mealNow === m.key ? ' on' : ''}" aria-pressed="${mealNow === m.key}" onclick="setEventMeal('${dayId}',${slot},'${m.key}')">${m.label}</button>`).join('')
   }</div></div>`;
@@ -4807,6 +4911,12 @@ function openEditMode(dayId, slot) {
           <label class="edit-lbl">Cost / person ($)</label>
           <input class="edit-inp" id="editCost" type="number" min="0" value="${eff.cost}">
         </div>
+        <div class="edit-field">
+          <label class="edit-lbl" for="editLen">Length</label>
+          <select class="edit-inp" id="editLen">
+            ${Array.from({ length: TOTAL_SLOTS - slot }, (_, i) => i + 1).map(n => `<option value="${n}"${n === entry.span ? ' selected' : ''}>${durLabel(n)}</option>`).join('')}
+          </select>
+        </div>
       </div>
       <div class="edit-field">
         <label class="edit-lbl">Title</label>
@@ -4838,9 +4948,27 @@ function saveEdit(dayId, slot) {
   const url   = document.getElementById('editUrl').value.trim();
 
   const override = { name, cost, n, url };
-  // Stamp all span slots with updated entry
-  for (let i = slot; i < slot + entry.span; i++) {
-    if (state.placed[dayId][i]) state.placed[dayId][i] = { ...state.placed[dayId][i], override };
+  // A new length keeps the start time. Growing into another event is refused
+  // by name, with nothing changed, rather than writing over it.
+  const lenEl = document.getElementById('editLen');
+  const newSpan = Math.max(1, Math.min(TOTAL_SLOTS - slot, parseInt(lenEl && lenEl.value) || entry.span));
+  for (let i = slot + entry.span; i < slot + newSpan; i++) {
+    const other = state.placed[dayId][i];
+    if (other && other.actId !== entry.actId) {
+      let start = i;
+      while (start > 0 && state.placed[dayId][start] && !state.placed[dayId][start].isStart) start--;
+      const otherAct = getAct(other.actId);
+      const otherName = otherAct ? getEffective(state.placed[dayId][start] || other, otherAct).name : 'another event';
+      toast(`That would run into ${otherName} at ${slotToTime(start)}. Nothing was changed.`, 'w', 5000);
+      return;
+    }
+  }
+  // Every slot is rebuilt from the event as it stands, so its people, meal,
+  // driving setting and anything else it carries come along.
+  const keep = entryExtras(entry);
+  for (let i = slot; i < slot + entry.span; i++) delete state.placed[dayId][i];
+  for (let i = slot; i < slot + newSpan; i++) {
+    state.placed[dayId][i] = { actId: entry.actId, isStart: i === slot, span: newSpan, who: entry.who, attendees: entry.attendees, ...keep, override };
   }
   renderCalendar();
   saveBin();
@@ -4895,9 +5023,12 @@ function submitCustom() {
   if (siteUrl) act.url = siteUrl;
   state.customActs.push(act);
   closeModal();
-  toast(`"${name}" added!`, 's');
   renderAll();
   saveBin();
+  // Straight on to a time on the day being looked at. Nothing says "added"
+  // until it is on that day.
+  ui.autoPlace = act.id;
+  pickActivity(act.id);
   if (addr) {
     geocodeAddress(addr).then(coords => {
       if (!coords) return;
