@@ -17,7 +17,7 @@ http.createServer(async (req, res) => {
   const api = url.pathname.startsWith('/auth/v1') ? [AUTH, '/auth/v1'] : url.pathname.startsWith('/rest/v1') ? [REST, '/rest/v1'] : null;
   if (api) {
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
-    const chunks = []; for await (const c of req) chunks.push(c);
+    const chunks = []; try { for await (const c of req) chunks.push(c); } catch { return; }   // the page went away
     const headers = { ...req.headers }; delete headers.host; delete headers.connection; delete headers['content-length'];
     if (api[0] === REST) {
       if (headers.apikey !== KEY) { res.writeHead(401, cors); return res.end('{"message":"No API key"}'); }

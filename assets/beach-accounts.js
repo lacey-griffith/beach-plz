@@ -114,7 +114,14 @@
     });
   }
   A.trips = () => json(TRIPS_KEY) || [];
-  A.refreshTrips = async function () { const t = await A.rpc('my_trips'); put(TRIPS_KEY, JSON.stringify(t)); return t; };
+  A.refreshTrips = async function () {
+    const t = await A.rpc('my_trips'), gone = A.trips().filter(x => !t.some(y => y.id === x.id));
+    put(TRIPS_KEY, JSON.stringify(t));
+    // A trip they were taken off leaves nothing behind on the phone.
+    if (gone.length) put(MANIFEST, JSON.stringify((json(MANIFEST) || []).filter(m => !gone.some(g => `${g.slug}.json` === m.dataPath))));
+    gone.forEach(g => { try { Object.keys(localStorage).filter(k => k.startsWith('bp_unsent:') && (k.includes(`${g.slug}.json`) || k.includes(`${g.slug}--private-`))).forEach(k => localStorage.removeItem(k)); } catch (e) { /* nothing kept */ } });
+    return t;
+  };
   A.openAfter = slug => put(OPEN_KEY, slug);
   A.openTrip = function (slug) { put(OPEN_KEY, slug); location.href = 'index.html'; };
   A.signOut = async function () {
@@ -214,7 +221,7 @@
       return method === 'POST' ? await create(path, sent) : await write(path, sent);
     } catch (e) {
       if (!(e instanceof Refused)) throw e;        // no connection: the page keeps the change and tries again
-      if (e.why === 'not_on_trip') { put(TRIPS_KEY, null); tell([{ why: e.why }]); setTimeout(() => go('trips.html'), 2500); }
+      if (e.why === 'not_on_trip') { tell([{ why: e.why }]); setTimeout(() => go('trips.html'), 2500); }
       return reply(e.status || 400, { error: e.why });
     }
   };

@@ -51,7 +51,7 @@ s = await truth(); { const i = s.list_items.find(i => i.id === 'mc1'); ok(i.chec
 section('No signal');
 await A.ctx.setOffline(true); await a.evaluate(() => { placeAct('mon1', 20, 'hi-beach'); }); await settle(a, 900);
 ok(await a.isVisible('#unsavedBar'), 'the planner says it is not saved yet'); s = await c.evaluate(async () => (await BeachAccounts.rpc('trip_snapshot', { p_trip: BeachAccounts.trips()[0].id })).stops.filter(x => x.day === '2027-03-01' && x.act_id === 'hi-beach').length); ok(s === 0, 'and it is not');
-await A.ctx.setOffline(false); await a.reload(); await a.waitForFunction(() => typeof _snap !== 'undefined' && !!_snap); await settle(a, 900); await saved(a);
+await A.ctx.setOffline(false); await a.waitForTimeout(1500); for (let i = 0; i < 5; i++) { try { await a.reload(); break; } catch (e) { await a.waitForTimeout(700); } } await a.waitForFunction(() => typeof _snap !== 'undefined' && !!_snap); await settle(a, 900); await saved(a);
 s = await truth(); ok(s.stops.filter(x => x.day === '2027-03-01' && x.act_id === 'hi-beach').length === 1, 'closed and opened again with signal: it is saved, once', s.stops.filter(x => x.act_id === 'hi-beach'));
 { // The save arrives but the answer does not.
   await a.route('**/rpc/apply_changes', async r => { await r.fetch(); await r.abort(); }, { times: 1 });
