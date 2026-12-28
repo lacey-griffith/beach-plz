@@ -138,6 +138,9 @@ body {
 /* ── DAY TABS (mobile only) ── */
 .day-tabs { display: flex; background: var(--white); border-bottom: 2px solid var(--border); overflow-x: auto; scrollbar-width: none; flex-shrink: 0; position: relative; z-index: 2; }
 .day-tabs::-webkit-scrollbar { display: none; }
+/* The strip of day tabs is retired: its weather and its day-jumping now live
+   in each day card's own header, so the day is read in one place. */
+#dayTabs { display: none !important; }
 .day-tab { flex: 1; min-width: 60px; padding: 7px 4px; text-align: center; cursor: pointer; border-bottom: 3px solid transparent; transition: all .14s; user-select: none; }
 .day-tab .dt-name { font-size: 11px; font-weight: 800; color: var(--muted); }
 .day-tab .dt-date { font-size: 9px; color: var(--muted); margin-top: 1px; }
@@ -234,6 +237,10 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 .cc-col-hdr .dn { font-size: 12px; font-weight: 800; }
 .cc-col-hdr .dd { font-size: 8.5px; opacity: .85; }
 .cc-col-hdr .dc { font-size: 8.5px; font-weight: 800; color: #A8FFE8; margin-top: 1px; }
+.cc-col-hdr .dw { font-size: 10px; font-weight: 800; margin-top: 2px; white-space: nowrap; }
+.cc-col-hdr .dn-caret { font-size: 9px; opacity: .8; }
+.cc-day-jump { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; border: 0; margin: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.cc-col-hdr:focus-within { outline: 2px solid #fff; outline-offset: -3px; }
 .cc-col-body { background: var(--col-body-grad); border-radius: 10px 10px 14px 18px / 10px 10px 16px 12px; min-height: 200px; padding: 8px 6px; backdrop-filter: blur(2px); border: 1px solid rgba(255,255,255,.4); border-top: none; }
 /* A phone has no drag-and-drop, so the column needs only enough body to read.
    Desktop keeps 200px, where the column is a drop target. */
@@ -3365,7 +3372,14 @@ function renderCardCalendar(grid) {
     col.dataset.dayId = day.id;
     const hdr = document.createElement('div');
     hdr.className = 'cc-col-hdr';
-    hdr.innerHTML = `<div class="dn">${day.name}</div><div class="dd">${day.date} · ${day.label}</div>`;
+    // The header carries what the strip of day tabs above the card used to:
+    // the day's weather, and a way to jump to any other day. The whole header
+    // is the jump control, a native list so it works the same on every phone.
+    const dayIdx = DAYS.indexOf(day);
+    const wx = wxLineFor(dayIdx, dayIdx === 0 || dayIdx === DAYS.length - 1);
+    hdr.innerHTML = `<div class="dn">${day.name}<span class="dn-caret" aria-hidden="true"> ▾</span></div><div class="dd">${day.date} · ${day.label}</div>${wx ? `<div class="dw">${wx}</div>` : ''}
+      <select class="cc-day-jump" aria-label="Jump to another day">${DAYS.map(d => `<option value="${d.id}"${d.id === day.id ? ' selected' : ''}>${d.name}, ${d.date}</option>`).join('')}</select>`;
+    hdr.querySelector('.cc-day-jump').addEventListener('change', e => { ui.curDay = e.target.value; renderAll(); syncFab(); });
     col.appendChild(hdr);
 
     const body = document.createElement('div');
