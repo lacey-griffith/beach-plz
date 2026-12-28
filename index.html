@@ -182,6 +182,18 @@ body {
 .pf { background: var(--green-bg); color: var(--green-d); text-transform: uppercase; }
 .pc { background: var(--amber-bg); color: var(--amber-d); }
 .pt { font-size: 12px; font-weight: 600; color: var(--muted); background: none; padding: 0; }
+.pr { font-family: inherit; border: 0; cursor: pointer; background: var(--amber-bg); color: var(--amber-d); font-size: 12px; padding: 3px 8px; position: relative; }
+.pr::after { content: ''; position: absolute; inset: -9px -6px; }
+.pr .pr-n { font-weight: 600; opacity: .85; }
+.pr[aria-expanded="true"] { box-shadow: inset 0 0 0 1.5px var(--amber-d); }
+.ac-rate { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.75); border: 1px solid var(--sand-d); font-size: 12px; color: #1c3a38; }
+.ac-rate[hidden] { display: none; }
+.ac-rate-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 10px; padding: 3px 0; }
+.ac-rate-site { font-weight: 700; }
+.ac-rate-score { font-weight: 700; text-align: right; white-space: nowrap; }
+.ac-rate-score .pr-own { font-weight: 600; color: var(--muted); }
+.ac-rate-n { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+.ac-rate-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--sand-d); color: var(--muted); font-size: 11px; line-height: 1.35; }
 .ac-add { width: 34px; height: 34px; border-radius: 999px; background: var(--teal); color: #fff; border: none; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: background .12s; }
 .ac-add:hover { background: var(--teal-hover); }
 .ac-del { width: 34px; height: 34px; border-radius: 999px; background: #fffdf7; color: #b0806f; border: 1.5px solid var(--sand-d); font-size: 15px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: all .12s; }
@@ -1746,6 +1758,10 @@ let state = {
   people: [], // [{id, name, color}] — accounts are open: anyone can create one, no password
   masterChecklist: [], // [{id, text, column, checked}] — shared house/food packing list
   dayNotes: {}, // { [dayId]: 'free text' } — the "things to do today" column off a paper plan
+  // Review-site scores for ideas that are real places. Read-only here: the
+  // page never writes them, so a save from this page cannot change them.
+  // { [actId]: { checked: 'YYYY-MM-DD', sites: [{ site, score, outOf, count }] } }
+  ratings: {},
   takeWith: {}, // { [dayId]: [{id, text, done}] } — what to grab before heading out that day
 };
 let ui = {
@@ -2374,6 +2390,7 @@ function applyRecordToState(record) {
   if (record.enrichment) state.enrichment = { ...state.enrichment, ...record.enrichment };
   if (record.masterChecklist) state.masterChecklist = migrateBuyThere(record.masterChecklist);
   if (record.takeWith) state.takeWith = record.takeWith;
+  if (record.ratings && typeof record.ratings === 'object') state.ratings = record.ratings;
   if (record.dayNotes) {
     // Don't blow away what someone is typing right now: the poll runs every
     // 20s and would otherwise yank the textarea out from under them.
@@ -2762,6 +2779,54 @@ function highlightDayTab(dayId) {
 }
 
 // ── RENDER ACTIVITY LIST (shared by sidebar + sheet) ──────────────
+// ── STAR RATINGS ON IDEAS ─────────────────────────────────────────
+// One number out of 5 for an idea, combined from every review site that has a
+// score for it. Each site's score is first converted to a 5-point scale, then
+// the sites are averaged by how many reviews stand behind each, so a site with
+// thousands of reviews counts for more than one with a handful. If any site
+// gives no review count, the sites are averaged evenly instead.
+// No usable score means no rating at all, never a zero.
+function ratingFor(actId) {
+  const r = state.ratings && state.ratings[actId];
+  if (!r || !Array.isArray(r.sites)) return null;
+  const sites = r.sites.map(x => {
+    const score = Number(x && x.score), outOf = Number(x && x.outOf) || 5, count = Math.round(Number(x && x.count)) || 0;
+    if (!x || !x.site || !isFinite(score) || score <= 0 || score > outOf) return null;
+    return { site: String(x.site), score, outOf, count: Math.max(0, count), of5: score / outOf * 5 };
+  }).filter(Boolean);
+  if (!sites.length) return null;
+  const byCount = sites.every(x => x.count > 0);
+  const total = sites.reduce((n, x) => n + x.count, 0);
+  const avg = byCount
+    ? sites.reduce((n, x) => n + x.of5 * x.count, 0) / total
+    : sites.reduce((n, x) => n + x.of5, 0) / sites.length;
+  return { avg, total, sites, byCount, checked: typeof r.checked === 'string' ? r.checked : '' };
+}
+function ratingCheckedLabel(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  if (!m) return '';
+  return `${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2] - 1] || ''} ${+m[3]}, ${m[1]}`;
+}
+function ratingPillHtml(actId) {
+  const r = ratingFor(actId);
+  if (!r) return '';
+  const n = r.total ? r.total.toLocaleString('en-US') : '';
+  const label = `Rated ${r.avg.toFixed(1)} out of 5${n ? ` from ${n} reviews` : ''}. Show each site's score.`;
+  return `<button type="button" class="pill pr" aria-expanded="false" aria-label="${escAttr(label)}"><span class="pr-star" aria-hidden="true">★</span> ${r.avg.toFixed(1)}${n ? ` <span class="pr-n">(${n})</span>` : ''}</button>`;
+}
+function ratingDetailHtml(actId) {
+  const r = ratingFor(actId);
+  if (!r) return '';
+  const rows = r.sites.map(x => {
+    const own = x.outOf === 5 ? '' : ` <span class="pr-own">(${x.score} out of ${x.outOf})</span>`;
+    const n = x.count ? `${x.count.toLocaleString('en-US')} review${x.count === 1 ? '' : 's'}` : 'review count not shown';
+    return `<div class="ac-rate-row"><span class="ac-rate-site">${escHtml(x.site)}</span><span class="ac-rate-score">★ ${x.of5.toFixed(1)}${own}</span><span class="ac-rate-n">${n}</span></div>`;
+  }).join('');
+  const checked = ratingCheckedLabel(r.checked);
+  const how = r.sites.length < 2 ? '' : r.byCount ? `${r.avg.toFixed(1)} is the average of these, counting sites with more reviews more. ` : `${r.avg.toFixed(1)} is the plain average of these. `;
+  return `<div class="ac-rate" hidden>${rows}<div class="ac-rate-foot">${how}${checked ? `Checked ${checked}.` : ''}</div></div>`;
+}
+
 function buildActCard(a, forSheet = false) {
   const used = isUsed(a.id);
   const closed = isClosed(a.id, ui.curDay);
@@ -2775,12 +2840,24 @@ function buildActCard(a, forSheet = false) {
   div.innerHTML = `
     <div class="ac-left">
       <div class="ac-name">${a.name}</div>
-      <div class="ac-meta">${cp}<span class="pill pt">~${a.dur*30}min</span>${badge}</div>
+      <div class="ac-meta">${cp}<span class="pill pt">~${a.dur*30}min</span>${ratingPillHtml(a.id)}${badge}</div>
       ${closedText}
+      ${ratingDetailHtml(a.id)}
     </div>
     ${!used && !closed ? `<button class="ac-add" data-aid="${a.id}" title="Add — or drag onto the calendar">＋</button>` : ''}
     <button class="ac-del" data-del="${a.id}" title="${a.isCustom ? 'Delete' : 'Remove from list'}">✕</button>
   `;
+  // The star rating opens each site's own score, inside the card.
+  const ratePill = div.querySelector('.pr'), rateBox = div.querySelector('.ac-rate');
+  if (ratePill && rateBox) {
+    ratePill.addEventListener('click', e => {
+      e.stopPropagation();
+      rateBox.hidden = !rateBox.hidden;
+      ratePill.setAttribute('aria-expanded', String(!rateBox.hidden));
+    });
+    // A touch on the rating is a tap, not the start of dragging the idea.
+    ratePill.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+  }
   if (!used && !closed) {
     div.querySelector('.ac-add').addEventListener('click', e => { e.stopPropagation(); pickActivity(a.id); });
     // Desktop: native drag-and-drop straight onto a calendar slot.
