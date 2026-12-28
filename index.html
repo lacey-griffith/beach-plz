@@ -758,6 +758,8 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .acct-custom-row input[type=color] { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--border); cursor: pointer; padding: 0; background: none; }
 .login-glass { position: absolute; top: -14px; left: -14px; width: 60%; height: 70%; background: radial-gradient(ellipse, rgba(255,255,255,.4), transparent 70%); pointer-events: none; }
 .login-note { font-size: 10px; color: var(--muted); margin-bottom: 0; }
+.login-card .login-check { margin: 8px 0 0; font-size: 11px; }
+.login-check a { color: inherit; text-decoration: underline; }
 
 /* ── TRIPS HOME SCREEN ── */
 .trips-home { position: fixed; inset: 0; z-index: 2000; overflow-y: auto;
@@ -1005,6 +1007,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <p>Who's checking in?</p>
     <div class="login-opts" id="loginOpts"></div>
     <p class="login-note">Remembered on this device — no need to choose again.</p>
+    <p class="login-note login-check"><a href="diag.html">Asked this before? Run a quick check →</a></p>
   </div>
 </div>
 

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>beach-plz · storage check</title>
+<!--
+  What is this browser actually keeping?
+
+  The sign-in card kept coming back on one phone while the same code, in a
+  desktop browser, remembered perfectly. Everything the planner knows about
+  "you" lives in this browser's storage, so the question was never really
+  about the planner: it is whether the browser hands back tomorrow what it was
+  given today. This page asks it directly, in the browser where the problem
+  happens, and says what it finds.
+
+  It leaves one mark in each of three places a browser can keep things —
+  localStorage, a cookie and IndexedDB — under a name that is easy to
+  recognise. On the next visit it looks for all three:
+
+    all three there     the browser is keeping things; look at the trip instead
+    only some there     something wiped one kind of storage and not the others
+    none there          the browser kept nothing (or this is a different one)
+
+  Nothing here is sent anywhere. The report is text on the page, and it leaves
+  out the member tokens.
+-->
+<script src="assets/tripkeys.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #F4EDE1; color: #24424A; padding: 18px 14px 40px;
+  -webkit-text-size-adjust: 100%;
+}
+main { max-width: 520px; margin: 0 auto; }
+h1 { font-size: 15px; font-weight: 700; color: #1B7A8A; letter-spacing: .02em; margin-bottom: 12px; }
+.card { background: #fff; border-radius: 18px; padding: 18px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(27,122,138,.10); }
+.jar { text-align: center; }
+.jar-emoji { font-size: 54px; line-height: 1.1; }
+.jar-name { font-size: 26px; font-weight: 800; color: #14606D; margin-top: 2px; }
+.jar-sub { font-size: 12.5px; color: #6B8087; margin-top: 4px; }
+.verdict { border-left: 6px solid #9DB3B8; }
+.verdict.ok   { border-color: #4FAE7B; }
+.verdict.warn { border-color: #E8A33D; }
+.verdict.bad  { border-color: #D9634F; }
+.verdict.new  { border-color: #4FA8C9; }
+.verdict h2 { font-size: 18px; line-height: 1.25; margin-bottom: 6px; }
+.verdict p { font-size: 14px; color: #3F5A61; }
+.verdict p + p { margin-top: 8px; }
+.marks { display: flex; gap: 8px; margin-top: 14px; }
+.mark { flex: 1; text-align: center; border-radius: 12px; padding: 9px 4px; font-size: 11.5px; font-weight: 700; background: #EEF3F4; color: #6B8087; }
+.mark b { display: block; font-size: 20px; line-height: 1.2; }
+.mark.yes { background: #E3F4EA; color: #2D7A52; }
+.mark.no  { background: #FBE6E2; color: #B0432F; }
+.mark.fresh { background: #E3F0F7; color: #2B7396; }
+button, .btn {
+  display: block; width: 100%; border: 0; border-radius: 14px; padding: 15px;
+  font: inherit; font-weight: 800; font-size: 16px; color: #fff; background: #1B7A8A;
+  text-align: center; text-decoration: none; cursor: pointer;
+}
+button:active { transform: scale(.99); }
+.btn.ghost { background: transparent; color: #1B7A8A; font-size: 14px; padding: 10px; }
+.copied { text-align: center; font-size: 13px; color: #2D7A52; min-height: 20px; margin-top: 8px; }
+details { margin-top: 4px; }
+summary { font-weight: 700; font-size: 13px; color: #1B7A8A; cursor: pointer; padding: 4px 0; }
+pre {
+  white-space: pre-wrap; word-break: break-word; font: 11.5px/1.5 ui-monospace, Menlo, monospace;
+  background: #F6F8F8; border-radius: 10px; padding: 12px; margin-top: 8px; color: #24424A;
+  -webkit-user-select: text; user-select: text;
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>🌊 beach-plz · storage check</h1>
+
+  <div class="card jar">
+    <div class="jar-emoji" id="jarEmoji">⏳</div>
+    <div class="jar-name" id="jarName">Checking…</div>
+    <div class="jar-sub" id="jarSub">&nbsp;</div>
+    <div class="marks" id="marks"></div>
+  </div>
+
+  <div class="card verdict" id="verdict">
+    <h2 id="vTitle">Looking at what this browser kept…</h2>
+    <p id="vBody"></p>
+  </div>
+
+  <div class="card">
+    <button id="copyBtn" type="button">Copy the report</button>
+    <div class="copied" id="copied"></div>
+    <details>
+      <summary>Show the report</summary>
+      <pre id="report">…</pre>
+    </details>
+  </div>
+
+  <a class="btn ghost" href="index.html">← Back to the planner</a>
+</main>
+
+<script>
+(async function () {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const LS_JAR = 'bp_diag_jar';
+  const SS_TAB = 'bp_diag_tab';
+  const COOKIE = 'bp_jar';
+  const DB_NAME = 'bp_diag';
+  const LOG_KEY = 'bp_diag_log';
+  const MAX_OPENS = 30;
+
+  const ANIMALS = [['Turtle','🐢'],['Dolphin','🐬'],['Crab','🦀'],['Octopus','🐙'],['Whale','🐳'],
+                   ['Seal','🦭'],['Shark','🦈'],['Lobster','🦞'],['Flamingo','🦩'],['Otter','🦦']];
+  const COLOURS = ['Coral','Sunny','Salty','Breezy','Sandy','Misty','Golden','Teal','Pearl','Rosy'];
+
+  const now = Date.now();
+  const problems = [];   // anything that threw while we were looking
+
+  // ── the three places ────────────────────────────────────────────────────
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { problems.push('localStorage read: ' + e.name); return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { problems.push('localStorage write: ' + e.name); return false; } }
+  function parse(raw) { try { return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
+
+  function cookieGet() {
+    try {
+      const m = document.cookie.match(new RegExp('(?:^|; )' + COOKIE + '=([^;]*)'));
+      return m ? parse(decodeURIComponent(m[1])) : null;
+    } catch (e) { problems.push('cookie read: ' + e.name); return null; }
+  }
+  function cookieSet(jar) {
+    try {
+      const dir = location.pathname.replace(/[^/]*$/, '');
+      document.cookie = COOKIE + '=' + encodeURIComponent(JSON.stringify({ name: jar.name, emoji: jar.emoji, born: jar.born }))
+        + '; max-age=31536000; path=' + dir + '; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+    } catch (e) { problems.push('cookie write: ' + e.name); }
+  }
+
+  function idb(mode, fn) {
+    return new Promise(resolve => {
+      let done = false;
+      const finish = v => { if (!done) { done = true; resolve(v); } };
+      setTimeout(() => { if (!done) problems.push('IndexedDB: no answer after 3s'); finish(null); }, 3000);
+      try {
+        const open = indexedDB.open(DB_NAME, 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('kv');
+        open.onerror = () => { problems.push('IndexedDB open: ' + (open.error && open.error.name)); finish(null); };
+        open.onsuccess = () => {
+          try {
+            const tx = open.result.transaction('kv', mode);
+            const req = fn(tx.objectStore('kv'));
+            tx.oncomplete = () => { open.result.close(); finish(req ? req.result : null); };
+            tx.onerror = tx.onabort = () => { problems.push('IndexedDB tx: ' + (tx.error && tx.error.name)); finish(null); };
+          } catch (e) { problems.push('IndexedDB: ' + e.name); finish(null); }
+        };
+      } catch (e) { problems.push('IndexedDB: ' + e.name); finish(null); }
+    });
+  }
+
+  const fromLS = parse(lsGet(LS_JAR));
+  const fromCookie = cookieGet();
+  const fromIDB = await idb('readonly', s => s.get('jar'));
+
+  // ── who is this jar ─────────────────────────────────────────────────────
+  const found = { localStorage: fromLS, cookie: fromCookie, indexedDB: fromIDB };
+  const survivors = Object.keys(found).filter(k => found[k] && found[k].name);
+  const names = [...new Set(survivors.map(k => found[k].name))];
+  const isNew = survivors.length === 0;
+
+  let jar;
+  if (isNew) {
+    const a = ANIMALS[Math.floor(Math.random() * ANIMALS.length)];
+    jar = { name: COLOURS[Math.floor(Math.random() * COLOURS.length)] + ' ' + a[0] + ' ' + (10 + Math.floor(Math.random() * 90)),
+            emoji: a[1], born: now, opens: [] };
+  } else {
+    // The oldest mark is the one that has been here longest; the others are
+    // put back to match it so the next visit compares like with like.
+    const oldest = survivors.map(k => found[k]).sort((x, y) => (x.born || 0) - (y.born || 0))[0];
+    const opens = survivors.map(k => found[k].opens || []).sort((x, y) => y.length - x.length)[0];
+    jar = { name: oldest.name, emoji: oldest.emoji || '🐚', born: oldest.born, opens: opens.slice() };
+  }
+  const previousOpen = jar.opens.length ? jar.opens[jar.opens.length - 1] : null;
+  jar.opens.push(now);
+  jar.opens = jar.opens.slice(-MAX_OPENS);
+
+  const wroteLS = lsSet(LS_JAR, JSON.stringify(jar));
+  cookieSet(jar);
+  await idb('readwrite', s => { s.put(jar, 'jar'); });
+
+  let sameTab = false;
+  try { sameTab = sessionStorage.getItem(SS_TAB) === jar.name; sessionStorage.setItem(SS_TAB, jar.name); } catch (e) {}
+
+  // ── can it still be written to ──────────────────────────────────────────
+  function probe(chars) {
+    const k = 'bp_diag_probe';
+    try { localStorage.setItem(k, 'x'.repeat(chars)); localStorage.removeItem(k); return 'ok'; }
+    catch (e) { try { localStorage.removeItem(k); } catch (e2) {} return e.name; }
+  }
+  const probeSmall = probe(16);
+  const probeBig = probe(200000);
+
+  // ── what the planner has in here ────────────────────────────────────────
+  const keys = [];
+  let totalChars = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      const v = localStorage.getItem(k) || '';
+      totalChars += k.length + v.length;
+      keys.push({ k, v, size: k.length + v.length });
+    }
+  } catch (e) { problems.push('localStorage list: ' + e.name); }
+
+  const trips = parse(lsGet('beachplz_trips')) || [];
+  const storedActive = lsGet('beachplz_activeTrip');
+  const activeId = window.TripKeys ? TripKeys.activeTripId() : storedActive;
+  const activeTrip = trips.find(t => t && t.id === activeId) || null;
+  const who = window.TripKeys ? TripKeys.get('who', activeId) : null;
+  const onboarded = window.TripKeys ? TripKeys.get('onboarded', activeId) : null;
+  const signedInElsewhere = trips.filter(t => t && t.id !== activeId && lsGet('bp_' + t.id + '_who'));
+  const log = parse(lsGet(LOG_KEY)) || [];
+
+  // ── what kind of browser ────────────────────────────────────────────────
+  const ua = navigator.userAgent;
+  const ios = (ua.match(/OS (\d+[_\d]*) like Mac OS X/) || [])[1];
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const appToken = (ua.match(/(CriOS|FxiOS|EdgiOS|DuckDuckGo|GSA|FBAN|FBAV|Instagram|LinkedInApp|Snapchat|Line|MicroMessenger|Slack|Claude)[\/ ]?[\w.]*/) || [])[0];
+  let kind;
+  if (standalone) kind = 'Home Screen app (its own storage, separate from Safari)';
+  else if (appToken) kind = 'another browser or app: ' + appToken;
+  else if (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua)) kind = "inside another app's built-in browser";
+  else if (/iPhone|iPad|iPod/.test(ua)) kind = 'Safari, or a Safari sheet opened by another app (they look identical from in here)';
+  else kind = 'not an iPhone';
+
+  let estimate = null, persisted = null, opfs = 'n/a';
+  try { estimate = await navigator.storage.estimate(); } catch (e) {}
+  try { persisted = await navigator.storage.persisted(); } catch (e) {}
+  try { await navigator.storage.getDirectory(); opfs = 'ok'; } catch (e) { opfs = e.name || 'error'; }
+
+  // ── say it ──────────────────────────────────────────────────────────────
+  const fmt = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  function ago(t) {
+    const s = Math.max(0, Math.round((now - t) / 1000));
+    if (s < 90) return s + ' sec ago';
+    if (s < 5400) return Math.round(s / 60) + ' min ago';
+    if (s < 172800) return Math.round(s / 3600) + ' hr ago';
+    return Math.round(s / 86400) + ' days ago';
+  }
+  const kb = n => (n / 1024).toFixed(1) + ' KB';
+  const tripLabel = t => t ? (t.name || t.id) : '(none)';
+
+  $('jarEmoji').textContent = jar.emoji;
+  $('jarName').textContent = jar.name;
+  $('jarSub').textContent = isNew
+    ? 'New name, given just now'
+    : 'First seen ' + fmt(jar.born) + ' · opened ' + jar.opens.length + '× · last ' + ago(previousOpen || jar.born);
+
+  $('marks').innerHTML = Object.keys(found).map(k => {
+    const cls = isNew ? 'fresh' : (found[k] && found[k].name ? 'yes' : 'no');
+    const sym = isNew ? '＋' : (cls === 'yes' ? '✓' : '✗');
+    return `<div class="mark ${cls}"><b>${sym}</b>${k === 'indexedDB' ? 'database' : k === 'localStorage' ? 'storage' : 'cookie'}</div>`;
+  }).join('');
+
+  let cls, title, body;
+  const lost = Object.keys(found).filter(k => !(found[k] && found[k].name));
+  if (probeSmall !== 'ok' || !wroteLS) {
+    cls = 'bad'; title = '🚫 This browser is refusing to save';
+    body = ['Writing to storage failed (' + (probeSmall !== 'ok' ? probeSmall : 'write error') + '). Nothing the planner saves here can stick — that alone explains the sign-in card.'];
+  } else if (isNew) {
+    cls = 'new'; title = '🆕 This browser has no memory of this check';
+    body = ['<b>First time running it here?</b> Then this is expected. Remember the name above and run it again next time the sign-in card appears.',
+            '<b>Run it here before?</b> Then this is the answer: the browser kept <b>nothing</b> from last time — storage, cookie and database all gone.'];
+  } else if (names.length > 1) {
+    cls = 'warn'; title = '⚠️ The marks disagree';
+    body = ['Storage, cookie and database remember different names (' + names.join(' / ') + '). One of them was wiped and re-made on its own.'];
+  } else if (lost.length) {
+    cls = 'warn'; title = '⚠️ Part of this browser\'s memory was wiped';
+    body = ['Lost: <b>' + lost.join(', ') + '</b>. Kept: <b>' + survivors.join(', ') + '</b>.',
+            lost.includes('localStorage')
+              ? 'The planner keeps your sign-in in the part that was lost. A browser clearing everything would have taken all three, so something cleared this one specifically.'
+              : 'The planner\'s own storage survived, so this is not what signs you out.'];
+  } else if (probeBig !== 'ok') {
+    cls = 'warn'; title = '⚠️ Storage is nearly full';
+    body = ['This browser remembered everything, but a larger write failed (' + probeBig + '). New saves can fail silently.'];
+  } else if (!who) {
+    cls = 'warn'; title = '⚠️ Storage is fine — but no sign-in is saved for this trip';
+    body = ['The browser kept everything since ' + fmt(jar.born) + '. The trip open right now is <b>' + tripLabel(activeTrip) + '</b>, and nobody is signed in on it.',
+            signedInElsewhere.length
+              ? 'You <b>are</b> signed in on: ' + signedInElsewhere.map(tripLabel).join(', ') + '. So the planner opened a different trip than the one you signed in on.'
+              : 'No other trip here has a sign-in either.'];
+  } else {
+    cls = 'ok'; title = '✅ This browser is remembering';
+    body = ['Signed in as <b>' + who + '</b> on <b>' + tripLabel(activeTrip) + '</b>. Everything from ' + fmt(jar.born) + ' is still here.',
+            'If the sign-in card showed just before this, copy the report — the visit log in it says which trip asked.'];
+  }
+  $('verdict').className = 'card verdict ' + cls;
+  $('vTitle').textContent = title;
+  $('vBody').outerHTML = body.map(b => '<p>' + b + '</p>').join('');
+
+  // ── the report ──────────────────────────────────────────────────────────
+  const SHOW = /^(beachplz_(activeTrip|joinVia|pendingJoin|tripDirty)|bp_.+_(who|onboarded|calView)|portA_.+|party_active)$/;
+  const isOurs = k => /^(beachplz_|bp_|portA_|party_)/.test(k);
+  const R = [];
+  R.push('beach-plz storage check · ' + fmt(now));
+  R.push('VERDICT: ' + title);
+  R.push('JAR: ' + jar.name + (isNew ? ' (NEW just now)' : ' · first seen ' + fmt(jar.born) + ' · ' + jar.opens.length + ' opens'));
+  R.push('marks found on arrival: ' + Object.keys(found).map(k => k + '=' + (found[k] && found[k].name ? found[k].name : 'MISSING')).join(' | '));
+  R.push('same tab as last check: ' + (sameTab ? 'yes' : 'no'));
+  R.push('check opened at: ' + jar.opens.map(fmt).join(' · '));
+  R.push('');
+  R.push('BROWSER: ' + kind);
+  R.push('iOS ' + (ios ? ios.replace(/_/g, '.') : '?') + ' · home-screen app: ' + standalone + ' · cookies enabled: ' + navigator.cookieEnabled);
+  // Host and path only: a query string can carry an invite or a join token.
+  const cameFrom = document.referrer.replace(/^https?:\/\//, '').split(/[?#]/)[0];
+  R.push('came from: ' + (cameFrom || '(nothing — typed, bookmark, or another app)'));
+  R.push('ua: ' + ua);
+  R.push('quota: ' + (estimate ? kb(estimate.usage || 0) + ' used of ' + ((estimate.quota || 0) / 1048576).toFixed(0) + ' MB' : 'unknown')
+       + ' · persisted: ' + persisted + ' · opfs: ' + opfs);
+  R.push('write test: small=' + probeSmall + ' · 200KB=' + probeBig);
+  if (problems.length) R.push('PROBLEMS: ' + problems.join(' ; '));
+  if (window.TripKeys && TripKeys.errors.length) R.push('WRITE ERRORS THIS PAGE: ' + JSON.stringify(TripKeys.errors));
+  R.push('');
+  R.push('PLANNER STATE');
+  R.push('trips here: ' + (trips.length ? trips.map(t => t.id + ' "' + (t.name || '') + '"').join(' · ') : 'NONE (a browser with no trip list builds Port Aransas from scratch)'));
+  R.push('active trip stored: ' + (storedActive || '(none)') + ' → opens: ' + activeId);
+  R.push('sign-in on that trip: who=' + (who || 'MISSING') + ' · onboarded=' + (onboarded || 'MISSING'));
+  trips.filter(t => t && t.id !== activeId).forEach(t =>
+    R.push('sign-in on ' + t.id + ': who=' + (lsGet('bp_' + t.id + '_who') || 'MISSING') + ' · onboarded=' + (lsGet('bp_' + t.id + '_onboarded') || 'MISSING')));
+  const tokens = parse(lsGet('bp_members')) || {};
+  R.push('member tokens held for: ' + (Object.keys(tokens).length ? Object.keys(tokens).length + ' trip(s)' : 'none'));
+  R.push('');
+  R.push('LOCALSTORAGE: ' + keys.length + ' keys · ' + kb(totalChars * 2));
+  keys.filter(x => isOurs(x.k) && !/^bp_diag_/.test(x.k)).sort((a, b) => a.k < b.k ? -1 : 1).forEach(x =>
+    R.push('  ' + x.k + (SHOW.test(x.k) ? ' = ' + x.v.slice(0, 60) : ' (' + x.size + ' chars)')));
+  const others = keys.filter(x => !isOurs(x.k));
+  if (others.length) {
+    R.push('  — from other sites on ' + location.host + ' (same storage): ' + others.length + ' keys, ' + kb(others.reduce((n, x) => n + x.size, 0) * 2));
+    others.sort((a, b) => b.size - a.size).slice(0, 8).forEach(x => R.push('    ' + x.k.slice(0, 40) + ' (' + x.size + ' chars)'));
+  }
+  R.push('');
+  R.push('VISIT LOG (newest last · "held" = keys the browser had before the page wrote anything)');
+  if (!log.length) R.push('  (empty)');
+  log.slice(-25).forEach(e => {
+    if (e.err && !e.page) { R.push('  ' + fmt(e.t) + '  !! ' + e.op + ' failed: ' + e.err + ' on ' + e.key); return; }
+    R.push('  ' + fmt(e.t) + '  ' + (e.page || '?') + (e.q ? '?' + e.q : '') + '  held=' + e.held
+      + '  trip=' + e.trip + (e.stored !== e.trip ? ' (stored: ' + (e.stored || 'none') + ')' : '')
+      + '  who=' + (e.who || '—') + (e.onb ? '' : ' NOT-ONBOARDED') + (e.app ? '  [home-screen app]' : '')
+      + '  trips=' + ((e.trips || []).length));
+  });
+  const text = R.join('\n');
+  $('report').textContent = text;
+
+  $('copyBtn').addEventListener('click', async () => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
+    if (!ok) {
+      // Older Safari, or a browser that will not hand over the clipboard.
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+    }
+    $('copied').textContent = ok ? 'Copied — paste it to Claude.' : 'Could not copy — open "Show the report" and screenshot it.';
+  });
+})().catch(e => {
+  document.getElementById('vTitle').textContent = 'The check itself broke';
+  const b = document.getElementById('vBody'); if (b) b.textContent = String(e && e.stack || e);
+});
+</script>
+</body>
+</html>
