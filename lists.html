@@ -1074,6 +1074,12 @@ function setupFolds() {
     // rest start folded on a phone and are one tap away.
     const dflt = isPhone() && card.id !== 'personalCard' ? 1 : 0;
     card.dataset.collapsed = (saved[key] !== undefined ? saved[key] : dflt) ? '1' : '0';
+    // A flight tapped in the planner lands here, so the card it points at
+    // opens whatever state it was left in.
+    if (card.id === 'flightsCard' && location.hash === '#flights') {
+      card.dataset.collapsed = '0';
+      setTimeout(() => card.scrollIntoView({ block: 'start' }), 300);
+    }
     hdr.setAttribute('role', 'button');
     hdr.tabIndex = 0;
     const toggle = () => {
