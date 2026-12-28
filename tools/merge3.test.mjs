@@ -166,3 +166,6 @@ check('deepEqual: key order and undefined keys do not count as differences', () 
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
+
+// The calendar merge that builds on this one, so one command runs both.
+await import('./stops.test.mjs');
