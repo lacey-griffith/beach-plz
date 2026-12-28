@@ -281,6 +281,18 @@ create table public.chat_messages (
   primary key (trip_id, id)
 );
 
+-- Anything the pages keep on a trip that has no table yet, by name. A feature
+-- can start here and be given columns once it settles.
+create table public.page_data (
+  trip_id     uuid not null references public.trips (id) on delete cascade,
+  id          public.row_key not null,
+  value       jsonb not null check (length(value::text) <= 200000),
+  created_by  uuid, created_at timestamptz not null default now(),
+  updated_by  uuid, updated_at timestamptz not null default now(),
+  deleted_at  timestamptz,
+  primary key (trip_id, id)
+);
+
 -- Room for the photo album. The files themselves will need a storage bucket
 -- and its own rules, which are not part of this.
 create table public.photos (
@@ -359,4 +371,12 @@ create table private.legacy_files (
   record      jsonb not null,
   imported_at timestamptz not null default now(),
   primary key (path, sha)
+);
+
+-- 'live_since' is set at the switch-over. From then on the copy refuses to run:
+-- it replaces what is here, and by then what is here is the real thing.
+create table private.settings (
+  name   text primary key,
+  value  text not null,
+  set_at timestamptz not null default now()
 );

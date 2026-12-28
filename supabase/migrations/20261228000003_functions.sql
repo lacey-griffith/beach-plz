@@ -58,6 +58,7 @@ begin
                        from public.stays i where i.trip_id = p_trip and i.deleted_at is null), '[]'),
     'stay_secrets', coalesce((select jsonb_agg(to_jsonb(i) - 'trip_id' - 'created_by' - 'updated_by' - 'created_at' - 'updated_at' - 'deleted_at' order by i.id)
                        from public.stay_secrets i where i.trip_id = p_trip and i.deleted_at is null), '[]'),
+    'page_data', coalesce((select jsonb_object_agg(d.id, d.value) from public.page_data d where d.trip_id = p_trip and d.deleted_at is null), '{}'),
     'day_notes', coalesce((select jsonb_agg(jsonb_build_object('day', n.day, 'body', n.body) order by n.day)
                        from public.day_notes n where n.trip_id = p_trip), '[]'),
     'chat', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'who', c.who, 'body', c.body, 'sent_at', c.sent_at) order by c.sent_at, c.id)
@@ -214,6 +215,13 @@ begin
       where t.id = p_trip;
       get diagnostics v_n = row_count;
       if v_n = 0 then perform private.refuse('only_admin'); end if;
+      return;
+    when 'page' then
+      -- Objects are laid over what is there, key by key; anything else is replaced.
+      select to_jsonb(d) into v_cur from public.page_data d where d.trip_id = p_trip and d.id = v_id;
+      insert into public.page_data as d (trip_id, id, value) values (p_trip, v_id,
+        case when op ? 'patch' then private.patched(case when jsonb_typeof(v_cur -> 'value') = 'object' and v_cur ->> 'deleted_at' is null then v_cur -> 'value' end, op -> 'patch') else op -> 'value' end)
+      on conflict (trip_id, id) do update set value = excluded.value, deleted_at = null;
       return;
     when 'member' then
       perform private.save_member(p_trip, v_id, v_set);

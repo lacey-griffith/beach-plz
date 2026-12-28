@@ -57,7 +57,7 @@ begin
            where n.nspname = 'public' and c.relkind = 'r'
              and c.relname in ('profiles','trips','trip_members','stops','stop_people','ideas','idea_state',
                'flights','flight_people','list_items','private_items','stays','stay_secrets','day_notes',
-               'chat_messages','photos')
+               'chat_messages','photos','page_data')
   loop
     execute format('revoke all on public.%I from public, anon, authenticated', t);
     execute format('alter table public.%I enable row level security', t);
@@ -68,6 +68,7 @@ alter table private.guest_links  enable row level security;
 alter table private.reset_links  enable row level security;
 alter table private.history      enable row level security;
 alter table private.legacy_files enable row level security;
+alter table private.settings     enable row level security;
 revoke all on all tables in schema private from public, anon, authenticated;
 
 grant usage on schema public  to anon, authenticated;
@@ -77,7 +78,7 @@ grant usage on schema private to authenticated;
 grant select on public.profiles, public.trips, public.trip_members, public.stops, public.stop_people,
   public.ideas, public.idea_state, public.flights, public.flight_people, public.list_items,
   public.private_items, public.stays, public.stay_secrets, public.day_notes, public.chat_messages,
-  public.photos to authenticated;
+  public.photos, public.page_data to authenticated;
 
 create policy "own profile" on public.profiles for select to authenticated using (id = (select auth.uid()));
 create policy "trips I am on" on public.trips for select to authenticated using (private.can_read(id));
@@ -93,6 +94,7 @@ create policy "read" on public.stays         for select to authenticated using (
 create policy "read" on public.day_notes     for select to authenticated using (private.can_read(trip_id));
 create policy "read" on public.chat_messages for select to authenticated using (private.can_read(trip_id));
 create policy "read" on public.photos        for select to authenticated using (private.can_read(trip_id));
+create policy "read" on public.page_data     for select to authenticated using (private.can_read(trip_id));
 create policy "not read only" on public.stay_secrets for select to authenticated using (private.can_edit(trip_id));
 create policy "mine alone" on public.private_items for select to authenticated using (owner_id = (select auth.uid()));
 
@@ -132,6 +134,7 @@ grant insert (trip_id, id, door_code, wifi, wifi_pw, notes, deleted_at),
 grant insert (trip_id, id, file_path, day, stop_id, caption, deleted_at),
       update (day, stop_id, caption, deleted_at)
   on public.photos to authenticated;
+grant insert (trip_id, id, value, deleted_at), update (value, deleted_at) on public.page_data to authenticated;
 grant insert (trip_id, day, body), update (body) on public.day_notes to authenticated;
 grant insert, delete on public.stop_people, public.flight_people to authenticated;
 grant update (position) on public.stop_people, public.flight_people to authenticated;
@@ -139,7 +142,7 @@ grant update (position) on public.stop_people, public.flight_people to authentic
 do $$
 declare t text;
 begin
-  foreach t in array array['stops','ideas','idea_state','flights','list_items','stays','stay_secrets','photos',
+  foreach t in array array['stops','ideas','idea_state','flights','list_items','stays','stay_secrets','photos','page_data',
                            'day_notes','stop_people','flight_people'] loop
     execute format('create policy "add" on public.%I for insert to authenticated with check (private.can_edit(trip_id))', t);
     execute format('create policy "change" on public.%I for update to authenticated using (private.can_edit(trip_id)) with check (private.can_edit(trip_id))', t);
@@ -237,10 +240,10 @@ create trigger trip_changed before update on public.trips for each row execute f
 do $$
 declare t text;
 begin
-  foreach t in array array['stops','ideas','idea_state','flights','list_items','stays','stay_secrets','photos'] loop
+  foreach t in array array['stops','ideas','idea_state','flights','list_items','stays','stay_secrets','photos','page_data'] loop
     execute format('create trigger a_stamp before insert or update on public.%I for each row execute function private.stamp()', t);
   end loop;
-  foreach t in array array['stops','ideas','idea_state','flights','list_items','stays','stay_secrets','photos',
+  foreach t in array array['stops','ideas','idea_state','flights','list_items','stays','stay_secrets','photos','page_data',
                            'day_notes','chat_messages','stop_people','flight_people','trip_members'] loop
     execute format('create trigger z_changed after insert or update or delete on public.%I for each row execute function private.changed()', t);
   end loop;

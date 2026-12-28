@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Sign in · Beach Please</title>
+<link rel="stylesheet" href="assets/accounts.css">
+<script>window.BEACH_OPEN_PAGE = true;</script>
+<script src="assets/merge3.js"></script>
+<script src="assets/tripkeys.js"></script>
+<script src="assets/accounts-config.js"></script>
+<script src="assets/beach-data.js"></script>
+<script src="assets/beach-accounts.js"></script>
+</head>
+<body>
+<main class="wrap">
+  <div class="top"><div class="wave" aria-hidden="true">🌊</div><h1 id="title">Beach Please</h1></div>
+  <div class="card" id="card"><div class="spin" role="status" aria-label="Loading"></div></div>
+</main>
+<script>
+'use strict';
+// One page for everything to do with signing in:
+//   account.html                    sign in, or your account when you are
+//   account.html#invite=<token>     join a trip from a link you were sent
+//   account.html#reset=<token>      choose a new password from a link
+// Links carry their token after the #, which browsers never send to a server.
+const A = window.BeachAccounts, card = document.getElementById('card');
+const hash = new URLSearchParams(location.hash.slice(1)), INVITE = hash.get('invite'), RESET = hash.get('reset');
+const NEXT = (n => (/^(index|lists|profile|trips|party)\.html([?#][^\s]*)?$/.test(n || '') ? n : null))(new URLSearchParams(location.search).get('next'));
+
+// Builds elements rather than markup, so nothing anyone typed is ever read as code.
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  Object.entries(props || {}).forEach(([k, v]) => { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); });
+  kids.flat().forEach(k => { if (k !== null && k !== undefined) e.append(k); });
+  return e;
+}
+const title = t => { document.getElementById('title').textContent = t; document.title = `${t} · Beach Please`; };
+const show = (...kids) => { card.replaceChildren(...kids.filter(Boolean)); };
+const say = (e, t, good) => { e.textContent = t || ''; e.className = 'say ' + (good ? 'good' : 'bad'); };
+const dates = t => { const f = (d, y) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', Object.assign({ month: 'short', day: 'numeric' }, y ? { year: 'numeric' } : {})); return `${f(t.start_date)} to ${f(t.end_date, true)}`; };
+const wait = () => show(el('div', { class: 'spin', role: 'status', 'aria-label': 'Loading' }));
+
+function emailField(value) { return [el('label', { htmlFor: 'email' }, 'Email'), el('input', { id: 'email', name: 'email', type: 'email', autocomplete: 'username', inputMode: 'email', autocapitalize: 'none', spellcheck: false, required: true, value: value || '' })]; }
+function passwordField(isNew, label) {
+  const input = el('input', { id: 'password', name: 'password', type: 'password', autocomplete: isNew ? 'new-password' : 'current-password', required: true, minLength: isNew ? 8 : 1, maxLength: 72 });
+  return [el('label', { htmlFor: 'password' }, label || (isNew ? 'Choose a password' : 'Password')), input,
+    isNew ? el('p', { class: 'hint' }, 'At least 8 characters. Your phone can suggest one and remember it.') : null,
+    el('label', { class: 'show' }, el('input', { type: 'checkbox', onchange: e => { input.type = e.target.checked ? 'text' : 'password'; } }), 'Show it')];
+}
+function form(onSend, fields, button) {
+  const out = el('p', { class: 'say', role: 'status' }), b = el('button', { type: 'submit', class: 'wide' }, button);
+  const f = el('form', { onsubmit: async e => {
+    e.preventDefault(); b.disabled = true; say(out, '');
+    try { await onSend({ email: (f.email && f.email.value || '').trim(), password: f.password && f.password.value, name: f.name1 && f.name1.value.trim() }, m => say(out, m, true)); }
+    catch (err) { say(out, err.words || A.words(err)); }
+    b.disabled = false;
+  } }, ...fields, b, out);
+  return f;
+}
+const trouble = words => Object.assign(new Error(words), { words });
+// The sign-in server's own errors, in plain words.
+function authWords(e) {
+  const c = (e && e.code) || '', m = (e && e.message) || '';
+  if (!e.status || e.status >= 500 && !/database error/i.test(m)) return 'No connection. Try again in a moment.';
+  if (c === 'invalid_credentials') return 'That email and password don’t match. Check both and try again.';
+  if (c === 'user_already_exists' || c === 'email_exists') return 'There’s already a sign-in for that email. Tap “I already have a sign-in”.';
+  if (c === 'weak_password') return 'Use a longer password, at least 8 characters.';
+  if (c === 'email_address_invalid' || c === 'validation_failed') return 'That email address doesn’t look right.';
+  if (c === 'same_password') return 'That’s the password you have now. Pick a different one.';
+  if (e.status === 429) return 'Too many tries. Wait a minute, then try again.';
+  if (/database error|invite_needed/i.test(m)) return 'This link can’t make a new sign-in any more. Ask for a new one.';
+  return 'That didn’t work. Try again.';
+}
+async function auth(fn) { const c = await A.ready; const { data, error } = await fn(c.auth); if (error) throw trouble(authWords(error)); return data; }
+const leave = async to => { try { await A.refreshTrips(); } catch (e) { /* the next page asks again */ } location.replace(to); };
+
+// ── Signing in ──────────────────────────────────────────────────────────────
+function signIn(email, note) {
+  title('Beach Please');
+  show(note ? el('p', { class: 'quiet' }, note) : null,
+    form(async v => {
+      await auth(a => a.signInWithPassword({ email: v.email, password: v.password }));
+      if (INVITE) return joinSignedIn();
+      await leave(NEXT || 'trips.html');
+    }, [...emailField(email), ...passwordField(false)], 'Sign in'),
+    el('button', { type: 'button', class: 'text', onclick: () => forgot((document.getElementById('email') || {}).value) }, 'Forgot your password?'),
+    INVITE ? el('button', { type: 'button', class: 'text', onclick: join }, 'I need a new sign-in') : el('p', { class: 'quiet', style: 'margin-top:14px' }, 'New here? Ask whoever plans your trip for your invite link.'));
+}
+function forgot(email) {
+  title('New password');
+  show(el('p', {}, 'The quickest way is to ask whoever runs your trips. They can text you a link.'), el('p', { class: 'quiet' }, 'Or have one emailed to you:'),
+    form(async (v, good) => {
+      const c = await A.ready, { error } = await c.auth.resetPasswordForEmail(v.email, { redirectTo: location.origin + location.pathname });
+      if (error && error.status !== 429 && error.status) throw trouble('We can’t email that address yet. Ask whoever runs your trips for a link instead.');
+      if (error) throw trouble(authWords(error));
+      good('If that address has a sign-in, a link is on its way. Check spam too.');
+    }, emailField(email), 'Email me a link'),
+    el('button', { type: 'button', class: 'text', onclick: () => signIn(email) }, 'Back'));
+}
+
+// ── Joining from an invite ──────────────────────────────────────────────────
+let invite = null, pickKey = null, pickName = '';
+async function join() {
+  wait();
+  try { invite = await A.rpc('peek_invite', { p_token: INVITE }, { anon: true }); }
+  catch (e) { return show(el('p', {}, A.words(e)), el('button', { type: 'button', class: 'wide', onclick: join }, 'Try again')); }
+  if (!invite.ok) return signIn('', A.words(new A.Refused(invite.why)));
+  const c = await A.ready.catch(() => null), s = c && (await c.auth.getSession()).data.session;
+  if (s) return confirmJoin(s.user.email);
+  pickKey = null; pickName = '';
+  joinForm();
+}
+function tripLine() { const t = invite.trip; return el('p', {}, el('b', {}, `${t.emoji || '🌊'} ${t.name}`), el('br'), `${dates(t)}${t.location ? ', ' + t.location : ''}`); }
+function whoFields(done) {
+  if (invite.person) return [];
+  const list = el('div', { class: 'pick', role: 'group', 'aria-label': 'Who are you?' }), name = el('input', { id: 'name1', name: 'name1', maxLength: 60, autocomplete: 'name' });
+  const paint = () => list.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.key === pickKey)));
+  (invite.seats || []).forEach(s => list.append(el('button', { type: 'button', 'data-key': s.key, 'aria-pressed': 'false', onclick: () => { pickKey = pickKey === s.key ? null : s.key; if (pickKey) name.value = ''; paint(); } }, el('span', { class: 'dot', style: `background:${/^#[0-9a-f]{3,6}$/i.test(s.color || '') ? s.color : '#9FD5CE'}` }, s.name[0]), s.name)));
+  name.addEventListener('input', () => { if (name.value.trim()) { pickKey = null; paint(); } pickName = name.value.trim(); });
+  return [(invite.seats || []).length ? el('p', { style: 'font-weight:800;margin-bottom:0' }, 'Who are you?') : null, (invite.seats || []).length ? list : null, el('label', { htmlFor: 'name1' }, (invite.seats || []).length ? 'Not listed? Type your name' : 'Your name'), name];
+}
+function whoOk() { if (!invite.person && !pickKey && !pickName) throw trouble('Pick your name, or type it.'); }
+const redeem = () => A.rpc('redeem_invite', { p_token: INVITE, p_key: invite && invite.person ? null : pickKey, p_name: pickName || null });
+function joinForm() {
+  title(invite.person ? `Hi, ${invite.person.name}!` : 'You’re invited');
+  show(tripLine(), el('p', { class: 'quiet' }, 'Make your sign-in once, and you’re in. You’ll stay signed in on this phone.'),
+    form(async v => {
+      whoOk();
+      await auth(a => a.signUp({ email: v.email, password: v.password, options: { data: { invite: INVITE, name: invite.person ? invite.person.name : pickName || pickKey } } }));
+      const r = await redeem();
+      history.replaceState(null, '', location.pathname);
+      A.openAfter(r.slug); await leave('index.html');
+    }, [...whoFields(), ...emailField(), ...passwordField(true)], 'Join the trip'),
+    el('button', { type: 'button', class: 'text', onclick: () => signIn('', 'Sign in, and we’ll add you to the trip.') }, 'I already have a sign-in'));
+}
+async function joinSignedIn() {
+  if (!invite || !invite.ok) return leave(NEXT || 'trips.html');
+  if (!invite.person && !pickKey && !pickName) { const c = await A.ready; return confirmJoin((await c.auth.getSession()).data.session.user.email); }
+  const r = await redeem(); history.replaceState(null, '', location.pathname); A.openAfter(r.slug); await leave('index.html');
+}
+function confirmJoin(email) {
+  title(invite.person ? `Hi, ${invite.person.name}!` : 'You’re invited');
+  show(tripLine(), el('p', { class: 'quiet' }, `You’re signed in here as ${email}.`),
+    form(async () => { whoOk(); const r = await redeem(); history.replaceState(null, '', location.pathname); A.openAfter(r.slug); await leave('index.html'); }, whoFields(), invite.person ? `Join as ${invite.person.name}` : 'Join the trip'),
+    el('button', { type: 'button', class: 'text', onclick: async () => { await A.signOut(); join(); } }, 'That’s not me'));
+}
+
+// ── A new password ──────────────────────────────────────────────────────────
+async function reset() {
+  title('New password'); wait();
+  let who; try { who = await A.rpc('peek_reset_link', { p_token: RESET }, { anon: true }); } catch (e) { return show(el('p', {}, A.words(e)), el('button', { type: 'button', class: 'wide', onclick: reset }, 'Try again')); }
+  if (!who.ok) return signIn('', 'That link has expired or was already used. Ask for a new one, or sign in.');
+  show(el('p', {}, `For ${who.name || 'your sign-in'}, ${who.email}`), form(async v => {
+    const r = await A.rpc('use_reset_link', { p_token: RESET, p_password: v.password }, { anon: true });
+    history.replaceState(null, '', location.pathname);
+    await A.signOut(); await auth(a => a.signInWithPassword({ email: r.email, password: v.password })); await leave('trips.html');
+  }, [el('input', { type: 'email', value: who.email, autocomplete: 'username', hidden: true, readOnly: true }), ...passwordField(true, 'New password')], 'Save and sign in'));
+}
+// From an email the sign-in server sent: it hands over a short session.
+async function resetFromEmail() {
+  title('New password'); wait();
+  try { await auth(a => a.setSession({ access_token: hash.get('access_token'), refresh_token: hash.get('refresh_token') })); } catch (e) { return signIn('', 'That link has expired. Ask for a new one.'); }
+  history.replaceState(null, '', location.pathname);
+  show(form(async v => { await auth(a => a.updateUser({ password: v.password })); await leave('trips.html'); }, passwordField(true, 'New password'), 'Save'));
+}
+
+// ── Your account ────────────────────────────────────────────────────────────
+async function account(email) {
+  title('Your account'); wait();
+  let me; try { me = await A.rpc('my_account'); } catch (e) { if (e instanceof A.Refused) return signIn(); return show(el('p', {}, A.words(e)), el('button', { type: 'button', class: 'wide', onclick: () => account(email) }, 'Try again')); }
+  const out = el('p', { class: 'say', role: 'status' });
+  show(el('h2', {}, me.name || email), el('p', { class: 'quiet' }, email), el('a', { class: 'btn wide', href: 'trips.html' }, 'My trips'),
+    el('details', { style: 'margin-top:14px' }, el('summary', {}, 'Change my password'), form(async (v, good) => { await auth(a => a.updateUser({ password: v.password })); good('Your password is changed.'); }, passwordField(true, 'New password'), 'Save')),
+    el('button', { type: 'button', class: 'plain wide', onclick: async () => {
+      if (A.unsent() && !confirm('A change on this phone hasn’t been saved yet, and signing out loses it. Sign out anyway?')) return;
+      await A.signOut(); location.replace('account.html');
+    } }, 'Sign out'), out);
+}
+
+(async () => {
+  if (!A.active) return show(el('p', {}, 'Sign-ins aren’t turned on yet.'), el('a', { class: 'btn wide', href: 'index.html' }, 'Open the planner'));
+  if (RESET) return reset();
+  if (hash.get('type') === 'recovery' && hash.get('access_token')) return resetFromEmail();
+  if (INVITE) return join();
+  let s = null; try { s = (await (await A.ready).auth.getSession()).data.session; } catch (e) { return show(el('p', {}, A.words(e)), el('button', { type: 'button', class: 'wide', onclick: () => location.reload() }, 'Try again')); }
+  if (s && NEXT) return leave(NEXT);
+  return s ? account(s.user.email) : signIn('', hash.get('error_description') ? 'That link has expired. Ask for a new one, or sign in.' : '');
+})();
+</script>
+</body>
+</html>
