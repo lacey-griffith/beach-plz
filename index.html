@@ -289,6 +289,7 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 /* ── FAB (mobile add button) ── */
 .fab { position: fixed; bottom: calc(90px + env(safe-area-inset-bottom, 0px)); right: 20px; width: 54px; height: 54px; border-radius: 50%; background: var(--teal); color: #fff; border: none; font-size: 26px; cursor: pointer; box-shadow: 0 4px 16px rgba(27,122,138,.35); z-index: 50; display: flex; align-items: center; justify-content: center; transition: all .14s; }
 .fab:active { background: var(--ocean); transform: scale(.94); }
+.fab[hidden] { display: none; }
 
 /* ── BOTTOM SHEET ── */
 .sheet-overlay { position: fixed; inset: 0; background: rgba(27,60,70,.45); z-index: 100; opacity: 0; pointer-events: none; transition: opacity .22s; }
@@ -340,8 +341,8 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .dm-section { margin-bottom: 14px; }
 .dm-section .lbl { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 3px; }
 .dm-section .val { font-size: 13.5px; color: var(--text); line-height: 1.45; }
-.dm-actions { display: flex; gap: 8px; margin-top: 18px; }
-.dm-btn { flex: 1; text-align: center; padding: 11px; border-radius: 14px; font-weight: 800; font-size: 13px; text-decoration: none; cursor: pointer; }
+.dm-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.dm-btn { flex: 1 1 auto; text-align: center; padding: 11px; border-radius: 14px; font-weight: 800; font-size: 13px; text-decoration: none; cursor: pointer; }
 .dm-btn.maps { background: var(--teal); color: #fff; }
 .dm-btn.edit-btn { background: var(--sand-d); color: var(--ocean-d); border: 1.5px solid var(--tan-d); }
 .enrich-btn { width: 100%; background: var(--mint-l); color: var(--ocean-d); border: 1.5px dashed var(--teal); border-radius: 12px; padding: 10px; font-weight: 700; font-size: 12.5px; }
@@ -377,7 +378,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .modal-card { background: var(--white); border-radius: 20px 24px 18px 22px / 22px 18px 24px 20px; width: 100%; max-width: 480px; padding: 20px 18px 32px; max-height: 88vh; overflow-y: auto; }
 .modal-card h3 { font-family: var(--font-heading); font-size: 17px; color: var(--ocean-d); margin-bottom: 14px; display: flex; align-items: center; gap: 7px; }
 .day-note-lbl { display: block; font-size: 9px; font-weight: 800; color: var(--ocean); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
-.day-note { width: 100%; min-height: 38px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 10px; font-family: var(--font-body); font-size: 12.5px; line-height: 1.45; color: var(--text); background: var(--sand); outline: none; resize: none; overflow-y: auto; }
+.day-note { width: 100%; min-height: 38px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 10px; font-family: var(--font-body); font-size: 12.5px; line-height: 1.45; color: var(--text); background: var(--sand); outline: none; resize: none; overflow: hidden; }
 .day-note:focus { border-color: var(--teal); background: var(--white); }
 .day-note::placeholder { color: var(--muted); }
 
@@ -554,18 +555,25 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .cb-stay-drop { flex: 0 0 auto; border: none; background: transparent; color: rgba(255,255,255,.72);
   font-size: 15px; line-height: 1; cursor: pointer; padding: 6px 8px; border-radius: 8px; }
 .cb-stay-drop:hover { background: rgba(255,255,255,.18); color: #fff; }
-.cb-stay-links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 9px; }
-.cb-addstay { margin-top: 8px; border: none; background: transparent; color: #fff;
+/* Every link on the card shares one line: three stacked links cost the card
+   two extra rows of height for nothing. */
+.cb-stay-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 9px; }
+.cb-stay-links > * { margin-top: 0; }
+.cb-stay-links:empty { display: none; }
+.cb-addstay { border: none; background: transparent; color: #fff;
   font: inherit; font-size: 11.5px; font-weight: 800; padding: 4px 0; cursor: pointer;
   opacity: .78; text-decoration: underline; text-underline-offset: 3px; }
 .cb-addstay:hover { opacity: 1; }
 @media (max-width: 767px) {
-  .cb-label { flex-basis: 74px; font-size: 10px; }
-  .cb-row input { padding: 7px 10px; font-size: 13.5px; }
+  .condo-banner { padding: 9px 14px 8px; }
+  .cb-label { flex-basis: 72px; font-size: 10px; }
+  .cb-row input { padding: 5px 10px; font-size: 13.5px; }
   .cb-grid { gap: 4px; }
   .cb-head { margin-bottom: 6px; }
-  .cb-addstay { margin-top: 5px; font-size: 11px; }
-  .cb-stay-links { margin-top: 6px; gap: 12px; }
+  .cb-copy { padding: 4px 11px; }
+  .cb-addstay { font-size: 11px; }
+  .cb-stay-links { margin-top: 5px; gap: 2px 12px; }
+  .cb-stay + .cb-stay { margin-top: 8px; padding-top: 8px; }
 }
 @media print { .cb-copy, .cb-one { display: none; } }
 .cb-head .cb-copy + .cb-copy { margin-left: 0; }
@@ -577,26 +585,30 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .cb-one:hover { background: rgba(255,255,255,.3); }
 .cb-one.done { background: rgba(255,255,255,.92); color: var(--teal); }
 @media (max-width: 767px) {
-  .cb-one { padding: 8px 9px; }
+  .cb-one { padding: 6px 9px; }
   /* The day tabs sat flush against the last banner on a phone. */
   .info-banners { margin-bottom: 16px; }
 }
 .safety-banner { background: var(--safety-bg); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); border: 1px solid var(--safety-border); box-shadow: 0 8px 24px rgba(16,58,70,.16); color: var(--text); }
-.sb-flags { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 2px; margin-bottom: 8px; }
-.sb-flag { display: inline-flex; align-items: center; gap: 3px; font-size: 9.5px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+/* The banner is a wrapping row by default, which left the flag key and the two
+   call rows only as wide as their own text, bunched up on the left. Stack
+   them and let each fill the card. */
+.safety-banner { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 9px; padding: 12px 16px 14px; }
+.sb-flags { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
+.sb-flag { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; color: var(--ink); white-space: nowrap; }
 .sb-flag .fl { width: 9px; height: 12px; border-radius: 2px; display: inline-block; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.18) inset; }
 .fl-green { background: #19a463; } .fl-yellow { background: #f2c01e; }
 .fl-red { background: #d93a2b; } .fl-purple { background: #8a4fc4; }
 .fl-red2 { background: transparent; box-shadow: none; display: inline-flex; flex-direction: column; gap: 1px; }
 .fl-red2 b { flex: 1; background: #d93a2b; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.18) inset; }
-.sb-calls { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--border); padding-top: 7px; }
+.sb-calls { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border); padding-top: 9px; }
 .sb-call { display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
   padding: 6px 9px; border-radius: 10px; text-decoration: none; }
 .sb-call-k { font-size: 11.5px; font-weight: 800; }
 .sb-call-v { font-size: 11px; font-weight: 700; opacity: .85; text-align: right; }
 .sb-call-911 { background: #fdecea; color: #b3271a; box-shadow: 0 0 0 1.5px #e8a9a1 inset; }
 .sb-call-noaa { background: var(--sky-l); color: var(--ocean-d); box-shadow: 0 0 0 1.5px var(--border) inset; }
-.sb-title { font-family: var(--font-heading); font-size: 15px; font-weight: 700; color: var(--coral-d); white-space: nowrap; }
+.sb-title { font-family: var(--font-heading); font-size: 15px; font-weight: 700; color: var(--coral-d); white-space: nowrap; text-align: center; }
 @media (max-width: 560px) { .sb-tip { white-space: normal; } }
 
 /* MASTER CHECKLIST */
@@ -663,6 +675,15 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .dinner-add-select { flex: 0 0 auto; max-width: 136px; height: 34px; padding: 0 8px; border-radius: 9px; border: 1.5px solid var(--border); background: var(--white); font-family: var(--font-body); font-size: 12px; font-weight: 600; color: var(--text); }
 .dinner-add-btn { flex-shrink: 0; width: 34px; height: 34px; border-radius: 9px; border: none; background: var(--teal); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; line-height: 1; transition: background .15s; }
 .dinner-add-btn:hover { background: var(--ocean); }
+/* Meals inside a phone's day card: same glass tile as "Things to do today",
+   without the card-in-a-card shadow and heavy rules of the standalone one. */
+.dinner-card.cc-meals { background: var(--card-glass-grad); border: 1px solid rgba(255,255,255,.6); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; box-shadow: 0 3px 9px rgba(15,90,106,.13), inset 0 1px 0 rgba(255,255,255,.6); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); padding: 8px 9px 9px; margin-top: 7px; gap: 2px; animation: none; }
+.cc-meals .day-note-lbl { margin-bottom: 2px; }
+.cc-meals .meal-slot { padding-top: 5px; margin-top: 5px; }
+.cc-meals .meal-slot:first-of-type { padding-top: 0; margin-top: 0; border-top: none; }
+.cc-meals .meal-slot-hdr { margin-bottom: 1px; }
+.cc-meals .dinner-add-row { margin-top: 7px; padding-top: 8px; border-top: 1px solid var(--border); gap: 6px; }
+.cc-meals .dinner-add-select { max-width: 104px; }
 
 /* ── LEGEND ── */
 .legend-row { display: flex; gap: 7px; flex-wrap: wrap; padding: 5px 14px; background: var(--sky-l); border-bottom: 1px solid var(--border); align-items: center; font-size: 9.5px; color: var(--muted); flex-shrink: 0; position: relative; z-index: 2; }
@@ -693,12 +714,14 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 }
 @media (max-width: 767px) {
   .sidebar { display: none; }
-  .cal-wrap { height: auto; min-height: 220px; max-height: calc(100vh - 300px); overflow-y: auto; }
+  /* The day card grows with its day. It used to be a short scroll box inside
+     the page, so a long note or a full day meant scrolling twice. */
+  .cal-wrap { height: auto; min-height: 0; max-height: none; overflow-y: visible; }
   /* Day tabs and swiping already change the day. A third control pinned to the
      right edge only collides with the floating + button. */
   .carousel-arrow { display: none; }
   .cc-col { width: 100%; max-width: none; scroll-snap-align: center; }
-  .cc-wrap { scroll-snap-type: x mandatory; padding-left: 4px; padding-right: 4px; }
+  .cc-wrap { scroll-snap-type: x mandatory; padding: 6px 4px 8px; }
   .dinner-outer { margin-top: 22px; }
   .cal-carousel-wrap { margin-top: 22px; }
   .checklist-outer { margin-top: 8px; }
@@ -2726,21 +2749,14 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
   };
 
   const items = [
-    { cls: 'move', icon: '🕐', lbl: 'Move', action: () => { closeJellyMenu(); openMoveTpicker(dayId, slot, entry, act); } },
+    { cls: 'move', icon: '🕐', lbl: 'Time', action: () => { closeJellyMenu(); openMoveTpicker(dayId, slot, entry, act); } },
     { cls: 'people', special: 'attendees', lbl: 'Who', action: null },
     { cls: 'del', icon: '<span class="jelly-x"></span>', lbl: 'Remove', action: () => { closeJellyMenu(); removeAct(dayId, slot, entry.span); } },
   ];
 
-  // Target spots bordering the card's right edge: just outside the top-right
-  // corner, then around the corner down the right side, then just below that.
   // (offsets account for the jelly's own ~46x52 box so left/top mark its visual center)
   const HW = 23, HH = 22;
   const maxLeft = window.innerWidth - 56;
-  const targets = [
-    { left: Math.min(rect.right - 6, maxLeft) - HW, top: rect.top - 6 - HH },
-    { left: Math.min(rect.right + 16, maxLeft) - HW, top: rect.top + rect.height * 0.42 - HH },
-    { left: Math.min(rect.right + 16, maxLeft) - HW, top: rect.top + rect.height * 0.42 + 44 - HH },
-  ];
   const originX = rect.left + rect.width / 2 - HW;
   const originY = rect.top + rect.height / 2 - HH;
 
@@ -2778,6 +2794,25 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
     }
     jellyEls.push(j);
   });
+
+  // Time and Remove sit side by side on the card's top-right corner, and the
+  // Who list hangs below them. They used to be stacked 44px apart whatever
+  // their size, so the list of names (far taller than a jelly) covered the
+  // other two: Time's label vanished behind it and Remove floated on top of
+  // the names. The list is also kept inside the screen's right and bottom edges.
+  const topLeft = Math.min(rect.right - 6, maxLeft) - HW;
+  const topY = Math.max(6, rect.top - 6 - HH);
+  const whoEl = jellyEls[1];
+  const whoCap = whoEl.querySelector('.jelly-cap');
+  const whoW = whoCap ? whoCap.offsetWidth : 92;
+  const whoH = whoEl.scrollHeight || 150;
+  const whoLeft = Math.min(Math.min(rect.right + 16, maxLeft), window.innerWidth - 8 - whoW / 2) - HW;
+  const whoTop = Math.max(6, Math.min(topY + 76, window.innerHeight - 12 - whoH));
+  const targets = [
+    { left: topLeft, top: topY },
+    { left: whoLeft, top: whoTop },
+    { left: topLeft - 56, top: topY },
+  ];
 
   // Force layout, then animate each jelly out to its target spot, staggered.
   requestAnimationFrame(() => {
@@ -3160,11 +3195,18 @@ function renderCardCalendar(grid) {
       empty.onclick = () => { ui.curDay = day.id; openSheet(); };
       body.appendChild(empty);
     }
+    // The day's meals close out its card: plan first, food under it.
+    body.appendChild(buildMealCard(day, false));
     col.appendChild(body);
     wrap.appendChild(col);
   });
 
   grid.appendChild(wrap);
+  // A note is measured while its column is still being built, off the page,
+  // where it has no height. Measure again now it is on the page — otherwise
+  // every redraw (changing day, a save, a sync) shrank the note back to two
+  // lines and the rest had to be scrolled inside the box.
+  regrowAllNotes();
 
   if (!isDayView) {
     let scrollTimer = null;
@@ -3425,6 +3467,10 @@ function buildStays() {
   const sig = n + ':' + Array.from({ length: n }, (_, i) => showLink(i) ? 1 : 0).join('');
   if (_staysBuilt === sig) return;   // rebuilding would steal focus mid-typing
   _staysBuilt = sig;
+  // "+ Add another place" rides in the last place's row of links. Lift it out
+  // first, or rebuilding the places would throw it away with them.
+  const addBtn = document.getElementById('condoAddStay');
+  if (addBtn) addBtn.remove();
   wrap.innerHTML = Array.from({ length: n }, (_, i) => `
     <div class="cb-stay" data-stay="${i}">
       ${n > 1 ? `<div class="cb-stay-head">
@@ -3439,10 +3485,10 @@ function buildStays() {
         ${showLink(i) ? `<label class="cb-row"><span class="cb-label">Listing</span>
           <input type="url" id="condo_${i}_link" placeholder="Paste the booking link"></label>` : ''}
       </div>
-      ${showLink(i) ? '' : `<button type="button" class="cb-addstay" data-add-link="${i}">+ Booking link</button>`}
       <div class="cb-stay-links">
         <a class="cb-maplink" id="condo_${i}_map" href="#" target="_blank" rel="noopener" style="display:none">Open in Maps \u2192</a>
         <a class="cb-maplink" id="condo_${i}_listing" href="#" target="_blank" rel="noopener" style="display:none">Open the listing \u2192</a>
+        ${showLink(i) ? '' : `<button type="button" class="cb-addstay" data-add-link="${i}">+ Booking link</button>`}
       </div>
     </div>`).join('');
   wrap.querySelectorAll('[data-drop-stay]').forEach(btn => {
@@ -3477,8 +3523,11 @@ function buildStays() {
   });
   // The inputs are new elements, so they need their listeners back.
   wireCondoFields();
-  const addBtn = document.getElementById('condoAddStay');
-  if (addBtn) addBtn.style.display = n >= MAX_STAYS ? 'none' : '';
+  if (addBtn) {
+    addBtn.style.display = n >= MAX_STAYS ? 'none' : '';
+    const lastLinks = wrap.querySelector('.cb-stay:last-child .cb-stay-links');
+    (lastLinks || wrap).appendChild(addBtn);
+  }
 }
 
 function renderCondoCard() {
@@ -4131,14 +4180,14 @@ function addMealItem(dayId, slotKey, text) {
   if (!dayMeals[slotKey].items) dayMeals[slotKey].items = [];
   dayMeals[slotKey].items.push({ id: 'mi' + Date.now() + Math.random().toString(36).slice(2, 6), text: val });
   saveBin();
-  renderMeals();
+  refreshMeals();
 }
 function removeMealItem(dayId, slotKey, itemId) {
   const dayMeals = state.meals[dayId];
   if (!dayMeals || !dayMeals[slotKey] || !dayMeals[slotKey].items) return;
   dayMeals[slotKey].items = dayMeals[slotKey].items.filter(i => i.id !== itemId);
   saveBin();
-  renderMeals();
+  refreshMeals();
 }
 
 // Typing shouldn't PUT on every keystroke, but it also shouldn't need a button.
@@ -4147,10 +4196,13 @@ function queueDayNoteSave() {
   clearTimeout(_dayNoteTimer);
   _dayNoteTimer = setTimeout(() => saveBin(), 900);
 }
+// The note opens to its full length, so flight details never sit below a
+// scroll inside the box. scrollHeight leaves out the border, and the box is
+// sized border-box, so without adding it back the last few pixels scrolled.
 function autoGrowNote(el) {
   if (!el) return;
   el.style.height = 'auto';
-  el.style.height = Math.min(el.scrollHeight, 220) + 'px';
+  el.style.height = (el.scrollHeight + (el.offsetHeight - el.clientHeight)) + 'px';
 }
 // Loads a day note and keeps it saved. One helper because the note is built
 // in the day column now and nowhere else; it used to be wired inline in the
@@ -4183,42 +4235,34 @@ function renderMeals() {
   if (!container) return;
   container.innerHTML = '';
   const desktop = isDesktop();
-  // Desktop keeps a column per day. On a phone the meal card follows the day
-  // the calendar is showing, instead of being a second slider of its own that
-  // you had to swipe separately and that drifted out of step with the tabs.
-  const daysToRender = desktop
-    ? DAYS
-    : DAYS.filter(d => d.id === ui.curDay).concat(DAYS.some(d => d.id === ui.curDay) ? [] : DAYS.slice(0, 1));
-  if (desktop) {
-    container.style.display = 'grid';
-    container.style.gridTemplateColumns = `repeat(${daysToRender.length}, minmax(0, 1fr))`;
-    container.style.gap = '16px';
-    container.style.justifyContent = '';
-    container.style.overflowX = '';
-    container.style.scrollSnapType = '';
-  } else {
-    container.style.display = 'block';
-    container.style.gridTemplateColumns = '';
-    container.style.gap = '0';
-    container.style.justifyContent = '';
-    container.style.overflowX = '';          // no second slider to get lost in
-    container.style.scrollSnapType = '';
-  }
-  daysToRender.forEach(day => {
+  // Desktop keeps a column per day under the calendar. On a phone each day's
+  // meals sit inside that day's card instead, so there is no second card here.
+  const outer = container.closest('.dinner-outer');
+  if (outer) outer.style.display = desktop ? '' : 'none';
+  if (!desktop) return;
+  const daysToRender = DAYS;
+  container.style.display = 'grid';
+  container.style.gridTemplateColumns = `repeat(${daysToRender.length}, minmax(0, 1fr))`;
+  container.style.gap = '16px';
+  daysToRender.forEach(day => container.appendChild(buildMealCard(day, true)));
+}
+// One day's Breakfast / Lunch / Dinner. Desktop lays these out as a row of
+// cards under the calendar; a phone puts the same block inside the day's own
+// card (see renderCardCalendar), so a day is one card to read, not two.
+function buildMealCard(day, desktop) {
     const dayMeals = state.meals[day.id] || (state.meals[day.id] = newDayMeals());
     MEAL_SLOTS.forEach(slotDef => { if (!dayMeals[slotDef.key]) dayMeals[slotDef.key] = newMealSlot(); if (!dayMeals[slotDef.key].items) dayMeals[slotDef.key].items = []; });
     const card = document.createElement('div');
-    card.className = 'dinner-card';
+    card.className = desktop ? 'dinner-card' : 'dinner-card cc-meals';
     card.dataset.dayId = day.id;
-    if (desktop) { card.style.maxWidth = 'none'; card.style.flex = ''; card.style.scrollSnapAlign = ''; }
-    else { card.style.maxWidth = 'none'; card.style.flex = ''; card.style.scrollSnapAlign = ''; }
+    card.style.maxWidth = 'none';
 
     card.innerHTML = `
-      <div class="dinner-hdr">
-        ${desktop ? `<div class="dinner-day-row">
+      ${desktop ? `<div class="dinner-hdr">
+        <div class="dinner-day-row">
           <div class="dinner-day">${day.name} <span class="dinner-date">${day.date}</span></div>
-        </div>` : ''}
-      </div>
+        </div>
+      </div>` : `<div class="day-note-lbl">Meals</div>`}
       <div id="mealSlots-${day.id}"></div>
       <div class="dinner-add-row">
         <input type="text" class="dinner-add-input" id="addItemInput-${day.id}" placeholder="Add an item…" maxlength="60" />
@@ -4255,19 +4299,16 @@ function renderMeals() {
       slotsEl.appendChild(slotEl);
     });
 
-    container.appendChild(card);
-
     const addInput = card.querySelector(`#addItemInput-${day.id}`);
     const addSelect = card.querySelector(`#addItemSelect-${day.id}`);
     const addBtn = card.querySelector(`#addItemBtn-${day.id}`);
     const submitAdd = () => { addMealItem(day.id, addSelect.value, addInput.value); };
     addBtn.addEventListener('click', submitAdd);
     addInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitAdd(); } });
-  });
-
-  // Nothing to sync any more: on a phone this renders the one day the
-  // calendar is on, and the day tabs and arrows already drive that.
+    return card;
 }
+// Meals are drawn by the calendar on a phone and by their own row on desktop.
+function refreshMeals() { if (isDesktop()) renderMeals(); else renderCalendar(); }
 function findCenteredDay(container, itemSelector) {
   const rect = container.getBoundingClientRect();
   const centerX = rect.left + rect.width / 2;
@@ -4413,6 +4454,7 @@ function openDetailModal(dayId, slot, entry, act) {
     <div class="dm-actions">
       <a class="dm-btn maps" href="${mapsUrl}" target="_blank" rel="noopener">Directions</a>
       ${eff.url ? `<a class="dm-btn site" href="${eff.url}" target="_blank" rel="noopener">Website</a>` : ''}
+      <button class="dm-btn edit-btn" onclick="changeTimeFromDetail('${dayId}',${slot})">Change time</button>
       <button class="dm-btn edit-btn" onclick="openEditMode('${dayId}',${slot})">Edit</button>
     </div>
   `;
@@ -4427,6 +4469,16 @@ function openDetailModal(dayId, slot, entry, act) {
   if (enrichBtn) {
     enrichBtn.addEventListener('click', () => runEnrichment(entry.actId, act, eff));
   }
+}
+
+// The day-and-time picker the Time jellyfish opens, reached from the event's
+// own pop-up as well — tapping an event is the first thing anyone tries.
+function changeTimeFromDetail(dayId, slot) {
+  const entry = state.placed[dayId] && state.placed[dayId][slot];
+  const act = entry && getAct(entry.actId);
+  if (!act) return;
+  closeDetailModal();
+  openMoveTpicker(dayId, slot, entry, act);
 }
 
 function renderEnrichmentHTML(data) {
