@@ -272,7 +272,6 @@ body {
 .list-card.locked .personal-add-row,
 .list-card.locked .personal-tools,
 .list-card.locked .personal-paste,
-.list-card.locked .dp-add,
 .list-card.locked .personal-empty { display: none; }
 .list-card.locked .locked-line { display: block; }
 .locked-line { display: none; padding: 4px 14px 14px; font-size: 12.5px; font-weight: 700; color: var(--coral-d); }
@@ -351,25 +350,69 @@ body {
     font-size: 11.5px; padding: 4px 9px; border-radius: 999px; cursor: pointer; }
 </style>
 <style>
-.dp-tally{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 2px}
-.dp-tally .dp-chip{background:rgba(111,207,196,.16);border:1px solid rgba(111,207,196,.5);
-  border-radius:999px;padding:5px 11px;font-size:12px;font-weight:800}
-.dp-tally .dp-none{opacity:.72;font-size:12.5px;font-weight:600;padding:2px 0}
-.dp-day{border-top:1px solid rgba(0,0,0,.08);padding:11px 14px}
-.dp-hd{display:flex;align-items:baseline;gap:8px}
-.dp-name{font-weight:800;font-size:14px}
-.dp-date{font-size:12px;opacity:.7;font-weight:700}
-.dp-note{font-size:12px;opacity:.78;font-weight:600;margin:2px 0 6px;white-space:pre-wrap}
-.dp-items{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 7px}
-.dp-item{display:inline-flex;align-items:center;gap:6px;background:rgba(0,0,0,.05);
-  border-radius:999px;padding:4px 6px 4px 11px;font-size:12.5px;font-weight:700}
-.dp-item button{border:0;background:rgba(0,0,0,.12);color:inherit;border-radius:50%;
-  width:19px;height:19px;line-height:1;cursor:pointer;font-size:11px;padding:0}
-.dp-add{display:flex;gap:6px}
-.dp-add select{flex:1;min-width:0;padding:9px 10px;font:inherit;font-size:13px;
-  border:1px solid rgba(0,0,0,.16);border-radius:9px;background:rgba(255,255,255,.8)}
-.dp-add button{flex:0 0 auto;padding:9px 15px;font:inherit;font-weight:800;font-size:13px;
-  border:0;border-radius:9px;background:var(--teal,#6FCFC4);color:#07363a;cursor:pointer;min-height:40px}
+.fl-summary{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px 4px}
+.fl-summary:empty{display:none}
+.fl-chip{background:rgba(111,207,196,.16);border:1px solid rgba(111,207,196,.5);
+  border-radius:999px;padding:5px 11px;font-size:12px;font-weight:800;color:var(--ocean-d)}
+.fl-chip.warn{background:var(--amber-bg);border-color:#ecd3a4;color:var(--amber-d)}
+.fl-empty{padding:6px 14px 4px;font-size:13px;font-weight:600;color:var(--muted)}
+.fl-day{margin:12px 14px 0;padding-bottom:4px;border-bottom:2px solid var(--teal);
+  font-size:13px;font-weight:800;color:var(--ocean-d)}
+.fl-flight{margin:8px 14px 0;padding:11px 12px;border:1.5px solid var(--border);
+  border-radius:12px;background:#fff}
+.fl-flight.mine{border-color:var(--teal);box-shadow:inset 4px 0 0 var(--teal)}
+.fl-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.fl-route{font-size:19px;font-weight:800;color:var(--text);letter-spacing:.01em}
+.fl-route i{font-style:normal;color:var(--teal);margin:0 5px}
+.fl-num{font-size:12.5px;font-weight:800;color:var(--blue-d);background:var(--blue-bg);
+  border-radius:8px;padding:3px 9px;white-space:nowrap}
+.fl-times{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:6px;font-size:14px;font-weight:700;color:var(--text)}
+.fl-times b{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;
+  color:var(--muted);margin-right:5px}
+.fl-times em{font-style:normal;font-size:11px;font-weight:800;color:var(--amber-d);
+  background:var(--amber-bg);border-radius:6px;padding:1px 6px;margin-left:5px}
+.fl-times .fl-unset{color:var(--muted);font-weight:600}
+.fl-who{margin-top:9px;padding-top:8px;border-top:1px solid var(--border)}
+.fl-who-lbl{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.fl-people{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.fl-person{display:inline-flex;align-items:center;gap:6px;border-radius:999px;
+  padding:4px 11px 4px 7px;font-size:13px;font-weight:800;color:var(--text);background:rgba(0,0,0,.05)}
+.fl-person .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.fl-person.me{background:var(--mint);box-shadow:0 0 0 1.5px var(--teal) inset}
+.fl-except{margin-top:6px;font-size:12.5px;font-weight:700;color:var(--amber-d)}
+.fl-you{margin-top:8px;font-size:12px;font-weight:800;color:var(--ocean)}
+.fl-you.not{color:var(--muted);font-weight:700}
+.fl-note{margin-top:6px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.fl-btns{display:flex;gap:14px;margin-top:9px}
+.fl-link{border:0;background:none;padding:6px 0;font:inherit;font-size:12.5px;font-weight:800;
+  color:var(--ocean);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.fl-link.danger{color:var(--coral-d)}
+.fl-add{padding:12px 14px 14px}
+.fl-form{margin:12px 14px 0;padding:12px;border:1.5px solid var(--teal);border-radius:12px;background:#f7fcfb}
+.fl-form-title{font-size:14px;font-weight:800;color:var(--ocean-d);margin-bottom:8px}
+.fl-field{display:block;margin-bottom:9px}
+.fl-field>span{display:block;font-size:10.5px;font-weight:800;text-transform:uppercase;
+  letter-spacing:.06em;color:var(--muted);margin-bottom:3px}
+.fl-field input{width:100%;min-height:40px;padding:8px 10px;font:inherit;font-size:16px;font-weight:700;
+  color:var(--text);border:1.5px solid var(--border);border-radius:9px;background:#fff}
+.fl-field input:focus{outline:none;border-color:var(--teal)}
+.fl-row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fl-hint{font-size:11.5px;font-weight:600;color:var(--muted);margin:-3px 0 8px}
+.fl-check{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:700;color:var(--text);margin-bottom:10px}
+.fl-check input{width:18px;height:18px;accent-color:var(--teal)}
+.fl-pick{display:flex;flex-wrap:wrap;gap:6px}
+.fl-pick button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 12px 6px 9px;
+  font:inherit;font-size:13.5px;font-weight:800;color:var(--muted);background:#fff;
+  border:1.5px solid var(--border);border-radius:999px;cursor:pointer}
+.fl-pick button .dot{width:10px;height:10px;border-radius:50%;flex:none;opacity:.35}
+.fl-pick button[aria-pressed="true"]{color:var(--text);background:var(--mint);border-color:var(--teal)}
+.fl-pick button[aria-pressed="true"] .dot{opacity:1}
+.fl-pick button[aria-pressed="true"]::after{content:'\2713';color:var(--teal);font-weight:800}
+.fl-pick-tools{display:flex;gap:16px;margin-top:2px}
+.fl-err{font-size:12.5px;font-weight:800;color:var(--coral-d);min-height:0;margin-bottom:6px}
+.fl-err:empty{display:none}
+.fl-form-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media print{.fl-btns,.fl-add,.fl-form{display:none!important}}
 </style>
 </head>
 <body>
@@ -456,18 +499,53 @@ body {
       </div>
     </div>
 
-    <!-- DAY PLAN — the trip's own days, private to this person. It mirrors the
-         shared calendar read-only, and assigns items from the packing list
-         above to a day. Nothing new is stored: an assignment is a field on the
-         packing item, which already lives in this person's private file. -->
-    <div class="list-card" id="dayPlanCard">
+    <!-- FLIGHTS — one entry per flight, shared by the whole trip. Each flight
+         names exactly who is on it, because not everyone flies together. It
+         lives in the shared trip record (`flights`), so it shows on every
+         device whether or not that device can open its private lists. -->
+    <div class="list-card" id="flightsCard">
       <div class="list-card-header hc-teal">
-        <h2>Day Plan</h2>
+        <h2>Flights</h2>
       </div>
-      <div class="personal-sub" id="dayPlanSub"></div>
-      <div id="dayPlanTally" class="dp-tally"></div>
-      <div id="dayPlanDays"></div>
-      <div class="locked-line">Not available on this device yet — see the note at the top of the page.</div>
+      <div class="personal-sub" id="flightsSub"></div>
+      <div id="flightsSummary" class="fl-summary"></div>
+      <div id="flightsList"></div>
+      <form class="fl-form" id="flightForm" hidden autocomplete="off">
+        <div class="fl-form-title" id="flightFormTitle">Add a flight</div>
+        <label class="fl-field"><span>Date it leaves</span>
+          <input type="date" id="flDate" required></label>
+        <div class="fl-row2">
+          <label class="fl-field"><span>From</span>
+            <input type="text" id="flFrom" maxlength="24" placeholder="AUS" autocapitalize="characters"></label>
+          <label class="fl-field"><span>To</span>
+            <input type="text" id="flTo" maxlength="24" placeholder="HNL" autocapitalize="characters"></label>
+        </div>
+        <label class="fl-field"><span>Flight number</span>
+          <input type="text" id="flNum" maxlength="24" placeholder="e.g. WN 429" autocapitalize="characters"></label>
+        <div class="fl-row2">
+          <label class="fl-field"><span>Departs</span>
+            <input type="time" id="flDep"></label>
+          <label class="fl-field"><span>Arrives</span>
+            <input type="time" id="flArr"></label>
+        </div>
+        <p class="fl-hint">Times as printed on the ticket — each airport's own local time.</p>
+        <label class="fl-check"><input type="checkbox" id="flNextDay"> Lands the next day</label>
+        <div class="fl-field"><span>Who is on this flight</span>
+          <div class="fl-pick" id="flWho"></div>
+          <div class="fl-pick-tools">
+            <button type="button" class="fl-link" id="flWhoAll">Everyone</button>
+            <button type="button" class="fl-link" id="flWhoNone">Clear</button>
+          </div>
+        </div>
+        <label class="fl-field"><span>Note (optional)</span>
+          <input type="text" id="flNote" maxlength="120" placeholder="e.g. connects to the next one, 1h30 layover"></label>
+        <p class="fl-err" id="flErr" role="alert"></p>
+        <div class="fl-form-actions">
+          <button type="submit" class="ptool primary" id="flSave">Save flight</button>
+          <button type="button" class="ptool" id="flCancel">Cancel</button>
+        </div>
+      </form>
+      <div class="fl-add"><button type="button" class="ptool primary" id="flightAddBtn">+ Add a flight</button></div>
     </div>
 
     <!-- PLANNED SOUVENIRS — same per-person private file as the list above, so
@@ -714,6 +792,7 @@ function renderSharedLists() {
   if (isEditingSomething()) return;
   renderTripHeader();
   renderPersonalSub(); renderPersonalItems(); renderMasterChecklist();
+  renderFlights();
   renderPrivateNote();
 }
 
@@ -939,7 +1018,7 @@ function setFold(key, collapsed) {
 const isPhone = () => window.matchMedia('(max-width: 639px)').matches;
 
 // Checkbox rows are the honest measure of "how much is in here" across all five
-// cards. Day Plan has none, so it falls back to counting its day rows.
+// cards. Flights has none, so it falls back to counting its flights.
 function countFor(card) {
   const boxes = card.querySelectorAll('.check-item input[type="checkbox"]');
   if (boxes.length) {
@@ -947,7 +1026,7 @@ function countFor(card) {
     boxes.forEach(b => { if (b.checked) done++; });
     return `${done}/${boxes.length}`;
   }
-  const rows = card.querySelectorAll('.dp-day, .mc-item, .personal-empty').length;
+  const rows = card.querySelectorAll('.fl-flight, .mc-item, .personal-empty').length;
   return rows ? String(rows) : '';
 }
 
@@ -1090,7 +1169,7 @@ function renderPrivateNote(flash) {
   const note = document.getElementById('privateNote');
   if (!note) return;
   const locked = _privateState !== 'ok' && _privateState !== 'loading';
-  ['personalCard', 'privateCard', 'dayPlanCard', 'souvenirCard'].forEach(id => {
+  ['personalCard', 'privateCard', 'souvenirCard'].forEach(id => {
     const card = document.getElementById(id);
     if (card) card.classList.toggle('locked', locked);
   });
@@ -1216,7 +1295,7 @@ async function savePrivateList() {
       setSaveState('err', 'Your list changed elsewhere — reloading it');
       _privateLoadedFor = null;
       await loadPrivateList();
-      renderPrivateList(); renderSouvenirList(); renderPersonalItems(); renderDayPlan();
+      renderPrivateList(); renderSouvenirList(); renderPersonalItems();
       setSaveState('ok', '');
       return;
     }
@@ -1263,120 +1342,283 @@ function renderPrivateList() {
   refreshFoldCounts();
 }
 
-// ── DAY PLAN ──────────────────────────────────────────────────────
-// Read-only mirror of the shared calendar, plus assignment of packing items to
-// days. An assignment is just `day` on the packing item, so it rides along in
-// the private file that already saves, and nothing new can be clobbered.
-let _dayPlanTimer = null;
-function queueDayPlanSave() {
-  clearTimeout(_dayPlanTimer);
-  _dayPlanTimer = setTimeout(savePrivateList, 500);
-}
-function tripDays() {
-  const fromRecord = _fullRecord && _fullRecord.trip && _fullRecord.trip.days;
-  if (Array.isArray(fromRecord) && fromRecord.length) return fromRecord;
-  const fromManifest = ACTIVE_TRIP && ACTIVE_TRIP.days;
-  return Array.isArray(fromManifest) ? fromManifest : [];
-}
+// ── FLIGHTS ───────────────────────────────────────────────────────
+// One entry per flight, each naming who is on it, in the shared trip record
+// under `flights`. Shared on purpose: people need to see each other's flights,
+// and not everyone is on the same one. saveRecord() merges with the server's
+// copy, and entries carry ids, so two people adding flights at once both land.
 function myPacking() {
   const list = PERSONAL_LISTS[CURRENT_PERSON];
   return Array.isArray(list) ? list : [];
 }
-function assignToDay(itemId, dayId) {
-  const it = myPacking().find(x => x.id === itemId);
-  if (!it) return;
-  it.day = dayId || null;
-  renderDayPlan();
-  queueDayPlanSave();
+function tripFlights() {
+  const f = _fullRecord && _fullRecord.flights;
+  return Array.isArray(f) ? f.filter(x => x && x.id) : [];
 }
-function renderDayPlanTally() {
-  const el = document.getElementById('dayPlanTally');
-  if (!el) return;
-  const days = tripDays();
-  const items = myPacking();
-  const assigned = items.filter(i => i.day);
-  const daysUsed = new Set(assigned.map(i => i.day)).size;
-  if (!assigned.length) {
-    el.innerHTML = `<div class="dp-none">Assign things from your packing list to a day, and what you need shows up here.</div>`;
+// Who this device is signed in as, and nothing else. CURRENT_PERSON falls back
+// to the first name on the roster when a device has not picked one, which is
+// fine for choosing a list to show but would put "You're on this flight" on a
+// flight the reader is not on.
+function flightMe() {
+  const id = TripKeys.get('who', TripKeys.tripIdForDataPath(TRIP_DATA_PATH)) || null;
+  return id && PEOPLE.some(p => p.id === id) ? id : null;
+}
+function flightDateLabel(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return 'Date not set';
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+function flightTimeLabel(t) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+  if (!m) return '';
+  const h = Number(m[1]);
+  return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+}
+function flightPlace(v) {
+  const t = String(v || '').trim();
+  return /^[a-z]{3,4}$/i.test(t) ? t.toUpperCase() : t;
+}
+function flightRoute(f) {
+  const a = flightPlace(f.from), b = flightPlace(f.to);
+  return a || b ? `${a || '?'} \u2192 ${b || '?'}` : '';
+}
+function sortedFlights() {
+  return tripFlights().slice().sort((a, b) =>
+    String(a.date || '9999').localeCompare(String(b.date || '9999'))
+    || String(a.dep || '99:99').localeCompare(String(b.dep || '99:99'))
+    || String(a.id).localeCompare(String(b.id)));
+}
+function flEl(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function flPersonChip(id, me) {
+  const chip = flEl('span', 'fl-person' + (id === me ? ' me' : ''));
+  const dot = flEl('span', 'dot');
+  dot.style.background = personColor(id);
+  chip.appendChild(dot);
+  chip.appendChild(document.createTextNode(personName(id) + (id === me ? ' (you)' : '')));
+  return chip;
+}
+
+let _flightEditing = null;   // id of the flight in the form, 'new', or null when closed
+let _flightWho = new Set();  // who is ticked in the form
+
+function renderFlights() {
+  const list = document.getElementById('flightsList');
+  if (!list) return;
+  const sub = document.getElementById('flightsSub');
+  const sum = document.getElementById('flightsSummary');
+  const addBtn = document.getElementById('flightAddBtn');
+  const loaded = !!_fullRecord;
+  if (sub) sub.textContent = loaded
+    ? 'Everyone on the trip sees these. One entry per flight.'
+    : 'Flights could not be loaded just now.';
+  if (addBtn) { addBtn.disabled = !loaded; addBtn.hidden = _flightEditing !== null; }
+
+  const all = sortedFlights();
+  const crew = PEOPLE.map(p => p.id);
+  const me = flightMe();
+  list.innerHTML = '';
+  sum.innerHTML = '';
+
+  if (!all.length) {
+    list.appendChild(flEl('div', 'fl-empty', loaded
+      ? 'No flights added yet. Add each flight once, and tick who is on it.'
+      : 'Check your connection and reload the page.'));
+    refreshFoldCounts();
     return;
   }
-  // Grouped by the packing list's own sections, which is what answers "how many
-  // nice outfits, how many swimsuits" without inventing another taxonomy.
-  const bySection = {};
-  assigned.forEach(i => {
-    const k = i.section || 'Unsorted';
-    bySection[k] = (bySection[k] || 0) + 1;
-  });
-  el.innerHTML = `<span class="dp-chip">${daysUsed} of ${days.length} days planned</span>`
-    + Object.entries(bySection).sort((a,b) => b[1]-a[1])
-        .map(([k,v]) => `<span class="dp-chip">${escHtml(k)}: ${v}</span>`).join('');
-}
-function groupedOptions(items) {
-  const order = [];
-  const bySection = new Map();
-  items.forEach(i => {
-    const sec = i.section || 'Other';
-    if (!bySection.has(sec)) { bySection.set(sec, []); order.push(sec); }
-    bySection.get(sec).push(i);
-  });
-  return order.map(sec => {
-    const opts = bySection.get(sec).map(i =>
-      `<option value="${escHtml(i.id)}">${escHtml(String(i.html || '').replace(/<[^>]*>/g, ''))}</option>`
-    ).join('');
-    return `<optgroup label="${escHtml(sec)}">${opts}</optgroup>`;
-  }).join('');
-}
 
-function renderDayPlan() {
-  const wrap = document.getElementById('dayPlanDays');
-  const sub  = document.getElementById('dayPlanSub');
-  if (!wrap) return;
-  const days = tripDays();
-  if (sub) {
-    sub.textContent = !CURRENT_PERSON ? 'Pick who you are to plan your days.'
-      : !days.length ? 'This trip has no days yet.'
-      : 'Only you can see this. The day notes come from the shared calendar.';
+  // Summary: how many, how many are yours, and anyone with no flight at all —
+  // the quickest way to spot a flight that has not been entered yet.
+  sum.appendChild(flEl('span', 'fl-chip', `${all.length} flight${all.length === 1 ? '' : 's'}`));
+  if (me) {
+    const mine = all.filter(f => (f.who || []).includes(me)).length;
+    sum.appendChild(flEl('span', 'fl-chip', `You\u2019re on ${mine} of ${all.length}`));
   }
-  if (!CURRENT_PERSON || !days.length) { wrap.innerHTML = ''; renderDayPlanTally(); return; }
+  const flying = new Set(all.flatMap(f => Array.isArray(f.who) ? f.who : []));
+  const grounded = crew.filter(id => !flying.has(id));
+  if (grounded.length) {
+    sum.appendChild(flEl('span', 'fl-chip warn', `No flight listed yet: ${grounded.map(personName).join(', ')}`));
+  }
 
-  const notes = (_fullRecord && _fullRecord.dayNotes) || {};
-  const items = myPacking();
-  const unassigned = items.filter(i => !i.day);
+  let lastDate = null;
+  all.forEach(f => {
+    if (f.date !== lastDate) {
+      lastDate = f.date;
+      list.appendChild(flEl('div', 'fl-day', flightDateLabel(f.date)));
+    }
+    const who = Array.isArray(f.who) ? f.who : [];
+    const onIt = who.filter((id, i) => who.indexOf(id) === i);
+    const notOnIt = crew.filter(id => !onIt.includes(id));
+    const mine = !!me && onIt.includes(me);
+    const card = flEl('div', 'fl-flight' + (mine ? ' mine' : ''));
 
-  wrap.innerHTML = days.map(d => {
-    const mine = items.filter(i => i.day === d.id);
-    const note = String(notes[d.id] || '').trim();
-    return `
-      <div class="dp-day">
-        <div class="dp-hd">
-          <span class="dp-name">${escHtml(d.name || d.id)}</span>
-          <span class="dp-date">${escHtml(d.date || '')}</span>
-        </div>
-        ${note ? `<div class="dp-note">${escHtml(note)}</div>` : ''}
-        ${mine.length ? `<div class="dp-items">${mine.map(i => `
-          <span class="dp-item">${i.html || ''}
-            <button type="button" data-unassign="${escHtml(i.id)}" aria-label="Unassign">\u2715</button>
-          </span>`).join('')}</div>` : ''}
-        <div class="dp-add">
-          <select data-assign-for="${escHtml(d.id)}" aria-label="Add something to ${escHtml(d.name || d.id)}">
-            <option value="">Add from my packing list\u2026</option>
-            ${groupedOptions(unassigned)}
-          </select>
-          <button type="button" data-assign-go="${escHtml(d.id)}">Add</button>
-        </div>
-      </div>`;
-  }).join('');
+    const top = flEl('div', 'fl-top');
+    const route = flEl('span', 'fl-route');
+    const a = flightPlace(f.from), b = flightPlace(f.to);
+    if (a || b) {
+      route.appendChild(document.createTextNode(a || '?'));
+      route.appendChild(flEl('i', '', '\u2192'));
+      route.appendChild(document.createTextNode(b || '?'));
+    } else {
+      route.textContent = f.num ? `Flight ${f.num}` : 'Flight';
+    }
+    top.appendChild(route);
+    if (f.num && (a || b)) top.appendChild(flEl('span', 'fl-num', f.num));
+    card.appendChild(top);
 
-  wrap.querySelectorAll('[data-unassign]').forEach(b =>
-    b.addEventListener('click', () => assignToDay(b.dataset.unassign, null)));
-  wrap.querySelectorAll('[data-assign-go]').forEach(b =>
-    b.addEventListener('click', () => {
-      const sel = wrap.querySelector(`[data-assign-for="${b.dataset.assignGo}"]`);
-      if (sel && sel.value) assignToDay(sel.value, b.dataset.assignGo);
-    }));
-  renderDayPlanTally();
+    const times = flEl('div', 'fl-times');
+    const dep = flEl('span'); dep.appendChild(flEl('b', '', 'Departs'));
+    const depT = flightTimeLabel(f.dep);
+    dep.appendChild(depT ? document.createTextNode(depT) : flEl('span', 'fl-unset', 'time not set'));
+    const arr = flEl('span'); arr.appendChild(flEl('b', '', 'Arrives'));
+    const arrT = flightTimeLabel(f.arr);
+    arr.appendChild(arrT ? document.createTextNode(arrT) : flEl('span', 'fl-unset', 'time not set'));
+    if (f.nextDay) arr.appendChild(flEl('em', '', 'next day'));
+    times.appendChild(dep); times.appendChild(arr);
+    card.appendChild(times);
+
+    const whoBox = flEl('div', 'fl-who');
+    const everyone = crew.length > 0 && notOnIt.length === 0;
+    whoBox.appendChild(flEl('div', 'fl-who-lbl',
+      !onIt.length ? 'On this flight'
+      : everyone ? `On this flight \u2014 everyone (${onIt.length})`
+      : crew.length ? `On this flight \u2014 ${onIt.length} of ${crew.length}`
+      : `On this flight (${onIt.length})`));
+    const people = flEl('div', 'fl-people');
+    if (onIt.length) onIt.forEach(id => people.appendChild(flPersonChip(id, me)));
+    else people.appendChild(flEl('span', 'fl-except', 'Nobody picked yet \u2014 tap Edit to say who is on it.'));
+    whoBox.appendChild(people);
+    // Name the exceptions when they are the smaller group: "everyone but two"
+    // reads faster, and more surely, than counting who is missing from a row.
+    if (onIt.length && notOnIt.length && notOnIt.length < onIt.length) {
+      whoBox.appendChild(flEl('div', 'fl-except', `Not on this flight: ${notOnIt.map(personName).join(', ')}`));
+    }
+    card.appendChild(whoBox);
+
+    if (me && onIt.length) {
+      card.appendChild(flEl('div', 'fl-you' + (mine ? '' : ' not'),
+        mine ? '\u2713 You\u2019re on this flight' : 'You\u2019re not on this flight'));
+    }
+    if (f.note) card.appendChild(flEl('div', 'fl-note', f.note));
+
+    const btns = flEl('div', 'fl-btns');
+    const edit = flEl('button', 'fl-link', 'Edit'); edit.type = 'button';
+    edit.addEventListener('click', () => openFlightForm(f.id));
+    const del = flEl('button', 'fl-link danger', 'Remove'); del.type = 'button';
+    del.addEventListener('click', () => removeFlight(f.id));
+    btns.appendChild(edit); btns.appendChild(del);
+    card.appendChild(btns);
+    list.appendChild(card);
+  });
   refreshFoldCounts();
 }
+
+function renderFlightWhoPicker() {
+  const box = document.getElementById('flWho');
+  if (!box) return;
+  box.innerHTML = '';
+  PEOPLE.forEach(p => {
+    const b = flEl('button'); b.type = 'button';
+    b.setAttribute('aria-pressed', _flightWho.has(p.id) ? 'true' : 'false');
+    const dot = flEl('span', 'dot'); dot.style.background = p.color || '#6E949E';
+    b.appendChild(dot);
+    b.appendChild(document.createTextNode(p.name || p.id));
+    b.addEventListener('click', () => {
+      if (_flightWho.has(p.id)) _flightWho.delete(p.id); else _flightWho.add(p.id);
+      renderFlightWhoPicker();
+    });
+    box.appendChild(b);
+  });
+}
+function openFlightForm(id) {
+  if (!_fullRecord) return;
+  const f = id ? tripFlights().find(x => x.id === id) : null;
+  _flightEditing = f ? f.id : 'new';
+  const last = sortedFlights().slice(-1)[0];
+  const start = (_fullRecord.trip && _fullRecord.trip.startDate) || (ACTIVE_TRIP && ACTIVE_TRIP.startDate) || '';
+  document.getElementById('flightFormTitle').textContent = f ? 'Edit this flight' : 'Add a flight';
+  document.getElementById('flDate').value = f ? (f.date || '') : ((last && last.date) || start || '');
+  document.getElementById('flFrom').value = f ? (f.from || '') : '';
+  document.getElementById('flTo').value = f ? (f.to || '') : '';
+  document.getElementById('flNum').value = f ? (f.num || '') : '';
+  document.getElementById('flDep').value = f ? (f.dep || '') : '';
+  document.getElementById('flArr').value = f ? (f.arr || '') : '';
+  document.getElementById('flNextDay').checked = !!(f && f.nextDay);
+  document.getElementById('flNote').value = f ? (f.note || '') : '';
+  document.getElementById('flErr').textContent = '';
+  // A new flight starts with nobody ticked: assuming "everyone" is how someone
+  // ends up listed on a plane they are not on.
+  _flightWho = new Set(f && Array.isArray(f.who) ? f.who : []);
+  renderFlightWhoPicker();
+  const form = document.getElementById('flightForm');
+  form.hidden = false;
+  document.getElementById('flightAddBtn').hidden = true;
+  form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function closeFlightForm() {
+  _flightEditing = null;
+  document.getElementById('flightForm').hidden = true;
+  document.getElementById('flightAddBtn').hidden = false;
+}
+function submitFlightForm(e) {
+  if (e) e.preventDefault();
+  if (!_fullRecord || _flightEditing === null) return;
+  const val = id => document.getElementById(id).value.trim();
+  const err = document.getElementById('flErr');
+  const next = {
+    date: val('flDate'), from: flightPlace(val('flFrom')), to: flightPlace(val('flTo')),
+    num: val('flNum').replace(/\s+/g, ' ').toUpperCase(),
+    dep: val('flDep'), arr: val('flArr'),
+    nextDay: document.getElementById('flNextDay').checked,
+    who: PEOPLE.map(p => p.id).filter(id => _flightWho.has(id)),
+    note: val('flNote'),
+  };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(next.date)) { err.textContent = 'Pick the date the flight leaves.'; return; }
+  if (!(next.from && next.to) && !next.num) { err.textContent = 'Add where it flies from and to, or the flight number.'; return; }
+  if (!next.who.length) { err.textContent = 'Tick who is on this flight.'; return; }
+  const all = tripFlights();
+  // The same flight entered twice, each with half the people, is the confusing
+  // case this card exists to prevent: one flight, one entry, everyone on it.
+  const same = all.find(x => x.id !== _flightEditing && x.date === next.date
+    && ((next.num && x.num === next.num) || (!next.num && !x.num && x.from === next.from && x.to === next.to && x.dep === next.dep)));
+  if (same) { err.textContent = 'That flight is already listed for this date. Edit it to change who is on it.'; return; }
+
+  let flights;
+  if (_flightEditing === 'new') {
+    next.id = 'fl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    flights = all.concat([next]);
+  } else {
+    flights = all.map(x => x.id === _flightEditing ? Object.assign({}, x, next) : x);
+  }
+  closeFlightForm();
+  saveRecord({ flights });
+  renderFlights();
+}
+function removeFlight(id) {
+  const f = tripFlights().find(x => x.id === id);
+  if (!f || !_fullRecord) return;
+  const what = [flightRoute(f) || (f.num ? 'flight ' + f.num : 'this flight'), flightDateLabel(f.date)].join(', ');
+  if (!confirm(`Remove ${what}? This removes it for everyone on the trip.`)) return;
+  if (_flightEditing === id) closeFlightForm();
+  saveRecord({ flights: tripFlights().filter(x => x.id !== id) });
+  renderFlights();
+}
+function wireFlights() {
+  const form = document.getElementById('flightForm');
+  if (!form) return;
+  form.addEventListener('submit', submitFlightForm);
+  document.getElementById('flightAddBtn').addEventListener('click', () => openFlightForm(null));
+  document.getElementById('flCancel').addEventListener('click', () => { closeFlightForm(); renderFlights(); });
+  document.getElementById('flWhoAll').addEventListener('click', () => { _flightWho = new Set(PEOPLE.map(p => p.id)); renderFlightWhoPicker(); });
+  document.getElementById('flWhoNone').addEventListener('click', () => { _flightWho = new Set(); renderFlightWhoPicker(); });
+}
+
 
 function renderSouvenirList() {
   const sub = document.getElementById('souvenirSub');
@@ -1687,7 +1929,8 @@ async function pollRefresh() {
   await retirePackingFromSharedRecord();
   renderPrivateList();
   renderSouvenirList();
-  renderDayPlan();
+  wireFlights();
+  renderFlights();
   renderPersonalItems();
   renderPersonalSub();
   renderPersonalItems();
