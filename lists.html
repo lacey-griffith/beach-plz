@@ -422,6 +422,7 @@ body {
 </div>
 <div id="saveStatus" role="status" aria-live="polite"><span id="saveStatusText"></span></div>
 <script src="assets/merge3.js"></script>
+<script src="assets/pending.js"></script>
 <script src="assets/tripkeys.js"></script>
 <script src="assets/fresh.js"></script>
 <div class="page">
@@ -726,10 +727,22 @@ async function loadTripData() {
     if (!r.ok) return;
     const { record } = await r.json();
     applyRecord(record);
+    // A change an earlier visit could not send goes back on top.
+    const unsent = BeachPending.read(sharedName());
+    if (unsent) { adoptRecord(BeachPending.apply(unsent, BeachMerge.clone(record || {}))); saveRecord({}); }
   } catch (e) { /* offline — lists become read-only for this session */ }
 }
 
 let _unsaved = 0;
+// Why the last save of each kind failed, or ''. Two saves share one message
+// strip, and one going through must not hide that the other did not.
+const _saveFailed = { shared: '', private: '' };
+function noteSave(kind, why) {
+  _saveFailed[kind] = why || '';
+  const left = _saveFailed.shared || _saveFailed.private;
+  setSaveState(left ? 'err' : 'ok', left);
+}
+function sharedName() { return `lists:${TRIP_DATA_PATH}`; }
 function setSaveState(state, detail) {
   const el = document.getElementById('saveStatus');
   const txt = document.getElementById('saveStatusText');
@@ -747,7 +760,10 @@ function setSaveState(state, detail) {
   if (!el.querySelector('button')) {
     const b = document.createElement('button');
     b.textContent = 'Retry';
-    b.addEventListener('click', () => { setSaveState('ok'); saveRecord({}); });
+    b.addEventListener('click', () => {
+      if (_privateDirty) savePrivateList();
+      if (_sharedDirty || !_privateDirty) saveRecord({});
+    });
     el.appendChild(b);
   }
 }
@@ -774,6 +790,7 @@ function saveRecord(patch) {
   Object.assign(_fullRecord, patch);
   _sharedWanted = true;
   _sharedDirty = true;
+  BeachPending.keep(sharedName(), _sharedBase || {}, _fullRecord);
   if (!_sharedSaving) {
     _sharedSaving = (async () => {
       try {
@@ -848,8 +865,8 @@ async function saveSharedOnce() {
   }
   clearTimeout(slow);
   _unsaved = Math.max(0, _unsaved - 1);
-  if (ok) { if (!_sharedWanted) _sharedDirty = false; setSaveState('ok'); }
-  else setSaveState('err', why);
+  if (ok && !_sharedWanted) { _sharedDirty = false; BeachPending.clear(sharedName()); }
+  noteSave('shared', ok ? '' : why);
 }
 let _packingMigrated = false;
 // Packing is private now, so it is saved to this person's own file, never to
@@ -890,7 +907,7 @@ function addPastedPacking(raw) {
   const list = PERSONAL_LISTS[CURRENT_PERSON];
   let added = 0;
   parsed.forEach(it => {
-    const dup = list.some(x => (x.html || '').toLowerCase() === it.text.toLowerCase()
+    const dup = list.some(x => stripHtml(x.html || '').trim().toLowerCase() === it.text.toLowerCase()
                             && (x.section || null) === (it.section || null));
     if (dup) return;
     list.push({
@@ -915,7 +932,7 @@ async function retirePackingFromSharedRecord() {
   if (!Array.isArray(mine) || !mine.length) return;
   PERSONAL_LISTS[CURRENT_PERSON] = mine;
   await savePrivateList();            // write it somewhere private first
-  if (_privateLoadedFor !== CURRENT_PERSON) return;  // private write never landed
+  if (_privateLoadedFor !== CURRENT_PERSON || _privateDirty) return;  // private write never landed
   const next = Object.assign({}, shared);
   delete next[CURRENT_PERSON];
   saveRecord({ personalLists: next });
@@ -1142,7 +1159,31 @@ function startEditPersonalItem(item, labelEl) {
 let PRIVATE_ITEMS = [];
 let SOUVENIR_ITEMS = [];
 let _privateLoadedFor = null;
-let _privateSha = null;    // sha of the private file as this page last read it
+let _privateBase = {};     // the private file as the server last had it, to tell what changed here
+let _privateSaving = null; // promise while a save is running
+let _privateWanted = false;
+let _privateDirty = false; // a change here has not reached the server yet
+const PRIVATE_KEYS = ['items', 'souvenirs', 'packing'];
+function privateNow() {
+  return { items: PRIVATE_ITEMS, souvenirs: SOUVENIR_ITEMS, packing: PERSONAL_LISTS[CURRENT_PERSON] || [] };
+}
+function pickPrivate(record) {
+  const out = {};
+  PRIVATE_KEYS.forEach(k => { if (record && Array.isArray(record[k])) out[k] = record[k]; });
+  return out;
+}
+function showPrivate(lists) {
+  PRIVATE_ITEMS = lists.items || [];
+  SOUVENIR_ITEMS = lists.souvenirs || [];
+  if (lists.packing) PERSONAL_LISTS[CURRENT_PERSON] = lists.packing;
+}
+// Lays anything an earlier visit could not send over the list just read.
+function restoreUnsentPrivate(path) {
+  const unsent = BeachPending.read(path);
+  if (!unsent) return;
+  showPrivate(BeachPending.apply(unsent, BeachMerge.clone(privateNow())));
+  savePrivateList();
+}
 
 function privatePathFor(personId) {
   if (!personId) return null;
@@ -1238,8 +1279,9 @@ async function loadPrivateListInner() {
     if (r.status === 404) {
       PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; _packingMigrated = false;
       _privateLoadedFor = CURRENT_PERSON;
-      _privateSha = null;        // nothing on the server yet, so no sha to match
+      _privateBase = {};         // nothing on the server yet
       _privateState = 'ok';
+      restoreUnsentPrivate(path);
       return;
     }
     // Leave _privateLoadedFor unset on a failure: don't save over a list that
@@ -1251,7 +1293,7 @@ async function loadPrivateListInner() {
     }
     const body = await r.json();
     const record = body && body.record;
-    _privateSha = (body && body.sha) || null;
+    _privateBase = BeachMerge.clone(pickPrivate(record));
     PRIVATE_ITEMS = Array.isArray(record && record.items) ? record.items : [];
     // Files written before souvenirs existed carry no such key, and read as
     // an empty souvenir list rather than losing their shopping items.
@@ -1267,6 +1309,7 @@ async function loadPrivateListInner() {
     }
     _privateLoadedFor = CURRENT_PERSON;
     _privateState = 'ok';
+    restoreUnsentPrivate(path);
   } catch (e) {
     PRIVATE_ITEMS = [];
     SOUVENIR_ITEMS = [];
@@ -1283,44 +1326,69 @@ async function savePrivateList() {
     if (_privateState !== 'loading') renderPrivateNote(true);
     return;
   }
+  _privateDirty = true;
+  _privateWanted = true;
+  BeachPending.keep(path, _privateBase, privateNow());
+  if (!_privateSaving) {
+    _privateSaving = (async () => {
+      try {
+        while (_privateWanted) {
+          _privateWanted = false;
+          await savePrivateOnce(path);
+        }
+      } finally { _privateSaving = null; }
+    })();
+  }
+  return _privateSaving;
+}
+
+// The same as the shared list: read the server's copy, lay only what changed
+// here over it, and go again if somebody saved in between. It used to send
+// this page's whole copy with the version it first loaded, so the second
+// change of a visit was refused and undone, and with Lists open in two places
+// each erased what the other had added.
+async function savePrivateOnce(path) {
   _unsaved++;
   const slow = setTimeout(() => setSaveState('busy'), 600);
+  const url = `${PROXY_BASE}/data/${path}`;
+  let ok = false, why = 'Private list not saved';
   try {
-    const res = await fetch(`${PROXY_BASE}/data/${path}`, {
-      method: 'PUT',
-      headers: Object.assign({ 'Content-Type': 'application/json' },
-        typeof authHeaders === 'function' ? authHeaders() : {}),
-      body: JSON.stringify({
-        items: PRIVATE_ITEMS,
-        souvenirs: SOUVENIR_ITEMS,
-        packing: PERSONAL_LISTS[CURRENT_PERSON] || [],
-        // The sha this page last read. A PUT replaces the whole file, so
-        // without this an open tab happily writes its own stale copy over
-        // anything that changed since it loaded — on another device, or from
-        // the planner — and those items simply vanish. With it the Worker
-        // refuses the stale write and we reload instead of destroying.
-        _sha: _privateSha,
-      }),
-    });
-    clearTimeout(slow);
-    _unsaved = Math.max(0, _unsaved - 1);
-    if (res.status === 409) {
-      // Someone or something else wrote this file after we read it. Refusing
-      // is the point — but refusing and stopping would strand this page on a
-      // stale copy, so pull the current one in and show it.
-      setSaveState('err', 'Your list changed elsewhere — reloading it');
-      _privateLoadedFor = null;
-      await loadPrivateList();
-      renderPrivateList(); renderSouvenirList(); renderPersonalItems();
-      setSaveState('ok', '');
-      return;
+    for (let attempt = 0; attempt < 6 && !ok; attempt++) {
+      const r = await fetch(url, { headers: authHeaders(), cache: 'no-store' });
+      if (!r.ok && r.status !== 404) { why = `Private list not saved (${r.status})`; break; }
+      const body = r.ok ? await r.json() : {};
+      const record = body.record || {};
+      const sent = BeachMerge.clone(privateNow());
+      const merged = Object.assign({}, record, BeachMerge.merge3(_privateBase, sent, pickPrivate(record)));
+      delete merged._sha;
+      const res = await fetch(url, {
+        method: 'PUT',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(Object.assign({}, merged, { _sha: typeof body.sha === 'string' ? body.sha : null })),
+      });
+      if (res.ok) {
+        const saved = pickPrivate(merged);
+        const now = privateNow();
+        const next = BeachMerge.merge3(sent, now, saved);
+        const changedOnScreen = !BeachMerge.deepEqual(next, now);
+        _privateBase = BeachMerge.clone(saved);
+        if (changedOnScreen) {
+          showPrivate(next);
+          if (!isEditingSomething()) { renderPrivateList(); renderSouvenirList(); renderPersonalItems(); }
+        }
+        ok = true;
+      } else if (res.status !== 409) {
+        why = `Private list not saved (${res.status})`;
+        break;
+      }
     }
-    setSaveState(res.ok ? 'ok' : 'err', res.ok ? '' : `Private list not saved (${res.status})`);
   } catch (e) {
-    clearTimeout(slow);
-    _unsaved = Math.max(0, _unsaved - 1);
-    setSaveState('err', 'Private list not saved — no connection');
+    why = 'Private list not saved — no connection';
   }
+  clearTimeout(slow);
+  _unsaved = Math.max(0, _unsaved - 1);
+  if (ok && !_privateWanted) { _privateDirty = false; BeachPending.clear(path); }
+  noteSave('private', ok ? '' : why);
 }
 
 function renderPrivateList() {
@@ -1806,7 +1874,7 @@ function addMcItem(col) {
   const input = document.getElementById(`mcAdd-${col}`);
   const text = input.value.trim();
   if (!text) return;
-  MASTER_CHECKLIST.push({ id: 'mc' + Date.now() + Math.random().toString(36).slice(2,6), text, column: col, checked: false });
+  MASTER_CHECKLIST.push({ id: 'mc' + Date.now() + Math.random().toString(36).slice(2,6), text: escHtml(text), column: col, checked: false });
   input.value = '';
   renderMasterChecklist();
   saveMasterChecklist();
@@ -1825,7 +1893,7 @@ function startEditMcItem(itemId, labelEl) {
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'ci-edit-input';
-  input.value = it.text;
+  input.value = stripHtml(it.text);
   labelEl.replaceWith(input);
   input.focus();
   input.select();
@@ -1834,7 +1902,7 @@ function startEditMcItem(itemId, labelEl) {
     if (done) return;
     done = true;
     const val = input.value.trim();
-    if (val) it.text = val;
+    if (val) it.text = escHtml(val);
     renderMasterChecklist();
     saveMasterChecklist();
   };
@@ -1850,7 +1918,11 @@ function clearAll() {
   if (!confirm('Clear all checkboxes on this page?')) return;
   (PERSONAL_LISTS[CURRENT_PERSON] || []).forEach(it => it.checked = false);
   MASTER_CHECKLIST.forEach(it => it.checked = false);
+  PRIVATE_ITEMS.forEach(it => it.checked = false);
+  SOUVENIR_ITEMS.forEach(it => it.checked = false);
   renderPersonalItems();
+  renderPrivateList();
+  renderSouvenirList();
   renderMasterChecklist();
   savePersonalLists();
   saveMasterChecklist();
@@ -1913,7 +1985,10 @@ window.addEventListener('afterprint', () => {
 // but never across a save that has not finished or a flight being filled in.
 window.beachBusy = function () {
   const form = document.getElementById('flightForm');
-  return _unsaved > 0 || !!_sharedSaving || (!!form && !form.hidden);
+  // A change that did not save counts too: it is only safe once it has.
+  if (_unsaved > 0 || _sharedSaving || _sharedDirty || _privateDirty) return true;
+  const typed = [...document.querySelectorAll('#personalAddInput, #privateAddInput, #souvenirAddInput, #personalPasteText, [id^="mcAdd-"]')];
+  return typed.some(el => el.value.trim()) || (!!form && !form.hidden);
 };
 function isEditingSomething() {
   const ae = document.activeElement;
@@ -1923,6 +1998,7 @@ async function pollRefresh() {
   // A save in progress reads the server itself, and a reply fetched across one
   // of our own writes may describe the record from before it.
   if (document.hidden || isEditingSomething() || _sharedSaving) return;
+  if (_privateDirty && !_privateSaving) savePrivateList();   // failed earlier: the connection may be back
   const gen = _sharedGen;
   try {
     const r = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, { headers: authHeaders() });
@@ -1960,6 +2036,7 @@ async function pollRefresh() {
   // After the first paint, so every card has its rows to count.
   setupFolds();
   setInterval(pollRefresh, 20000);
+  window.addEventListener('online', pollRefresh);
 })();
 
 document.getElementById('privateAddBtn').addEventListener('click', addPrivateItem);
