@@ -1,7 +1,7 @@
 // Copies made-up old files into the new tables and back, and looks for losses.
 import { sql, rpc, ok, section, done, signUp, apply } from './lib.mjs';
 import './make-old-files.mjs';
-import { readFolder, toSql, check, back, tidy, plain, SNAPSHOT_SQL } from '../copy/copy.mjs';
+import { readFolder, toSql, check, back, tidy, plain, SNAPSHOT_SQL, datesFrom } from '../copy/copy.mjs';
 const folder = readFolder(new URL('./old-files/', import.meta.url).pathname);
 const load = () => sql(toSql(folder, 'ana')), snaps = () => JSON.parse(sql(SNAPSHOT_SQL)).filter(s => folder.trips.some(t => t.slug === s.slug));
 sql(`delete from public.trips where slug in ('trip-test-2027', 'port-a-2026')`);
@@ -30,6 +30,9 @@ section('The check notices what tidying never knew about');
   odd('a file that is not a trip', (t, x) => { x.skipped.push('mystery.json'); });
   odd('an old shared packing list next to a private one', t => { t.record.personalLists = { ana: [{ id: 'q', text: 'Old towel' }] }; t.own.find(o => o.key === 'ana').record.packing = [{ id: 'z', html: 'Hat' }]; }, /packing list/);
 }
+
+{ const d = (made, days) => { const t = datesFrom(`trip-${Date.parse(made)}`, days); return t && `${t.start_date} ${t.end_date}`; };
+  ok(d('2027-02-20T12:00:00Z', ['tue2', 'wed3', 'thu4']) === '2027-03-02 2027-03-04' && d('2027-02-20T12:00:00Z', ['tue2', 'thu4']) === null && datesFrom('port', ['tue2']) === null, 'a file with no dates gets them from its days, or not at all'); }
 
 section('Again, after people have joined');
 {

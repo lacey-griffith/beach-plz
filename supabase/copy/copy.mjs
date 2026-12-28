@@ -52,13 +52,30 @@ export function readFolder(dir) {
 // The first trip predates the details a trip now carries about itself.
 const PORT_A = { id: 'port-a-2026', name: 'Port Aransas 2026', emoji: '🌊', theme: 'ocean', startDate: '2026-07-22', endDate: '2026-07-26', location: 'Port Aransas, TX', actsKey: 'port-a' };
 
+// Files from before a trip carried its own details name only their days, as in
+// sun9 to sat15. The file's name is when it was made, so the first run of dates
+// after that with those very names is the trip.
+export function datesFrom(slug, days) {
+  const made = Number((/^trip-(\d{13})$/.exec(slug) || [])[1]); if (!made || !days.length) return null;
+  for (let i = -1; i < 400; i++) {
+    const at = n => new Date(made + (i + n) * 864e5).toISOString().slice(0, 10), t = { start_date: at(0), end_date: at(days.length - 1) }, ids = D.daysOf(t).map(d => d.id);
+    if (ids.length === new Set(days).size && ids.every(d => days.includes(d))) return t;
+  }
+  return null;
+}
+
 // Puts an old record in the shape the pages give it once they have loaded it:
 // the same small repairs, and an id on everything that needs one.
 export function tidy(file) {
   const r = M.clone(file.record), notes = [], lost = [];   // lost: left out, and what `check` counts against the raw file
   if (!isObj(r.trip) || !r.trip.startDate) {
-    if (file.slug !== 'port-a-2026') throw new Error(`${file.path}: no dates`);
-    r.trip = { ...PORT_A, ...(r.trip || {}) };
+    if (file.slug === 'port-a-2026') r.trip = { ...PORT_A, ...(r.trip || {}) };
+    else {
+      const was = datesFrom(file.slug, Object.keys(r.placed || {}));
+      if (!was) throw new Error(`${file.path}: no dates, and none can be worked out`);
+      r.trip = { id: file.slug, name: `Trip starting ${D.daysOf(was)[0].date}, ${was.start_date.slice(0, 4)}`, ...(r.trip || {}), startDate: was.start_date, endDate: was.end_date };
+      notes.push(`the file has no name or dates (those were only ever on a phone): dates worked out from its days, ${was.start_date} to ${was.end_date}, and it is called "${r.trip.name}" for now`);
+    }
   }
   const t = { start_date: r.trip.startDate, end_date: r.trip.endDate, day_ids: null };
   const days = Array.isArray(r.trip.days) ? r.trip.days.map(d => d && d.id) : null;
@@ -111,6 +128,7 @@ export function tidy(file) {
     const name = String(n || '').trim(), id = slugKey(name);
     if (name && !people.has(id) && ![...people.values()].some(p => String(p.name || '').trim().toLowerCase() === name.toLowerCase())) people.set(id, { id, name });
   });
+  else (r.trip.crew || []).forEach(n => { if (![...people.values()].some(p => String(p.name || '').toLowerCase() === String(n).trim().toLowerCase())) notes.push('a name on the old crew list is not on the roster by that name, so it stays in the kept file only'); });
   const roster = new Set(people.keys()), named = new Set();
   Object.values(r.placed || {}).forEach(day => Object.values(day || {}).forEach(e => { if (e && e.isStart) [e.who, ...(Array.isArray(e.attendees) ? e.attendees : [])].forEach(k => named.add(k)); }));
   r.flights.forEach(f => (Array.isArray(f.who) ? f.who : []).forEach(k => named.add(k)));
@@ -174,7 +192,7 @@ export function leftovers(record, copy) {
   walk(record, ''); return out;
 }
 // Worked out afresh, or of no use any more.
-const SPENT = /^(trip\.(days|dataPath|slug|createdAt)\b|inviteToken$|tokenVersion$|(people|members)\.\d+\.(role|userId|createdAt|claimedAt|color|phone)$|masterChecklist\.\d+\.column$|.*\.(id|actId|type)$)/;
+const SPENT = /^(_|trip\.(days|dataPath|slug|createdAt)\b|inviteToken$|tokenVersion$|(people|members)\.\d+\.(role|userId|createdAt|claimedAt|color|phone)$|masterChecklist\.\d+\.column$|.*\.(id|actId|type)$)/;
 
 export function builtInNames() {
   const html = readFileSync(fileURLToPath(new URL('../../index.html', import.meta.url)), 'utf8'), out = new Map();
@@ -265,7 +283,7 @@ export function check(folder, snaps) {
     (got.snap.stops || []).forEach(x => { if (names.has(x.act_id) && x.title !== names.get(x.act_id)) wrong.push(`stop ${x.id}: its name is missing`); });
     (folder.orphans || []).forEach(o => { if (!wrong.length || !wrong.includes(`${o}: its trip is missing`)) wrong.push(`${o}: its trip is missing`); });
     // Explained already in a note, or never shown any more: said, not failed.
-    const told = p => /^meals\..*\.(plan|venue)\b/.test(p) || (/^personalLists\./.test(p) && notes.some(n => n.includes('packing list'))) || (/^placed\./.test(p) && lost.includes('stop'));
+    const told = p => (file.slug === 'port-a-2026' && /^trip\.crew\./.test(p)) || /^meals\..*\.(plan|venue)\b/.test(p) || (/^personalLists\./.test(p) && notes.some(n => n.includes('packing list'))) || (/^placed\./.test(p) && lost.includes('stop'));
     const all = { ...got, names: [...names.values(), ...[...people].filter(([k]) => (seats.get(k) || {}).joined).map(([, p]) => p.name)] };
     [['', file.record], ...file.own.map(o => [`${o.path}: `, o.record])].forEach(([w, rec]) => leftovers(rec, all).forEach(p => { if (!told(p)) wrong.push(`${w}${p}: this text is nowhere in the copy`); else if (/^placed/.test(p)) notes.push(`${p}: went with a stop that was left out`); }));
     // And the plain count, raw file against tables.
@@ -274,7 +292,7 @@ export function check(folder, snaps) {
     const shared = Object.entries(own).reduce((t, [k, v]) => t + (file.own.some(o => o.key === k && Array.isArray(o.record.packing)) ? 0 : (v.packing || []).length), 0);
     [['stops', S.stops.length, out(['stop'])], ['ideas', S.ideas.length, out(['idea'])], ['flights', S.flights.length, 0], ['list items', S.list_items.length, out(['mc', 'tw', 'mi'])], ['messages', S.chat.length, 0], ['private items', sum - shared, 0]]
       .forEach(([k, there, gone]) => { if (raw[k] !== there + gone) wrong.push(`${k}: ${raw[k]} in the file, ${there} in the copy${gone ? `, ${gone} left out on purpose` : ''}`); });
-    Object.keys(record).forEach(k => { if (!BASIC.includes(k) && !M.deepEqual(JSON.parse(JSON.stringify(record[k])), (got.snap.page_data || {})[k])) wrong.push(`${k}: differs`); });
+    Object.keys(record).forEach(k => { if (!BASIC.includes(k) && k[0] !== '_' && !M.deepEqual(JSON.parse(JSON.stringify(record[k])), (got.snap.page_data || {})[k])) wrong.push(`${k}: differs`); });
     let mine = 0;
     new Set([...Object.keys(own), ...Object.keys(got.own || {})]).forEach(k => {
       const w = own[k] || { items: [], souvenirs: [], packing: [] }, h = D.toPrivate((got.own || {})[k] || []);

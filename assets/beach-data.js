@@ -157,7 +157,8 @@
       const id = dayId(s.day, trip), day = rec.placed[id] || (rec.placed[id] = {});
       let span = Math.max(1, Math.min(SLOTS, Math.round(s.length_min / SLOT)));
       const want = Math.max(0, Math.min(SLOTS - 1, Math.floor((s.start_min - DAY_START) / SLOT)));
-      span = Math.min(span, SLOTS - want);
+      const whole = span;
+      span = Math.min(span, SLOTS - want);   // what runs past 11 PM is kept, and drawn as far as the calendar goes
       // A stop whose people have all left the trip still shows, for everyone.
       let people = s.people || [], who = s.who || null;
       if (!exact && here.size && !people.some(k => here.has(k))) people = everyone;
@@ -171,7 +172,7 @@
         entry.override = cleanDeep(s.override);
         if (has(entry.override, 'cost')) entry.override.cost = Number(entry.override.cost) || 0;
       }
-      const put = at => { for (let i = at.slot; i < at.slot + at.span; i++) day[i] = Object.assign({}, entry, { span: at.span, isStart: i === at.slot }); };
+      const put = at => { for (let i = at.slot; i < at.slot + at.span; i++) day[i] = Object.assign({}, entry, { span: exact && at.span === span ? whole : at.span, isStart: i === at.slot }); };
       const free = room(day, want, span, true);
       if (free) put(free); else waiting.push({ s, id, day, want, span, put });
     });
