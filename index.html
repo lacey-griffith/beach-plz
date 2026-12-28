@@ -2325,9 +2325,12 @@ function mergePlanner(base, mine, theirs) {
     out.placed = r.placed;
     // Put aside by one person while another changed it: it stays on its day,
     // so it is not also waiting in the ideas list.
-    const shelf = out.shelved && typeof out.shelved === 'object' ? out.shelved : (out.shelved = {});
-    r.kept.forEach(k => { const sh = shelf[k.actId]; if (sh && sh.from === k.day && Number(sh.fromSlot) === k.slot) delete shelf[k.actId]; });
-    r.homeless.forEach(({ stop }) => { if (!shelf[stop.actId]) shelf[stop.actId] = shelfCopy(stop.data, stop.span, stop.day, stop.slot); });
+    const shelf = out.shelved = mergeShelf(base.shelved, mine.shelved, theirs.shelved);
+    r.kept.forEach(k => shelfDropIn(shelf, k.actId, { from: k.day, fromSlot: k.slot }));
+    r.homeless.forEach(({ stop }) => {
+      const set = shelfCopy(stop.data, stop.span, stop.day, stop.slot);
+      if (!shelfSetsIn(shelf, stop.actId).some(x => shelfKey(x) === shelfKey(set))) shelfAddIn(shelf, stop.actId, set);
+    });
     // An activity deleted by one person while another put it on a day is kept.
     // Without it the stop would be there but invisible, holding its time.
     const known = new Set((out.customActs || []).map(a => a.id));
@@ -2535,7 +2538,7 @@ function repairSpanCorruption() {
       const span = Math.max(1, entry.span || 1);
       const to = BeachStops.nextFree(rebuilt, s, span, TOTAL_SLOTS);
       if (to === null) {
-        if (!shelvedFor(entry.actId)) state.shelved[entry.actId] = shelfCopy({ who: entry.who, attendees: entry.attendees, ...entryExtras(entry) }, span, d.id, s);
+        shelfAddIn(shelfOk(), entry.actId, shelfCopy({ who: entry.who, attendees: entry.attendees, ...entryExtras(entry) }, span, d.id, s));
         return;
       }
       for (let i = to; i < to + span; i++) rebuilt[i] = { actId: entry.actId, isStart: i === to, span, who: entry.who, attendees: entry.attendees, ...entryExtras(entry) };
@@ -3267,7 +3270,7 @@ function placeAct(dayId, slot, actId) {
   if (hasConflict(dayId, slot, a.dur)) { toast(`⚠ Conflict at ${slotToTime(slot)} — move something first.`, 'w'); return; }
   // An idea that was moved back from a day comes with what it had there: its
   // people, meal, driving setting and edits, and its length where that fits.
-  const kept = shelvedFor(actId);
+  const kept = shelvedForDay(actId, dayId);
   let span = a.dur, who = ui.currentWho, attendees = [ui.currentWho], extras = {}, shorter = false;
   if (kept) {
     const s = Math.round(Number(kept.span)) || 0;
@@ -3280,7 +3283,7 @@ function placeAct(dayId, slot, actId) {
     const known = (Array.isArray(kept.attendees) ? kept.attendees : []).filter(id => state.people.some(p => p.id === id));
     if (known.length) { attendees = known; who = known.includes(kept.who) ? kept.who : known[0]; }
     Object.keys(kept).forEach(k => { if (!SHELVED_OWN.includes(k)) extras[k] = kept[k]; });
-    delete state.shelved[actId];
+    shelfDropIn(shelfOk(), actId, kept);
   }
   for (let i = slot; i < slot + span; i++) {
     state.placed[dayId][i] = { actId, isStart: i === slot, span, who, attendees, ...extras };
@@ -3293,15 +3296,57 @@ function placeAct(dayId, slot, actId) {
 // Taking an event off a day never deletes the idea: it goes back to the ideas
 // list behind +, and what it had on the day is kept with it, so a change of
 // mind in either direction loses nothing.
-const SHELVED_OWN = ['span', 'who', 'attendees', 'from', 'fromSlot'];
+const SHELVED_OWN = ['span', 'who', 'attendees', 'from', 'fromSlot', 'earlier'];
 // What is kept with an idea that comes off a day: everything but "done".
 function shelfCopy(data, span, from, fromSlot) {
-  const { done: _wasDone, ...keep } = data;
+  const { done: _wasDone, earlier: _older, ...keep } = data;
   return { ...keep, span, from, fromSlot };
 }
-function shelvedFor(actId) {
-  const k = state.shelved && state.shelved[actId];
-  return k && typeof k === 'object' ? k : null;
+// An idea can come back from more than one day, and each day's settings are
+// kept. The newest set is the entry itself, as it always was, and the others
+// sit in its `earlier` list, so a page from before this still reads the newest.
+// A set is known by the day and time it came from.
+function shelfKey(set) { return `${set.from}@${Number(set.fromSlot)}`; }
+function shelfSetsIn(shelf, actId) {
+  const k = shelf && shelf[actId];
+  if (!k || typeof k !== 'object' || Array.isArray(k)) return [];
+  const { earlier, ...top } = k;
+  const older = (Array.isArray(earlier) ? earlier : []).filter(x => x && typeof x === 'object' && !Array.isArray(x)).map(({ earlier: _older, ...x }) => x);
+  return [top, ...older].filter((x, i, all) => all.findIndex(y => shelfKey(y) === shelfKey(x)) === i);
+}
+function shelfWriteIn(shelf, actId, sets) {
+  if (!sets.length) { delete shelf[actId]; return; }
+  const [top, ...older] = sets;
+  shelf[actId] = older.length ? { ...top, earlier: older } : { ...top };
+}
+function shelfAddIn(shelf, actId, set) {
+  shelfWriteIn(shelf, actId, [set, ...shelfSetsIn(shelf, actId).filter(x => shelfKey(x) !== shelfKey(set))]);
+}
+function shelfDropIn(shelf, actId, set) {
+  shelfWriteIn(shelf, actId, shelfSetsIn(shelf, actId).filter(x => shelfKey(x) !== shelfKey(set)));
+}
+function shelfOk() {
+  if (!state.shelved || typeof state.shelved !== 'object' || Array.isArray(state.shelved)) state.shelved = {};
+  return state.shelved;
+}
+// The newest set, for showing the idea as it last was.
+function shelvedFor(actId) { return shelfSetsIn(state.shelved, actId)[0] || null; }
+// The set to bring back on a day: the one that came from that day, else the newest.
+function shelvedForDay(actId, dayId) {
+  const sets = shelfSetsIn(state.shelved, actId);
+  return sets.find(x => x.from === dayId) || sets[0] || null;
+}
+// Two people's changes to the kept settings: theirs, less the sets I brought
+// back, plus the sets I put aside.
+function mergeShelf(base, mine, theirs) {
+  const out = {};
+  new Set([...Object.keys(mine || {}), ...Object.keys(theirs || {})]).forEach(id => {
+    const b = shelfSetsIn(base, id), m = shelfSetsIn(mine, id), t = shelfSetsIn(theirs, id);
+    const has = (list, x) => list.some(y => shelfKey(y) === shelfKey(x));
+    const sets = [...m.filter(x => has(t, x) || !has(b, x)), ...t.filter(x => !has(m, x) && !has(b, x))];
+    if (sets.length) shelfWriteIn(out, id, BeachMerge.clone(sets));
+  });
+  return out;
 }
 // A stop is remembered by its day and time while a menu, the time picker or a
 // drag is open, and another phone can move it meanwhile. This finds it again:
@@ -3332,11 +3377,8 @@ function removeAct(dayId, slot, span, actId) {
   for (let i = slot; i < slot + span; i++) { undo[i] = state.placed[dayId][i]; delete state.placed[dayId][i]; }
   const act = getAct(first?.actId);
   const name = act && first ? getEffective(first, act).name : 'Item';
-  const before = first ? shelvedFor(first.actId) : null;
-  if (first && act) {
-    if (!state.shelved || typeof state.shelved !== 'object' || Array.isArray(state.shelved)) state.shelved = {};
-    state.shelved[first.actId] = shelfCopy({ who: first.who, attendees: first.attendees, ...entryExtras(first) }, first.span, dayId, slot);
-  }
+  const before = first ? shelfSetsIn(state.shelved, first.actId) : [];
+  if (first && act) shelfAddIn(shelfOk(), first.actId, shelfCopy({ who: first.who, attendees: first.attendees, ...entryExtras(first) }, first.span, dayId, slot));
   renderAll();
   saveBin();
   toast(`${name} moved to ideas`, 'w', 6000, { label: 'Undo', fn: () => {
@@ -3345,7 +3387,7 @@ function removeAct(dayId, slot, span, actId) {
     const clash = Object.keys(undo).some(i => state.placed[dayId][i]);
     if (clash) { toast('Cannot undo — something else is there now.', 'e', 2600); return; }
     Object.entries(undo).forEach(([i, e]) => { if (e) state.placed[dayId][i] = e; });
-    if (first && state.shelved) { if (before) state.shelved[first.actId] = before; else delete state.shelved[first.actId]; }
+    if (first) shelfWriteIn(shelfOk(), first.actId, before);
     toast(`${name} back on ${DAYS.find(d => d.id === dayId)?.name}`, 's', 1600);
     renderAll();
     saveBin();
@@ -3368,9 +3410,10 @@ function ideaStatusHtml(actId) {
     const names = on.slice(0, 3).map(d => d.name).join(', ') + (on.length > 3 ? ` +${on.length - 3}` : '');
     return `<span class="pill pon">On ${names}</span>`;
   }
-  const kept = shelvedFor(actId);
-  const from = kept && DAYS.find(d => d.id === kept.from);
-  return kept ? `<span class="pill pback">Moved back${from ? ` from ${from.name}` : ''}</span>` : '';
+  const sets = shelfSetsIn(state.shelved, actId);
+  const from = DAYS.filter(d => sets.some(x => x.from === d.id)).map(d => d.name);
+  const names = from.slice(0, 3).join(', ') + (from.length > 3 ? ` +${from.length - 3}` : '');
+  return sets.length ? `<span class="pill pback">Moved back${from.length ? ` from ${names}` : ''}</span>` : '';
 }
 
 function moveAct(fromDay, fromSlot, toDay, toSlot, actId, span, who, attendees) {
@@ -5585,13 +5628,13 @@ function deleteCustom(id) {
   Object.keys(state.placed).forEach(d => { Object.keys(state.placed[d]).forEach(s => {
     if (state.placed[d][s]?.actId === id) { taken.push([d, s, state.placed[d][s]]); delete state.placed[d][s]; }
   }); });
-  const shelf = shelvedFor(id);
-  if (shelf) delete state.shelved[id];
+  const shelf = shelfSetsIn(state.shelved, id);
+  if (shelf.length) delete state.shelved[id];
   renderAll();
   saveBin();
   toast(`${act.name} deleted`, 'w', 8000, { label: 'Undo', fn: () => {
     if (!state.customActs.some(a => a.id === id)) state.customActs.splice(Math.min(index, state.customActs.length), 0, act);
-    if (shelf) state.shelved[id] = shelf;
+    if (shelf.length) shelfWriteIn(shelfOk(), id, shelf);
     // Back on its days, except where something else has been put since.
     let blocked = false;
     BeachStops.read(taken.reduce((p, [d, s, e]) => { (p[d] = p[d] || {})[s] = e; return p; }, {})).forEach(st => {
