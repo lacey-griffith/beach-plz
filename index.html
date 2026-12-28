@@ -355,6 +355,22 @@ a.cc-flight { text-decoration: none; color: inherit; padding-left: 39px; border-
 .cc-drag-handle { display: flex; flex-direction: column; gap: 2.5px; padding: 6px 6px 6px 2px; cursor: grab; flex-shrink: 0; opacity: .45; }
 .cc-drag-handle span { display: block; width: 16px; height: 2px; border-radius: 2px; background: var(--muted); }
 .cc-card.dragging { opacity: .25; }
+/* Marking an event off. The button is as tall as the card, so the circle is
+   easy to hit; a tap on it never opens Maps or the details. */
+.cc-done { flex: none; align-self: stretch; width: 38px; margin: -8px -5px -8px -6px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; z-index: 1; -webkit-tap-highlight-color: transparent; }
+.cc-done i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--ocean-l); background: rgba(255,255,255,.75); color: transparent; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; font-weight: 900; line-height: 1; transition: background .12s, color .12s; }
+.cc-done:focus-visible i { outline: 2px solid var(--ocean-d); outline-offset: 2px; }
+.cc-card.done .cc-done i { background: var(--teal); border-color: var(--teal); color: #fff; }
+.cc-card.done .cc-rail, .cc-card.done .cc-time, .cc-card.done .cc-body, .cc-card.done .cc-who { opacity: .55; }
+.cc-card.done .cc-body .nm, .pa.done .pa-name { text-decoration: line-through; }
+/* The wide calendar's blocks are too narrow for a circle. A done block is
+   ticked, struck through and dimmed; it is marked from its details. */
+.pa.done { opacity: .6; }
+.pa.done .pa-name::before { content: '✓ '; }
+/* Seven faces and a circle leave a very narrow phone little room for the name. */
+@media (max-width: 359px) { .cc-rail { display: none; } .cc-who .av { margin-left: -9px; } }
+/* On a phone a long name takes a second line instead of being cut short. */
+@media (max-width: 767px) { .cc-body .nm { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; } }
 .cc-col.drag-over { background: rgba(27,122,138,.12); outline: 2px dashed var(--ocean-l); outline-offset: -4px; border-radius: 0 0 10px 18px; }
 #dragGhost { position: fixed; pointer-events: none; z-index: 9998; transition: none !important; transform: scale(1.05) rotate(-1deg); box-shadow: 0 12px 30px rgba(0,0,0,.25) !important; }
 
@@ -2006,6 +2022,25 @@ function openDirections(entry, act) {
   link.click();
   document.body.removeChild(link);
 }
+// ── Done ──────────────────────────────────────────────────────────────────
+// Marked off as the day goes. Saved on the event itself, so everyone sees it
+// and it travels with the event when its time changes.
+function isEventDone(entry) { return !!(entry && entry.done === true); }
+function setEventDone(dayId, slot, on, reopen = false) {
+  const entry = state.placed[dayId] && state.placed[dayId][slot];
+  const act = entry && getAct(entry.actId);
+  if (!act) return;
+  for (let i = slot; i < slot + entry.span; i++) {
+    if (state.placed[dayId][i]) state.placed[dayId][i] = { ...state.placed[dayId][i], done: !!on };
+  }
+  renderCalendar();
+  saveBin();
+  if (reopen) openDetailModal(dayId, slot, state.placed[dayId][slot], act);
+}
+function doneBtnHtml(cls, entry, name) {
+  const on = isEventDone(entry);
+  return `<button type="button" class="${cls}" aria-pressed="${on}" aria-label="${escAttr(on ? `${name} is done. Tap to undo.` : `Mark ${name} done`)}"><i aria-hidden="true">✓</i></button>`;
+}
 function setEventDriving(dayId, slot, on) {
   const entry = state.placed[dayId] && state.placed[dayId][slot];
   const act = entry && getAct(entry.actId);
@@ -3068,7 +3103,8 @@ function removeAct(dayId, slot, span) {
   const before = first ? shelvedFor(first.actId) : null;
   if (first && act) {
     if (!state.shelved || typeof state.shelved !== 'object' || Array.isArray(state.shelved)) state.shelved = {};
-    state.shelved[first.actId] = { ...entryExtras(first), span: first.span, who: first.who, attendees: first.attendees, from: dayId, fromSlot: slot };
+    const { done: _wasDone, ...keep } = entryExtras(first);
+    state.shelved[first.actId] = { ...keep, span: first.span, who: first.who, attendees: first.attendees, from: dayId, fromSlot: slot };
   }
   renderAll();
   saveBin();
@@ -3622,7 +3658,7 @@ function renderCardCalendar(grid) {
       addFlightsBefore(H_START * 60 + s * 30 + 1);
 
       const card = document.createElement('div');
-      card.className = 'cc-card';
+      card.className = 'cc-card' + (isEventDone(entry) ? ' done' : '');
       card.dataset.slot = s;
       card.dataset.span = entry.span;
       const timeParts = slotToTime(s).match(/^(\d+:\d+)\s*([ap]m)$/i);
@@ -3631,6 +3667,7 @@ function renderCardCalendar(grid) {
         : `<div class="av" style="background:${personColor(att[0])}">${personInitial(att[0])}</div>`;
       card.innerHTML = `
         <div class="cc-drag-handle" title="Drag to move"><span></span><span></span><span></span></div>
+        ${doneBtnHtml('cc-done', entry, eff.name)}
         <div class="cc-rail" style="background:${ownerBg(att)}"></div>
         <div class="cc-time"><div class="h">${timeParts ? timeParts[1] : slotToTime(s)}</div><div class="m">${timeParts ? timeParts[2].toUpperCase() : ''}</div></div>
         <div class="cc-body"><div class="nm">${eff.name}</div><div class="mt">${durLabel(entry.span)} · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}${isDrivingThere(entry, a) ? ' · <span class="cc-maps">Maps ↗</span>' : ''}</div></div>
@@ -3644,6 +3681,10 @@ function renderCardCalendar(grid) {
       card.querySelector('.cc-drag-handle').addEventListener('touchstart', e => {
         startCardDrag(e, day.id, s, entry, a);
       }, { passive: false });
+      card.querySelector('.cc-done').addEventListener('click', e => {
+        e.stopPropagation();
+        setEventDone(day.id, s, !isEventDone(entry));
+      });
       card.querySelector('.cc-who').addEventListener('click', e => {
         e.stopPropagation();
         showJellyMenu(card, day.id, s, entry, a, att);
@@ -3776,7 +3817,7 @@ function renderCalendar() {
           const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.people[0]?.id];
           const cat = categoryStyle(a.type);
           const pa = document.createElement('div');
-          pa.className = 'pa';
+          pa.className = 'pa' + (isEventDone(entry) ? ' done' : '');
           pa.style.background = cat.bg;
           pa.style.borderLeftColor = cat.border;
           pa.style.color = cat.text;
@@ -5030,6 +5071,7 @@ function openDetailModal(dayId, slot, entry, act) {
       <button class="dm-btn edit-btn" onclick="openEditMode('${dayId}',${slot})">Edit</button>
     </div>
     <div class="dm-actions" style="margin-top:8px">
+      <button class="dm-btn edit-btn" aria-pressed="${isEventDone(entry)}" onclick="setEventDone('${dayId}',${slot},${!isEventDone(entry)},true)">${isEventDone(entry) ? '✓ Done. Tap to undo' : 'Mark done'}</button>
       <button class="dm-btn edit-btn" onclick="moveToIdeasFromDetail('${dayId}',${slot})">Move to ideas</button>
     </div>
     <div class="dm-hint">Takes it off ${DAYS.find(d => d.id === dayId)?.name || 'this day'} and keeps it in the ideas list behind +, with its people and edits.</div>
