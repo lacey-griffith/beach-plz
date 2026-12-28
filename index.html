@@ -2450,7 +2450,9 @@ function takeRemote(record, sha) {
     }
   }
   if (first || !BeachMerge.deepEqual(before, plannerFields())) {
-    if (!first && isTypingInBoard()) _renderPending = true;
+    // A redraw in the middle of a drag would swap the cards out from under
+    // the finger, so it waits for the drop, as it waits for typing.
+    if (!first && (isTypingInBoard() || _drag)) _renderPending = true;
     else renderRemote();
   }
   maybeShowLoginGate();
@@ -3207,12 +3209,12 @@ function startSidebarDrag(e, actId, sourceEl) {
 //
 // Returns null when nothing fits, and the caller falls back to the picker
 // rather than guessing.
-function slotFromDrop(dayId, clientY, span, skipActId) {
+function slotFromDrop(dayId, clientY, span, skipActId, stayAt = null) {
   const col = document.querySelector(`.cc-col[data-day-id="${dayId}"]`);
   if (!col) return null;
 
   const cards = [...col.querySelectorAll('.cc-card')]
-    .filter(c => !c.classList.contains('dragging') && getAct(state.placed[dayId][+c.dataset.slot]?.actId))
+    .filter(c => !c.classList.contains('dragging') && +c.dataset.slot !== stayAt && getAct(state.placed[dayId][+c.dataset.slot]?.actId))
     .map(c => ({ slot: +c.dataset.slot, span: +c.dataset.span || 1, mid: c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2 }))
     .sort((a, b) => a.slot - b.slot);
 
@@ -3222,6 +3224,11 @@ function slotFromDrop(dayId, clientY, span, skipActId) {
 
   const gapStart = above ? above.slot + above.span : 0;
   const gapEnd   = below ? below.slot : TOTAL_SLOTS;
+
+  // Dropped between the same two neighbours it already sits between: nothing
+  // was reordered, so it keeps its time rather than jumping to the start of
+  // the gap.
+  if (stayAt !== null && stayAt >= gapStart && stayAt + span <= gapEnd) return stayAt;
 
   for (let sIdx = gapStart; sIdx + span <= gapEnd && sIdx + span <= TOTAL_SLOTS; sIdx++) {
     if (!hasConflict(dayId, sIdx, span, skipActId)) return sIdx;
@@ -3274,14 +3281,22 @@ function startCardDrag(e, dayId, slot, entry, act) {
 // While a drag is live, holding the finger near the left or right edge of the
 // carousel scrolls it, so days that are off-screen can be reached. Speed rises
 // as the finger gets closer to the edge.
+//
+// The drag handle itself sits inside the left edge zone, so every drag starts
+// there. An edge only counts once the finger has been carried towards it and
+// has rested there a moment; otherwise a plain up-or-down drag slid the
+// carousel to the day before and dropped the event on it.
 function _dragEdgeScroll() {
   if (!_drag || !_drag.wrap) return;
-  const EDGE = 46, MAX = 14;
+  const EDGE = 46, MAX = 14, TOWARDS = 20, REST_MS = 350;
   const r = _drag.wrap.getBoundingClientRect();
   let dx = 0;
-  if (_drag.x < r.left + EDGE)       dx = -MAX * Math.min(1, (r.left + EDGE - _drag.x) / EDGE);
-  else if (_drag.x > r.right - EDGE) dx =  MAX * Math.min(1, (_drag.x - (r.right - EDGE)) / EDGE);
-  if (dx) _drag.wrap.scrollLeft += dx;
+  if (_drag.x < r.left + EDGE && _drag.x < _drag.startX - TOWARDS)        dx = -MAX * Math.min(1, (r.left + EDGE - _drag.x) / EDGE);
+  else if (_drag.x > r.right - EDGE && _drag.x > _drag.startX + TOWARDS)  dx =  MAX * Math.min(1, (_drag.x - (r.right - EDGE)) / EDGE);
+  const now = performance.now();
+  if (!dx) _drag.edgeSince = null;
+  else if (_drag.edgeSince == null) _drag.edgeSince = now;
+  if (dx && now - _drag.edgeSince >= REST_MS) _drag.wrap.scrollLeft += dx;
   _drag.edgeRaf = requestAnimationFrame(_dragEdgeScroll);
 }
 
@@ -3324,7 +3339,7 @@ function _onDragEnd(e) {
   if (targetDayId && _drag.moved) {
     const act = getAct(_drag.entry.actId);
     const e = _drag.entry;
-    const toSlot = slotFromDrop(targetDayId, t.clientY, e.span, e.actId);
+    const toSlot = slotFromDrop(targetDayId, t.clientY, e.span, e.actId, targetDayId === _drag.dayId ? _drag.slot : null);
     if (toSlot === null) {
       // No room where it was dropped — ask, rather than silently putting it
       // somewhere the drop did not mean.
@@ -3337,6 +3352,7 @@ function _onDragEnd(e) {
     }
   }
   _drag = null;
+  if (_renderPending && !isTypingInBoard()) { _renderPending = false; renderRemote(); }
 }
 
 // A flight on a day card. It looks like an event but is not one that can be
