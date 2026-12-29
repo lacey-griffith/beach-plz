@@ -266,6 +266,24 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 .cc-col-hdr .dn-caret { font-size: 9px; opacity: .8; }
 .cc-day-jump { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; border: 0; margin: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
 .cc-col-hdr:focus-within { outline: 2px solid #fff; outline-offset: -3px; }
+/* ── A BIRTHDAY ON A DAY'S HEADING (see DAY_WISHES) ──
+   Both headings are their own stacking layer, so -1 puts the confetti above the
+   heading's background and below its words, weather and jump control. */
+.day-wish { font-family: var(--font-heading); font-size: 15px; font-weight: 800; line-height: 1.15; margin-top: 3px; color: #ffe9a8; }
+.col-hdr .day-wish { font-size: 11.5px; line-height: 1.1; margin-top: 2px; color: var(--coral-d); }
+.day-confetti { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.day-confetti i { position: absolute; left: var(--x); top: var(--y); width: 6px; height: 9px; border-radius: 1.5px; background: var(--c); transform: rotate(var(--r)); }
+.day-confetti i:nth-child(3n) { width: 6px; height: 6px; border-radius: 50%; }
+.col-hdr .day-confetti i { width: 4px; height: 6px; opacity: .75; }
+.col-hdr .day-confetti i:nth-child(3n) { height: 4px; }
+.col-hdr .day-confetti i:nth-child(n+15) { display: none; }  /* a narrow column needs fewer */
+@media (prefers-reduced-motion: no-preference) {
+  .day-confetti i { top: 0; animation: dayConfetti var(--t) linear var(--d) infinite; }
+}
+@keyframes dayConfetti {
+  from { transform: translateY(-12px) rotate(var(--r)); }
+  to   { transform: translateY(120px) rotate(calc(var(--r) + 540deg)); }
+}
 .cc-col-body { background: var(--col-body-grad); border-radius: 10px 10px 14px 18px / 10px 10px 16px 12px; min-height: 200px; padding: 8px 6px; backdrop-filter: blur(2px); border: 1px solid rgba(255,255,255,.4); border-top: none; }
 /* A phone has no drag-and-drop, so the column needs only enough body to read.
    Desktop keeps 200px, where the column is a drop target. */
@@ -3887,6 +3905,26 @@ function buildFlightCard({ f, who }) {
   return card;
 }
 
+// A wish on one day's heading, with confetti behind it, on both the phone and
+// the wide calendar. It belongs to a date on one trip, so no other day or trip
+// shows it. It is drawn with the page and never saved into the trip.
+const DAY_WISHES = [
+  { trip: 'trip-hawaii-2026.json', date: '2026-12-30', text: 'Happy birthday Hayden' },
+];
+const CONFETTI_COLORS = ['#ffd166', '#ff8fab', '#ff9f6b', '#8fe3ff', '#c9a7ff'];
+// Kept to the two sides, clear of the words. The negative delays start every
+// piece mid-fall, so a redraw of the calendar never shows an empty heading.
+const CONFETTI = [2, 97, 7, 91, 12, 86, 16, 94, 4, 83, 10, 88, 14, 96, 20, 79, 5, 93, 18, 84, 1, 89, 23, 98, 8, 81].map((x, i) => {
+  const secs = 4.5 + (i * 7) % 5 * 0.5;
+  const from = (i * 0.618) % 1;   // how far down it starts, spread evenly
+  return `<i style="--x:${x}%;--y:${Math.round(4 + from * 84)}%;--r:${(i * 53) % 180}deg;--c:${CONFETTI_COLORS[i % 5]};--t:${secs}s;--d:-${(from * secs).toFixed(2)}s"></i>`;
+}).join('');
+function dayWishHtml(dayIndex) {
+  const iso = dayIso(dayIndex);
+  const w = iso && DAY_WISHES.find(x => x.trip === DATA_PATH && x.date === iso);
+  return w ? `<div class="day-wish">${escHtml(w.text)}</div><div class="day-confetti" aria-hidden="true">${CONFETTI}</div>` : '';
+}
+
 function renderCardCalendar(grid) {
   grid.style.display = 'block';
   grid.style.minWidth = 'unset';
@@ -3907,7 +3945,7 @@ function renderCardCalendar(grid) {
     // is the jump control, a native list so it works the same on every phone.
     const dayIdx = DAYS.indexOf(day);
     const wx = wxLineFor(dayIdx, dayIdx === 0 || dayIdx === DAYS.length - 1);
-    hdr.innerHTML = `<div class="dn">${day.name}<span class="dn-caret" aria-hidden="true"> ▾</span></div><div class="dd">${day.date} · ${day.label}</div>${wx ? `<div class="dw">${wx}</div>` : ''}
+    hdr.innerHTML = `<div class="dn">${day.name}<span class="dn-caret" aria-hidden="true"> ▾</span></div><div class="dd">${day.date} · ${day.label}</div>${wx ? `<div class="dw">${wx}</div>` : ''}${dayWishHtml(dayIdx)}
       <select class="cc-day-jump" aria-label="Jump to another day">${DAYS.map(d => `<option value="${d.id}"${d.id === day.id ? ' selected' : ''}>${d.name}, ${d.date}</option>`).join('')}</select>`;
     hdr.querySelector('.cc-day-jump').addEventListener('change', e => { ui.curDay = e.target.value; renderAll(); syncFab(); });
     col.appendChild(hdr);
@@ -4079,6 +4117,7 @@ function renderCalendar() {
         const wx = wxLineFor(i, isArrival || isCheckout);
       h.innerHTML = `<div class="dn">${day.name}</div><div class="dd">${day.date} · ${day.label}</div>`
         + (wx ? `<div class="wx">${wx}</div>` : '')
+        + dayWishHtml(i)
         // The time grid runs 8am to 11pm in half hours and holds one event a
         // slot, so a flight sits here in the header at its real time instead.
         + flightsForDay(day.id).map(({ f }) => {
