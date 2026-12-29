@@ -70,6 +70,7 @@
 <script src="assets/places.js"></script>
 <script src="assets/tripmap.js"></script>
 <link rel="stylesheet" href="assets/tripmap.css">
+<script src="assets/calviews.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -263,7 +264,6 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 /* ── MOBILE CARD-COLUMN CALENDAR ── */
 .cc-wrap { display: flex; gap: 10px; overflow-x: auto; padding: 10px 10px 90px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
 .cc-col { flex-shrink: 0; width: 72vw; max-width: 230px; scroll-snap-align: start; }
-.cc-wrap-day .cc-col { width: 100%; max-width: unset; }
 .cc-col-hdr { text-align: center; padding: 7px 4px; border-radius: 14px 18px 10px 10px / 16px 12px 10px 10px; background: linear-gradient(160deg, var(--ocean-l), var(--ocean)); color: #fff; position: sticky; top: 0; z-index: 5; box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
 .cc-col-hdr .dn { font-size: 12px; font-weight: 800; }
 .cc-col-hdr .dd { font-size: 8.5px; opacity: .85; }
@@ -999,6 +999,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
 </style>
 <link rel="stylesheet" href="assets/phone.css">
+<link rel="stylesheet" href="assets/calviews.css">
 </head>
 <body>
 
@@ -1335,7 +1336,11 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     </div>
   </div>
 
-  <!-- CALENDAR -->
+  <!-- CALENDAR. On a phone this bar picks how it is shown (assets/calviews.js) -->
+  <div class="cv-bar" role="group" aria-label="Calendar view">
+    <button type="button" data-view="day" aria-pressed="true" onclick="BeachViews.set('day', true)">Day</button>
+    <button type="button" data-view="trip" aria-pressed="false" onclick="BeachViews.set('trip', true)">Trip</button>
+  </div>
   <div class="cal-carousel-wrap">
     <button class="carousel-arrow carousel-arrow-l" id="calPrevBtn" onclick="navDay(-1)" aria-label="Previous day">‹</button>
     <div class="cal-wrap">
@@ -1923,7 +1928,7 @@ let ui = {
   curFilter: 'all',
   currentWho: TripKeys.get('who', _activeTrip.id) || null,
   visibleIds: null, // null = "everyone" until people load; then a Set of ids
-  calView: TripKeys.get('calView', _activeTrip.id) || 'all',
+  calView: BeachViews.start(_activeTrip.id), // 'day' or 'trip', on phones (assets/calviews.js)
   pendingAct: null,
   lastEtag: null,
   pollTimer: null,
@@ -3029,13 +3034,6 @@ function maybeShowLoginGate() {
   document.getElementById('loginGate').style.display = 'flex';
 }
 
-function setCalView(view) {
-  ui.calView = view;
-  TripKeys.set('calView', view, _activeTrip.id);
-  const el = document.getElementById('mCalView'); if (el) el.checked = view === 'all';
-  renderCalendar();
-}
-
 // ── COUNTDOWN ─────────────────────────────────────────────────────
 let _cdTimer = null;
 function startCountdown() {
@@ -4015,9 +4013,12 @@ const ray = (deg, from, to) => {
 };
 const rays = (start, a, b) => [0, 1, 2, 3, 4, 5, 6, 7].map(i => ray(start + i * 45, 4, i % 2 ? a : b)).join('');
 const SPARKLER = `<svg viewBox="0 0 40 62"><path class="sp-stick" d="M20 20V60"/><path class="sp-a" d="${rays(0, 12, 17)}"/><path class="sp-b" d="${rays(22.5, 10, 14)}"/><path class="sp-c" d="${[12, 80, 150, 200, 255, 320].map(d => ray(d, 18, 18.1)).join('')}"/><circle class="sp-core" cx="20" cy="20" r="3"/></svg>`;
-function dayWishHtml(dayIndex) {
+function dayWish(dayIndex) {
   const iso = dayIso(dayIndex);
-  const w = iso && DAY_WISHES.find(x => x.trip === DATA_PATH && x.date === iso);
+  return (iso && DAY_WISHES.find(x => x.trip === DATA_PATH && x.date === iso)) || null;
+}
+function dayWishHtml(dayIndex) {
+  const w = dayWish(dayIndex);
   return w ? `<div class="day-wish">${escHtml(w.text)}</div>`
     + (w.sparklers ? `<div class="day-sparklers" aria-hidden="true">${SPARKLER}${SPARKLER}</div>`
                    : `<div class="day-confetti" aria-hidden="true">${CONFETTI}</div>`) : '';
@@ -4028,11 +4029,8 @@ function renderCardCalendar(grid) {
   grid.style.minWidth = 'unset';
   const wrap = document.createElement('div');
   wrap.className = 'cc-wrap';
-  const isDayView = ui.calView === 'day';
-  if (isDayView) wrap.classList.add('cc-wrap-day');
-  const colsToRender = isDayView ? [DAYS.find(d => d.id === ui.curDay) || DAYS[0]] : DAYS;
 
-  colsToRender.forEach(day => {
+  DAYS.forEach(day => {
     const col = document.createElement('div');
     col.className = 'cc-col';
     col.dataset.dayId = day.id;
@@ -4043,8 +4041,14 @@ function renderCardCalendar(grid) {
     // is the jump control, a native list so it works the same on every phone.
     const dayIdx = DAYS.indexOf(day);
     const wx = wxLineFor(dayIdx, dayIdx === 0 || dayIdx === DAYS.length - 1);
-    hdr.innerHTML = `<div class="dn">${day.name}<span class="dn-caret" aria-hidden="true"> ▾</span></div><div class="dd">${day.date} · ${day.label}</div>${wx ? `<div class="dw">${wx}</div>` : ''}${dayWishHtml(dayIdx)}
-      <select class="cc-day-jump" aria-label="Jump to another day">${DAYS.map(d => `<option value="${d.id}"${d.id === day.id ? ' selected' : ''}>${d.name}, ${d.date}</option>`).join('')}</select>`;
+    hdr.innerHTML = `<div class="dn">${BeachViews.when(dayIdx) === 'today' ? 'Today, ' : ''}${day.name}<span class="dn-caret" aria-hidden="true"> ▾</span></div><div class="dd">${day.date} · ${day.label}</div>${wx ? `<div class="dw">${wx}</div>` : ''}${dayWishHtml(dayIdx)}
+      <select class="cc-day-jump" aria-label="Jump to another day">${DAYS.map(d => `<option value="${d.id}"${d.id === day.id ? ' selected' : ''}>${d.name}, ${d.date}</option>`).join('')}</select>
+      ${dayIdx > 0 ? '<button type="button" class="cc-nav cc-nav-l" aria-label="Day before">‹</button>' : ''}
+      ${dayIdx < DAYS.length - 1 ? '<button type="button" class="cc-nav cc-nav-r" aria-label="Day after">›</button>' : ''}`;
+    [['.cc-nav-l', -1], ['.cc-nav-r', 1]].forEach(([sel, step]) => {
+      const b = hdr.querySelector(sel);
+      if (b) b.addEventListener('click', () => { ui.curDay = DAYS[dayIdx + step].id; renderAll(); });
+    });
     hdr.querySelector('.cc-day-jump').addEventListener('change', e => { ui.curDay = e.target.value; renderAll(); syncFab(); });
     col.appendChild(hdr);
 
@@ -4156,21 +4160,20 @@ function renderCardCalendar(grid) {
   // lines and the rest had to be scrolled inside the box.
   regrowAllNotes();
 
-  if (!isDayView) {
-    let scrollTimer = null;
-    wrap.addEventListener('scroll', () => {
-      clearTimeout(scrollTimer);
-      scrollTimer = setTimeout(() => {
-        const closest = findCenteredDay(wrap, '.cc-col');
-        if (closest && closest !== ui.curDay) {
-          ui.curDay = closest;
-          highlightDayTab(closest); updateCarouselArrows(); renderIdeasBelow(); syncFab();
-          const dinnerEl = document.getElementById('dinnerSection');
-          if (dinnerEl) scrollCarouselToDay(dinnerEl, closest, '.dinner-card');
-        }
-      }, 120);
-    }, { passive: true });
-  }
+  let scrollTimer = null;
+  wrap.addEventListener('scroll', () => {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      if (!wrap.isConnected) return;   // redrawn or switched to Trip since: nothing here is on screen
+      const closest = findCenteredDay(wrap, '.cc-col');
+      if (closest && closest !== ui.curDay) {
+        ui.curDay = closest;
+        highlightDayTab(closest); updateCarouselArrows(); renderIdeasBelow(); syncFab();
+        const dinnerEl = document.getElementById('dinnerSection');
+        if (dinnerEl) scrollCarouselToDay(dinnerEl, closest, '.dinner-card');
+      }
+    }, 120);
+  }, { passive: true });
 }
 
 function renderCalendar() {
@@ -4178,18 +4181,15 @@ function renderCalendar() {
   if (!grid) return;
   const wrapEl = grid.closest('.cal-wrap');
   const savedTop = wrapEl ? wrapEl.scrollTop : 0;
-  const innerScroll = grid.querySelector('.cc-wrap');
-  const savedLeft = innerScroll ? innerScroll.scrollLeft : (wrapEl ? wrapEl.scrollLeft : 0);
+  const savedLeft = wrapEl ? wrapEl.scrollLeft : 0;
   grid.innerHTML = '';
   const desktop = isDesktop();
+  BeachViews.syncBar();
 
   if (!desktop) {
+    if (BeachViews.isTrip()) { BeachViews.drawTrip(grid); return; }
     renderCardCalendar(grid);
-    const newWrap = grid.querySelector('.cc-wrap');
-    if (newWrap) {
-      if (ui.calView === 'all') scrollCarouselToDay(newWrap, ui.curDay, '.cc-col');
-      else newWrap.scrollLeft = savedLeft;
-    }
+    scrollCarouselToDay(grid.querySelector('.cc-wrap'), ui.curDay, '.cc-col');
     return;
   }
 
@@ -5421,15 +5421,9 @@ function scrollCarouselToDay(container, dayId, itemSelector) {
   if (item) container.scrollLeft = item.offsetLeft - container.offsetLeft;
 }
 // When one carousel (dinner or calendar) settles on a new day via swipe, bring
-// the other one to match — scroll it if it's already showing all days, or
-// just re-render it if it's in single-day mode.
+// the other one to match. The trip list has no day to scroll to.
 function syncCalendarToDay(dayId) {
-  const ccWrap = document.querySelector('#calGrid .cc-wrap');
-  if (ccWrap && ui.calView === 'all') {
-    scrollCarouselToDay(ccWrap, dayId, '.cc-col');
-  } else if (ui.calView === 'day') {
-    renderCalendar();
-  }
+  scrollCarouselToDay(document.querySelector('#calGrid .cc-wrap'), dayId, '.cc-col');
 }
 
 // ── THE MAP (assets/tripmap.js) ─────────────────────────────────────
