@@ -354,6 +354,8 @@ a.cc-flight { text-decoration: none; color: inherit; padding-left: 39px; border-
 .jelly-people-list { display: flex; flex-direction: column; gap: 3px; max-height: 130px; overflow-y: auto; }
 .jelly-person-row { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800; padding: 3px 6px; border-radius: 10px; cursor: pointer; opacity: .45; transition: opacity .12s, background .12s; color: var(--text); }
 .jelly-person-row.on { opacity: 1; background: var(--sky-l); }
+.jelly-add-all { flex-shrink: 0; white-space: nowrap; min-height: 32px; border: 0; border-radius: 12px; padding: 0 10px; background: var(--ocean-d); color: #fff; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+@media (max-width: 767px) { .jelly-add-all { min-height: 44px; font-size: 13px; } }
 .jelly-person-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 .jelly-cap.del { background: linear-gradient(160deg, #F4A98F, #C9613F); }
 .jelly-cap.del .jelly-x { position: relative; width: 13px; height: 13px; }
@@ -3520,13 +3522,22 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
     } else {
       current = [...current, person];
     }
+    setAttendees(() => current);
+  };
+  // The menu can sit open while another phone changes the stop, so its length
+  // and its people are read again at the tap.
+  const setAttendees = (pick) => {
     if (!stopStillThere(dayId, slot, entry.actId)) { closeJellyMenu(); return; }
-    const newWho = current.length === 1 ? current[0] : entry.who;
-    for (let i = slot; i < slot + entry.span; i++) {
+    const now = state.placed[dayId][slot];
+    const current = pick(now);
+    const newWho = current.length === 1 ? current[0] : now.who;
+    for (let i = slot; i < slot + now.span; i++) {
       state.placed[dayId][i] = { ...state.placed[dayId][i], attendees: current, who: newWho };
     }
     closeJellyMenu(); renderCalendar(); saveBin();
   };
+  // Whoever is on it already keeps their place, and the rest of the crew follows.
+  const addAll = () => setAttendees(now => [...new Set([...(now.attendees?.length ? now.attendees : attendees), ...state.people.map(p => p.id)])]);
 
   const items = [
     { cls: 'move', icon: '🕐', lbl: 'Time', action: () => { closeJellyMenu(); if (stopStillThere(dayId, slot, entry.actId)) openMoveTpicker(dayId, slot, state.placed[dayId][slot], act); } },
@@ -3551,6 +3562,7 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
       j.innerHTML = `
         <div class="jelly-cap people">
           <div class="jelly-people-list">
+            ${state.people.every(p => attendees.includes(p.id)) ? '' : '<button type="button" class="jelly-add-all">Add all</button>'}
             ${state.people.map(p => `
               <div class="jelly-person-row${attendees.includes(p.id) ? ' on' : ''}" data-p="${p.id}">
                 <span class="jelly-person-dot" style="background:${p.color}"></span>${p.name}
@@ -3564,6 +3576,7 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
       j.style.top = `${originY}px`;
       j.style.opacity = '0';
       document.body.appendChild(j);
+      j.querySelector('.jelly-add-all')?.addEventListener('click', e => { e.stopPropagation(); addAll(); });
       j.querySelectorAll('.jelly-person-row').forEach(seg => {
         seg.addEventListener('click', e => { e.stopPropagation(); toggleAttendee(seg.dataset.p); });
       });
