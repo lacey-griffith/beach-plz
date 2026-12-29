@@ -49,6 +49,12 @@ html.tmap-on, html.tmap-on body { overflow: hidden; }
 .tpin-wrap.on .tpin { transform: scale(1.22); transform-origin: 50% 100%; }
 .tpin-wrap.on .tpin.idea { transform-origin: 50% 50%; }
 .tpin-wrap:focus-visible { border-radius: 50%; }
+/* Where the family is staying: a dark square with a house, like nothing else here. */
+.tpin.stay::before { content: ''; position: absolute; inset: 4px; border: 2.5px solid #fff; border-radius: 11px; background: #143434; box-shadow: 0 2px 6px rgba(16,40,50,.5); }
+.tpin.stay svg { position: relative; width: 21px; height: 21px; fill: #fff; }
+.tmap-aim { position: absolute; z-index: 450; left: 50%; top: calc((100% - var(--cover)) / 2); width: 44px; height: 44px; margin: -22px 0 0 -22px; pointer-events: none; }
+.tmap-aim[hidden] { display: none; }
+.tmap-aim::after { content: ''; position: absolute; inset: -7px; border: 3px solid #143434; border-radius: 16px; }
 /* The name beside a pin. tripmap.js measures it at this size to see if it fits. */
 .tpin-name { position: absolute; z-index: 1; padding: 2px 6px; border-radius: 7px; background: rgba(255,255,255,.92); color: #143434; font-size: 12px; line-height: 15px; font-weight: 800; white-space: nowrap; }
 .tpin-name span { display: block; }
@@ -88,6 +94,12 @@ button.tmap-row { cursor: pointer; }
 .tmap-mark.planned span { transform: rotate(45deg); }
 .tmap-mark.planned.done { border-color: var(--slate); background: var(--slate); }
 .tmap-mark.off { border: 2px dashed var(--muted); background: none; }
+.tmap-mark.stay { border-color: #143434; border-radius: 9px; background: #143434; }
+.tmap-mark.stay svg { width: 17px; height: 17px; fill: #fff; }
+.tmap-mark.stay.off { border: 2px dashed var(--muted); background: none; }
+.tmap-mark.stay.off svg { fill: var(--muted); }
+.tmap-hint { margin-top: 10px; font-size: 13px; color: var(--text); }
+.tmap-acts > :disabled { opacity: .65; }
 .tmap-more, .tmap-back { display: block; width: 100%; min-height: 50px; padding: 0 16px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 800; text-align: left; cursor: pointer; }
 .tmap-more::after { content: '▴'; float: right; }
 .tmap-more[aria-expanded="true"]::after { content: '▾'; }
@@ -100,6 +112,7 @@ button.tmap-row { cursor: pointer; }
 @media (min-width: 768px), (orientation: landscape) and (max-height: 500px) {
   .tmap-pick { max-width: 460px; }
   .tmap-box { right: clamp(250px, 38%, 360px); }
+  .tmap-aim { left: calc((100% - clamp(250px, 38%, 360px)) / 2); }
   .tmap-sheet { top: 0; left: auto; width: clamp(250px, 38%, 360px); border-radius: 0; border-left: 1px solid var(--border); box-shadow: none; }
   .tmap-head { min-height: 52px; padding-top: 4px; touch-action: auto; cursor: auto; }
   .tmap-head::before, .tmap-size { display: none; }
