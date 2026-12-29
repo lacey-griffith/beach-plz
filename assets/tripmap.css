@@ -1,0 +1,77 @@
+/* The map of ideas and events (assets/tripmap.js). Colours come from the
+   trip's theme. Planned is a filled teardrop with its day in it, an idea is a
+   white circle with a star: told apart by shape as well as colour. */
+.map-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid var(--ocean); background: var(--btn-white); color: var(--ocean-d); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.map-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ideas-below-hdr .map-btn { margin-left: auto; align-self: center; }
+.ideas-side-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.ideas-side-hdr h2 { margin: 0 !important; }
+
+html.tmap-on, html.tmap-on body { overflow: hidden; }
+.tmap { position: fixed; inset: 0; z-index: 1500; flex-direction: column; background: var(--white); color: var(--text); font-family: var(--font-body), system-ui, sans-serif; }
+.tmap button, .tmap a { touch-action: manipulation; }
+.tmap :focus-visible, .map-btn:focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
+.tmap-bar { display: flex; align-items: center; justify-content: space-between; padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 0 16px; }
+.tmap-bar h2 { font-family: var(--font-heading); font-size: 22px; color: var(--text); }
+.tmap-x { width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: var(--sky-l); color: var(--text); font-size: 17px; font-weight: 800; cursor: pointer; }
+.tmap-x.small { background: none; margin: -8px -8px 0 0; }
+
+.tmap-pick { display: flex; gap: 6px; padding: 8px 12px 10px; }
+.tmap-tab { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 6px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.tmap-tab[aria-pressed="true"] { border-color: var(--ocean); background: var(--mint-l); }
+.tmap-tab i { display: none; width: 14px; height: 14px; flex: none; }
+.tmap-tab.planned i { display: block; background: var(--ocean); border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+.tmap-tab.ideas i { display: block; background: #fff; border: 3px solid var(--coral); border-radius: 50%; }
+
+.tmap-stage { position: relative; flex: 1; min-height: 0; }
+.tmap-box { position: absolute; inset: 0; background: #cfe6ee; }
+.tmap-jump { position: absolute; z-index: 500; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.tmap-jump[hidden] { display: none; }
+.tmap-jump button { pointer-events: auto; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--white); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; box-shadow: 0 2px 8px rgba(16,58,70,.3); cursor: pointer; }
+.tmap-note { position: absolute; z-index: 499; left: 50%; bottom: 32px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 120px); padding: 8px 14px; border-radius: 12px; background: var(--white); color: var(--text); font-size: 13px; font-weight: 700; text-align: center; box-shadow: 0 2px 8px rgba(16,58,70,.3); pointer-events: none; }
+.tmap-note[hidden] { display: none; }
+
+.tpin-wrap { cursor: pointer; }
+.tpin { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.tpin i { font-style: normal; }
+.tpin.planned::before { content: ''; position: absolute; left: 4px; top: 0; width: 36px; height: 36px; background: var(--ocean); border: 2.5px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: -2px 2px 5px rgba(16,40,50,.4); }
+.tpin.planned i { position: relative; margin-top: -8px; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: -.01em; }
+.tpin.planned i.long { font-size: 10px; }
+.tpin.planned.done::before { background: var(--slate); }
+.tpin.idea::before, .tpin.many::before { content: ''; position: absolute; inset: 5px; background: #fff; border: 3.5px solid var(--coral); border-radius: 50%; box-shadow: 0 2px 5px rgba(16,40,50,.4); }
+.tpin.idea svg { position: relative; width: 17px; height: 17px; fill: #a04b31; }
+.tpin.many::before { inset: 2px; border-width: 5px; }
+.tpin.many.planned::before { left: 2px; top: 2px; width: auto; height: auto; background: #fff; border: 5px solid var(--ocean); border-radius: 50%; transform: none; }
+.tpin.many.both::before { background: linear-gradient(#fff, #fff) padding-box, linear-gradient(90deg, var(--ocean) 50%, var(--coral) 50%) border-box; border-color: transparent; }
+.tpin.many i, .tpin.many.planned i { position: relative; margin: 0; color: #143434; font-size: 15px; font-weight: 800; }
+.tpin-wrap.on .tpin { transform: scale(1.22); transform-origin: 50% 100%; }
+.tpin-wrap.on .tpin.idea { transform-origin: 50% 50%; }
+.tpin-wrap:focus-visible { border-radius: 50%; }
+.tmap .leaflet-container { font: inherit; }
+.tmap .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; color: #0b5f5f; }
+.tmap .leaflet-control-attribution { font-size: 11px; }
+.tmap .leaflet-control-attribution a { color: #0b5f5f; }
+
+.tmap-foot { flex: none; max-height: 42%; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--border); }
+.tmap-card { padding: 14px 16px; }
+.tmap-card-h { display: flex; justify-content: space-between; gap: 8px; }
+.tmap-card h3 { font-family: var(--font-heading); font-size: 19px; line-height: 1.2; color: var(--text); overflow-wrap: anywhere; }
+.tmap-when { display: block; margin-top: 3px; font-size: 14px; font-weight: 700; color: var(--text); }
+.tmap-acts { display: flex; gap: 8px; margin-top: 12px; }
+.tmap-acts > * { flex: 1; min-height: 46px; display: flex; align-items: center; justify-content: center; border-radius: 14px; border: 1.5px solid var(--ocean); background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; text-decoration: none; cursor: pointer; }
+.tmap-acts > .main { background: var(--ocean); color: #fff; }
+.tmap-rowbtn { display: block; width: 100%; min-height: 50px; padding: 8px 0; border: 0; border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tmap-card h3 + .tmap-rowbtn { margin-top: 8px; }
+.tmap-rowbtn b, .tmap-left b { font-size: 14px; overflow-wrap: anywhere; }
+.tmap-more { width: 100%; min-height: 50px; padding: 0 16px; border: 0; background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 800; text-align: left; cursor: pointer; }
+.tmap-more::after { content: '▴'; float: right; }
+.tmap-more[aria-expanded="true"]::after { content: '▾'; }
+.tmap-left ul { list-style: none; padding: 0 16px 10px; }
+.tmap-left li { padding: 8px 0; border-top: 1px solid var(--border); }
+.tmap-why { display: block; font-size: 13px; color: var(--muted); }
+
+/* On a computer the panel floats, so the map keeps the height. */
+@media (min-width: 768px) {
+  .tmap-pick { max-width: 460px; }
+  .tmap-foot { position: absolute; right: 16px; bottom: 40px; z-index: 600; width: 340px; max-height: 60%; border: 0; border-radius: 16px; background: var(--white); box-shadow: 0 6px 24px rgba(16,58,70,.3); }
+}

@@ -65,6 +65,9 @@
 <script src="assets/pending.js"></script>
 <script src="assets/tripkeys.js"></script>
 <script src="assets/fresh.js"></script>
+<script src="assets/places.js"></script>
+<script src="assets/tripmap.js"></script>
+<link rel="stylesheet" href="assets/tripmap.css">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -1244,7 +1247,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
         <button class="filter-toggle-btn" onclick="openFilterPopover(event)">Show: <span id="dFilterLbl">Everyone</span></button>
       </div>
       <button class="add-btn" onclick="openModal()">＋ Add custom activity</button>
-      <h2>Activities</h2>
+      <div class="ideas-side-hdr"><h2>Activities</h2><button type="button" class="map-btn" onclick="BeachMap.open()" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button></div>
       <div class="ftabs" id="ftabs">
         <div class="ftab on" data-f="all">All</div>
         <div class="ftab" data-f="custom">Custom</div>
@@ -1268,6 +1271,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <div class="ideas-below-hdr">
       <h3 id="ideasBelowTitle">Ideas</h3>
       <span class="ideas-below-day" id="ideasBelowDay"></span>
+      <button type="button" class="map-btn" onclick="BeachMap.open()" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button>
     </div>
     <div id="ideasBelowList"></div>
     <button type="button" class="ideas-below-more" id="ideasBelowMore" hidden></button>
@@ -2163,7 +2167,7 @@ function isMidTask() {
   if ([...document.querySelectorAll('.dinner-add-input')].some(el => el.value.trim())) return true;
   if (document.getElementById('sheetOverlay')?.classList.contains('on')) return true;
   if (document.querySelector('.jelly-overlay')) return true;
-  return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal']
+  return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal', 'mapView']
     .some(id => { const el = document.getElementById(id); return !!el && el.style.display !== 'none'; });
 }
 
@@ -4234,6 +4238,7 @@ function renderAll() {
   renderCondoCard();
   renderMasterChecklist();
   syncFab();
+  BeachMap.refresh();
 }
 
 // This trip has two places to stay, so the card holds a block per place.
@@ -5240,16 +5245,57 @@ function syncCalendarToDay(dayId) {
   }
 }
 
+// ── THE MAP (assets/tripmap.js) ─────────────────────────────────────
+// Every idea and every event once, with the days it is on. An event keeps the
+// name it was given on its day.
+function mapItems() {
+  const acts = allActs();
+  baseActsForTrip().forEach(a => { if (!acts.includes(a) && daysWithAct(a.id).length) acts.push(a); });   // hidden from the list, still on a day
+  return acts.map(a => {
+    const on = [];
+    DAYS.forEach(d => Object.entries(state.placed[d.id] || {}).forEach(([slot, e]) => {
+      if (e && e.isStart && e.actId === a.id) on.push({ dayId: d.id, slot: Number(slot), day: d.name, date: d.date, time: slotToTime(Number(slot)), done: isEventDone(e), name: getEffective(e, a).name });
+    }));
+    on.sort((x, y) => DAYS.findIndex(d => d.id === x.dayId) - DAYS.findIndex(d => d.id === y.dayId) || x.slot - y.slot);
+    const kept = on.length ? null : shelvedFor(a.id);
+    const name = on.length === 1 ? on[0].name : kept ? getEffective(kept, a).name : a.name;
+    return { id: a.id, name, addr: a.addr, lat: a.lat, lng: a.lng, approx: a.approx, on };
+  });
+}
+BeachMap.setup({
+  items: mapItems,
+  trip: () => ({ actsKey: tripActsKey(_activeTrip), location: _activeTrip.location }),
+  flights: () => (_fullRecord && Array.isArray(_fullRecord.flights) ? _fullRecord.flights : []).filter(f => f && f.date).length,
+  directions: it => directionsUrl({}, getAct(it.id) || it),
+  openEvent: (actId, at) => {
+    const stop = findStop(at.dayId, at.slot, actId);
+    const entry = stop && state.placed[stop.dayId] && state.placed[stop.dayId][stop.slot];
+    if (!entry) { toast('That one was just moved or taken off.', 'w', 4000); return; }
+    ui.curDay = stop.dayId;
+    renderAll();
+    openDetailModal(stop.dayId, stop.slot, entry, getAct(actId));
+  },
+});
+// Where the family is staying is never sent to be looked up.
+function isStayAddress(addr) {
+  const line = BeachPlaces.street(addr);
+  return !!line && Array.from({ length: stayCount() }, (_, i) => condoAddressText(i)).some(a => a && BeachPlaces.street(a) === line);
+}
+
 // ── GEOCODING (for custom activity addresses) ───────────────────────
 async function geocodeAddress(addr) {
   if (!addr) return null;
   try {
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(addr)}`;
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&q=${encodeURIComponent(addr)}`;
     const r = await fetch(url, { headers: { 'Accept-Language': 'en' } });
     if (!r.ok) return null;
     const results = await r.json();
     if (!results.length) return null;
-    return { lat: parseFloat(results[0].lat), lng: parseFloat(results[0].lon) };
+    // Without the house number on file, the answer is another building on the
+    // same road. Near enough for a drive time, not for a pin on the map.
+    const asked = BeachPlaces.houseNumber(addr);
+    const got = String((results[0].address || {}).house_number || '').toLowerCase();
+    return { lat: parseFloat(results[0].lat), lng: parseFloat(results[0].lon), approx: !!asked && asked !== got };
   } catch { return null; }
 }
 
@@ -5604,7 +5650,7 @@ function submitCustom() {
   // until it is on that day.
   ui.autoPlace = act.id;
   pickActivity(act.id);
-  if (addr) {
+  if (addr && !isStayAddress(addr)) {
     geocodeAddress(addr).then(coords => {
       if (!coords) return;
       // The list may have been replaced by a refresh while this was looked up.
@@ -5612,6 +5658,7 @@ function submitCustom() {
       if (!live) return;
       live.lat = coords.lat;
       live.lng = coords.lng;
+      if (coords.approx) live.approx = true;
       saveBin();
     });
   }
