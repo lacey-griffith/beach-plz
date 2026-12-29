@@ -9,12 +9,17 @@
 // one not yet counted, so neighbours sit together in the list.
 //
 // The planner hands over plain data (BeachMap.setup, at the end of index.html)
-// and this file only reads it. Nothing here saves to the trip.
+// and this file only reads it. The one thing it can change is where the stay is
+// marked, through host.placeStay.
 //
 // What leaves the phone: the background is pictures from OpenStreetMap, so its
 // server sees the phone's internet address, this site's address, and which part
 // of the world is on screen. Names, dates, people, notes and addresses are
 // drawn on the phone and never sent. Nothing is asked for until the map opens.
+//
+// Where the family is staying has its own marker. Its address is never looked
+// up: someone on the trip moves the map until the house is under the marker, or
+// uses their own phone's location while they are there.
 //
 // Leaflet 1.9.4 (assets/vendor) is loaded on first open, so the planner itself
 // is no slower for having a map.
@@ -29,6 +34,7 @@
   let host = null;           // { items, trip, flights, directions, openEvent }
   let root, els, map, layer, tiles, opener = null;
   let show = 'all', picked = null, crowd = null, leftOpen = false, fitted = false;
+  let stays = [], placing = null, finding = false, findNote = '';   // placing: the stay being marked
   let items = [], drawn = '', listed = '', tilesFailed = false;
   let pos = 'half', cover = 0;   // the panel's position, and how much of the map it hides
 
@@ -64,7 +70,12 @@
       pins.forEach(x => { if (P.metres(centre, x) > 1500000) { x.pinned = false; x.why = 'unsure'; } });
     }
     number();
+    const ok = v => typeof v === 'number' && isFinite(v);
+    stays = host.stays().map(x => Object.assign({}, x, { stay: true, on: [], pinned: ok(x.lat) && ok(x.lng) }));
+    if (placing && !stays.some(x => x.id === placing)) { placing = null; pos = 'half'; }
   }
+  const byId = id => items.find(x => x.id === id) || stays.find(x => x.id === id);
+  const homes = () => stays.filter(x => x.pinned && x.id !== placing);
   // From the northernmost pin, always on to the nearest one left, island by island.
   function number() {
     let n = 0;
@@ -85,6 +96,7 @@
   const unpinned = () => items.filter(x => !x.pinned && wanted(x));
 
   // ── The page ─────────────────────────────────────────────────────────
+  const HOUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2L2.8 11h2.7v9h5v-5.6h3V20h5v-9h2.7z"/></svg>';
   function build() {
     root = el('div', 'tmap');
     root.id = 'mapView';
@@ -110,7 +122,7 @@
       b.dataset.show = key;
       b.innerHTML = '<i aria-hidden="true"></i><span></span>';
       b.dataset.label = label;
-      b.addEventListener('click', () => { show = key; picked = crowd = null; draw(true); fit(); els.body.scrollTop = 0; });
+      b.addEventListener('click', () => { show = key; if (placing) pos = 'half'; picked = crowd = placing = null; draw(true); fit(); els.body.scrollTop = 0; });
       return b;
     });
     pick.append(...tabs);
@@ -123,10 +135,15 @@
     const sheet = el('section', 'tmap-sheet'), head = el('div', 'tmap-head'), body = el('div', 'tmap-body');
     sheet.setAttribute('aria-label', 'List of places');
     sheet.append(head, body);
-    stage.append(box, note, sheet);
+    // Marks the middle of the open part of the map while a stay is being placed.
+    const aim = el('div', 'tmap-aim');
+    aim.setAttribute('aria-hidden', 'true');
+    aim.innerHTML = `<span class="tpin stay">${HOUSE}</span>`;
+    aim.hidden = true;
+    stage.append(box, aim, note, sheet);
     root.append(bar, pick, stage);
     document.body.appendChild(root);
-    els = { shut, tabs, jump, stage, box, note, sheet, head, body };
+    els = { shut, tabs, jump, stage, box, aim, note, sheet, head, body };
     dragging(head);
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && isOpen()) close();
@@ -211,10 +228,12 @@
   }
   // A planned pin is a filled teardrop, an idea a white circle.
   function pinHtml(it) {
+    if (it.stay) return `<span class="tpin stay">${HOUSE}</span>`;
     const kind = isPlanned(it) ? `planned${it.on.every(o => o.done) ? ' done' : ''}` : 'idea';
     return `<span class="tpin ${kind}"><i>${it.n}</i></span>`;
   }
   function pinLabel(it) {
+    if (it.stay) return `${it.name}. Where you're staying`;
     return `${it.n}. ${it.name}. ${isPlanned(it) ? `Planned, ${it.on.map(whenLine).join('; ')}` : 'Idea, not on a day yet'}`;
   }
 
@@ -247,7 +266,7 @@
       const c = mid(g), up = g.one && isPlanned(g.one) ? PIN / 2 : 0;
       return { x: c.x - 18, y: c.y - 18 - up, w: 36, h: 36 };
     });
-    groups.filter(g => g.one).sort((a, b) => (b.one.id === picked) - (a.one.id === picked) || a.one.n - b.one.n).forEach(g => {
+    groups.filter(g => g.one).sort((a, b) => (b.one.id === picked) - (a.one.id === picked) || (b.one.stay ? 1 : 0) - (a.one.stay ? 1 : 0) || a.one.n - b.one.n).forEach(g => {
       const lines = twoLines(g.one.name), w = Math.ceil(Math.max(...lines.map(textWidth))) + 12, h = lines.length * 15 + 4;
       const c = mid(g), y = c.y - (isPlanned(g.one) ? PIN / 2 : 0);
       const spots = [['right', c.x + 20, y - h / 2], ['left', c.x - 20 - w, y - h / 2], ['under', c.x - w / 2, y + 21]]
@@ -263,15 +282,15 @@
   function draw(force) {
     if (!map) { drawTabs(); drawJump(); drawList(); return; }
     const L = window.L, pins = shown();
-    if (picked && !items.some(x => x.id === picked && x.pinned)) picked = null;
+    if (picked && !(byId(picked) || {}).pinned) picked = null;
     if (crowd && !crowd.every(id => pins.some(x => x.id === id))) crowd = null;
     // Redrawing under a finger would drop the tap, so only when something changed.
-    const sig = JSON.stringify([map.getZoom(), show, picked, pins.map(x => [x.id, x.n, x.name, x.lat, x.lng, x.on])]);
+    const sig = JSON.stringify([map.getZoom(), show, picked, homes(), pins.map(x => [x.id, x.n, x.name, x.lat, x.lng, x.on])]);
     if (force || sig !== drawn) {
       drawn = sig;
       const had = document.activeElement && els.box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
       layer.clearLayers();
-      const groups = group(pins);
+      const groups = group(pins).concat(homes().map(x => ({ pins: [x] })));   // a stay is never folded into a bubble
       groups.forEach(g => {
         g.one = g.pins.length === 1 ? g.pins[0] : null;
         g.spot = ['lat', 'lng'].map(k => g.pins.reduce((n, x) => n + x[k], 0) / g.pins.length);
@@ -284,7 +303,7 @@
         const mix = !planned ? 'ideas' : planned === g.pins.length ? 'planned' : 'both';
         const teardrop = one && isPlanned(one);
         const m = L.marker(g.spot, {
-          keyboard: true, riseOnHover: true, zIndexOffset: on ? 1000 : 0,
+          keyboard: true, riseOnHover: true, zIndexOffset: on ? 1000 : one && one.stay ? 500 : 0,
           icon: L.divIcon({
             className: `tpin-wrap${on ? ' on' : ''}`,
             iconSize: [PIN, PIN], iconAnchor: [PIN / 2, teardrop ? PIN : PIN / 2],
@@ -326,17 +345,17 @@
     if (parts.length < 2) return;
     parts.forEach(a => {
       const b = el('button', '', `${a.name} · ${a.pins.length}`);
-      b.addEventListener('click', () => { picked = crowd = null; if (pos === 'up') pos = 'half'; draw(true); fit(a.pins); });
+      b.addEventListener('click', () => { picked = crowd = null; if (placing) { fit(a.pins); return; } if (pos === 'up') pos = 'half'; draw(true); fit(a.pins); });
       els.jump.appendChild(b);
     });
   }
 
   // ── The panel ────────────────────────────────────────────────────────
   const ORDER = ['low', 'half', 'up'];
-  const inView = () => {
-    if (!map) return shown();
+  const inView = (all = shown()) => {
+    if (!map) return all;
     const size = map.getSize();
-    return shown().filter(x => {
+    return all.filter(x => {
       const p = map.latLngToContainerPoint([x.lat, x.lng]);
       return p.x >= 0 && p.x <= size.x && p.y >= 0 && p.y <= size.y - cover;
     });
@@ -350,7 +369,7 @@
     return Math.min(Math.round(all * 0.7), els.head.offsetHeight + (card ? card.offsetHeight : 0));
   }
   function place(px) {
-    if (wide()) { cover = 0; els.sheet.style.height = ''; }
+    if (wide()) { cover = 0; els.sheet.style.height = ''; els.stage.style.setProperty('--cover', '0px'); }
     else {
       const h = px === undefined ? heightOf(pos) : px;
       if (px === undefined) cover = h;
@@ -371,7 +390,7 @@
     let from = null, moved = false;
     head.addEventListener('pointerdown', e => {
       moved = false;
-      if (wide() || e.button > 0 || from) return;
+      if (wide() || placing || e.button > 0 || from) return;
       from = { id: e.pointerId, y: e.clientY, h: els.sheet.offsetHeight, last: e.clientY, at: e.timeStamp, speed: 0 };
     });
     head.addEventListener('pointermove', e => {
@@ -403,16 +422,32 @@
     head.addEventListener('pointercancel', end);
     // A drag that ends on a button is not a press of it.
     head.addEventListener('click', e => { if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);
-    head.addEventListener('click', e => { if (!wide() && !e.target.closest('button')) setPos(pos === 'half' ? 'up' : 'half'); });
+    head.addEventListener('click', e => { if (!wide() && !placing && !e.target.closest('button')) setPos(pos === 'half' ? 'up' : 'half'); });
   }
 
   function mark(it) {
+    if (it.stay) {
+      const m = el('i', `tmap-mark stay${it.pinned ? '' : ' off'}`);
+      m.innerHTML = HOUSE;
+      m.setAttribute('aria-hidden', 'true');
+      return m;
+    }
     const m = el('i', `tmap-mark ${it.pinned ? (isPlanned(it) ? 'planned' : 'idea') : 'off'}${isPlanned(it) && it.on.every(o => o.done) ? ' done' : ''}`);
     m.appendChild(el('span', '', it.pinned ? String(it.n) : ''));
     m.setAttribute('aria-hidden', 'true');
     return m;
   }
+  function stayRow(it, far) {
+    const b = el('button', 'tmap-row'), words = el('span', 'tmap-words');
+    words.append(el('b', '', it.name), el('span', '', it.pinned ? 'Where you\'re staying' : 'Not on the map yet. Tap to place it'));
+    b.append(mark(it), words);
+    if (far !== undefined) b.appendChild(el('span', 'tmap-far', miles(far)));
+    b.dataset.row = it.id;
+    b.addEventListener('click', () => (it.pinned ? goTo(it.id) : startPlacing(it.id)));
+    return b;
+  }
   function row(it, far) {
+    if (it.stay) return stayRow(it, far);
     const b = el(it.pinned ? 'button' : 'div', 'tmap-row'), words = el('span', 'tmap-words');
     words.appendChild(el('b', '', it.name));
     words.appendChild(el('span', '', isPlanned(it) ? it.on.map(whenLine).join('; ') : 'Idea'));
@@ -427,10 +462,11 @@
 
   function drawList() {
     if (!els) return;
-    const it = picked && items.find(x => x.id === picked), full = !wide() && pos === 'up';
-    const some = full ? shown() : inView();
+    const spot = placing && stays.find(x => x.id === placing);
+    const it = !spot && picked && byId(picked), full = !wide() && pos === 'up';
+    const some = full ? shown() : inView(), near0 = full ? homes() : inView(homes());
     // The map settles many times a minute; the list is rebuilt only when it would read differently.
-    const sig = JSON.stringify([picked, crowd, full, wide(), leftOpen, show, some.map(x => x.id), items, host.flights()]);
+    const sig = JSON.stringify([picked, crowd, full, wide(), leftOpen, show, some.map(x => x.id), near0.map(x => x.id), stays, placing, finding, findNote, spot && map ? map.getZoom() >= CLOSE : 0, items, host.flights()]);
     if (sig === listed) { place(); return; }
     listed = sig;
     const had = document.activeElement, was = had && els.sheet.contains(had) ? had.dataset.row || had.dataset.act : null;
@@ -438,10 +474,16 @@
     els.head.textContent = els.body.textContent = '';
 
     const title = el('h3');
-    if (it) title.append(mark(it), el('span', '', it.name));
+    if (spot) title.append(mark(spot), el('span', '', stays.length > 1 ? `Mark ${spot.name}` : "Mark where you're staying"));
+    else if (it) title.append(mark(it), el('span', '', it.name));
     else title.textContent = crowd ? `${crowd.length} in the same spot` : full ? `${plural(some.length, 'place', 'places')} on the map` : `${some.length} in view`;
     const b = el('button', 'tmap-x small');
-    if (it || crowd) {
+    if (spot) {
+      b.textContent = '✕';
+      b.dataset.act = 'shut';
+      b.setAttribute('aria-label', 'Cancel');
+      b.addEventListener('click', () => { placing = null; pos = 'half'; draw(true); els.shut.focus({ preventScroll: true }); });
+    } else if (it || crowd) {
       b.textContent = '✕';
       b.dataset.act = 'shut';
       b.setAttribute('aria-label', it ? `Close ${it.name}, back to the list` : 'Back to the list');
@@ -455,9 +497,11 @@
     }
     els.head.append(title, b);
 
-    if (it) {
+    els.aim.hidden = !spot;
+    if (spot) els.body.append(placeCard(spot));
+    else if (it) {
       els.body.append(card(it));
-      const near = shown().filter(x => x !== it && x.id !== it.id).map(x => [x, P.metres(it, x)]).filter(x => x[1] < 60000).sort((a, c) => a[1] - c[1]);
+      const near = homes().concat(shown()).filter(x => x !== it && x.id !== it.id).map(x => [x, P.metres(it, x)]).filter(x => x[1] < 60000).sort((a, c) => a[1] - c[1]);
       if (near.length) {
         els.body.append(el('h4', '', 'Nearest first, in a straight line'));
         near.forEach(([x, far]) => els.body.append(row(x, far)));
@@ -465,6 +509,7 @@
     } else if (crowd) {
       crowd.map(id => items.find(x => x.id === id)).forEach(x => els.body.append(row(x)));
     } else {
+      near0.concat(stays.filter(x => !x.pinned)).forEach(x => els.body.append(row(x)));
       some.forEach(x => els.body.append(row(x)));
       if (!some.length && shown().length) {
         const back = el('button', 'tmap-back', 'No pins here. Back to them');
@@ -480,9 +525,41 @@
     }
     place();
   }
+  function placeCard(it) {
+    const box = el('div', 'tmap-card'), near = !!map && map.getZoom() >= CLOSE;
+    box.appendChild(el('p', 'tmap-when', near ? 'Move the map until the house is under the marker.' : 'Move the map to the right area, then zoom in.'));
+    const acts = el('div', 'tmap-acts');
+    const put = el('button', 'main', near ? 'Put it here' : 'Zoom in');
+    put.dataset.act = 'put';
+    put.addEventListener('click', () => {
+      if (!map) return;
+      const at = map.containerPointToLatLng(aimAt());
+      if (map.getZoom() < CLOSE) { aimMap(at, Math.min(CLOSE, map.getZoom() + 3)); return; }
+      const id = it.id;
+      placing = null;
+      pos = 'half';
+      host.placeStay(it.i, Number(at.lat.toFixed(6)), Number(at.lng.toFixed(6)));
+      read();
+      choose(id);
+    });
+    acts.appendChild(put);
+    if (navigator.geolocation) {
+      const me = el('button', '', finding ? 'Finding you…' : 'I\'m there now');
+      me.dataset.act = 'me';
+      me.disabled = finding;
+      me.addEventListener('click', () => findMe(it.id));
+      acts.appendChild(me);
+    }
+    box.appendChild(acts);
+    const say = el('p', 'tmap-hint', findNote || 'The address isn\'t sent anywhere. Everyone on the trip sees the marker.');
+    say.setAttribute('role', 'status');
+    box.appendChild(say);
+    return box;
+  }
   function card(it) {
     const box = el('div', 'tmap-card');
-    if (isPlanned(it)) it.on.forEach(o => box.appendChild(el('p', 'tmap-when', whenLine(o))));
+    if (it.stay) box.appendChild(el('p', 'tmap-when', 'Where you\'re staying'));
+    else if (isPlanned(it)) it.on.forEach(o => box.appendChild(el('p', 'tmap-when', whenLine(o))));
     else box.appendChild(el('p', 'tmap-when', 'Idea, not on a day yet'));
     const acts = el('div', 'tmap-acts');
     const go = el('a', 'main', 'Directions');
@@ -490,6 +567,11 @@
     go.target = '_blank';
     go.rel = 'noopener';
     acts.appendChild(go);
+    if (it.stay) {
+      const b = el('button', '', 'Move marker');
+      b.addEventListener('click', () => startPlacing(it.id));
+      acts.appendChild(b);
+    }
     if (isPlanned(it)) {
       const o = it.on.find(v => !v.done) || it.on[0];
       const b = el('button', '', `Open on ${o.day}`);
@@ -534,6 +616,7 @@
     if (!pins.length) return;
     if (pos === 'up' && !wide()) pos = 'half';
     place();
+    pins = pins.concat(homes().filter(h => pins.some(p => P.metres(h, p) < 60000)));
     map.fitBounds(pins.map(p => [p.lat, p.lng]), { paddingTopLeft: [26, TOP], paddingBottomRight: [26, cover + 30], maxZoom: 15 });
   }
   function unpick() {
@@ -545,22 +628,23 @@
   // A pin was tapped: it is already on screen, so the map moves only if the
   // panel would cover it.
   function choose(id) {
+    if (placing) return;   // a pin under a finger that is moving the map
     picked = id; crowd = null;
     els.body.scrollTop = 0;
     draw(true);
-    const it = items.find(x => x.id === id);
+    const it = byId(id);
     map.panInside([it.lat, it.lng], { paddingTopLeft: [40, TOP + 12], paddingBottomRight: [40, cover + 24] });
   }
   // A name was tapped: bring its pin to the middle of what is left of the map,
   // zooming in only as far as it takes for the pin to stand on its own.
   function goTo(id) {
-    const it = items.find(x => x.id === id);
+    const it = byId(id);
     if (pos === 'up') pos = 'half';
     picked = id; crowd = null;
     els.body.scrollTop = 0;
     draw(true);
     if (!map) return;
-    const alone = z => { const at = map.project([it.lat, it.lng], z); return shown().every(x => x.id === id || map.project([x.lat, x.lng], z).distanceTo(at) > APART * 1.3); };
+    const alone = z => { const at = map.project([it.lat, it.lng], z); return shown().concat(homes()).every(x => x.id === id || map.project([x.lat, x.lng], z).distanceTo(at) > APART * 1.3); };
     let zoom = map.getZoom();
     while (zoom < 17 && !alone(zoom)) zoom += 0.5;
     if (!alone(zoom)) zoom = map.getZoom();   // the same building: closer does not help
@@ -568,7 +652,42 @@
     const at = map.project([it.lat, it.lng], zoom).add([0, size.y / 2 - middle]);
     map.setView(map.unproject(at, zoom), zoom);
   }
+
+  // ── Placing a stay ───────────────────────────────────────────────────
+  const CLOSE = 16;   // near enough to tell one house from the next
+  const aimAt = () => { const size = map.getSize(); return [size.x / 2, (size.y - cover) / 2]; };
+  function aimMap(at, zoom) {
+    map.setView(map.unproject(map.project(at, zoom).add([0, cover / 2]), zoom), zoom);
+  }
+  function startPlacing(id) {
+    if (!map) return;
+    const it = byId(id);
+    placing = id; picked = crowd = null; findNote = ''; finding = false;
+    pos = 'low';   // just the buttons, so there is more map to aim with
+    els.body.scrollTop = 0;
+    draw(true);
+    if (it.pinned) aimMap([it.lat, it.lng], Math.max(17, map.getZoom()));
+  }
+  // The phone's own location, asked for only on this tap. It moves the map; the
+  // marker is saved only by "Put it here".
+  function findMe(id) {
+    finding = true; findNote = '';
+    drawList();
+    const done = note => {
+      finding = false;
+      if (placing !== id) return;
+      findNote = note;
+      drawList();
+    };
+    navigator.geolocation.getCurrentPosition(at => {
+      done('Check the house is under the marker, then tap Put it here.');
+      if (placing === id && isOpen()) aimMap([at.coords.latitude, at.coords.longitude], 18);
+    }, err => done(err && err.code === 1 ? 'Your phone didn\'t allow it. Move the map instead.' : 'Your phone couldn\'t find you. Move the map instead.'),
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  }
+
   function openGroup(pins) {
+    if (placing) return;
     const spread = pins.some(p => P.metres(p, pins[0]) > 25);
     if (spread && map.getZoom() < map.getMaxZoom()) {
       picked = crowd = null;
@@ -594,6 +713,7 @@
     document.documentElement.classList.add('tmap-on');
     if (pos === 'up') pos = 'half';
     listed = '';
+    if (placing) { placing = null; pos = 'half'; }
     read();
     drawTabs(); drawList();
     els.shut.focus({ preventScroll: true });

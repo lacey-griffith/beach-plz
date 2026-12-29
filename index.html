@@ -4385,6 +4385,9 @@ const STAY_ROWS = [
 const MAX_STAYS = 4;
 // Whoever gets to it first pastes the listing link; after that it just stays.
 const STAY_FIELDS = ['name', ...STAY_ROWS.map(r => r[0]), 'link'];
+// Where the map marks it. Not lat and lng: those also feed the drive-time
+// look-up, which would send where the family is staying to another company.
+const STAY_PIN = ['pinLat', 'pinLng'];
 const stayKey = (i, f) => (i === 0 ? f : `${f}_${i + 1}`);
 // The booking link stays folded behind its button: it is long, and rarely needed.
 const _linkShown = new Set();
@@ -4557,8 +4560,8 @@ function dropStay(i) {
   // Shuffle the places after it down, so there is never a gap in the middle.
   const n = stayCount();
   for (let j = i; j < n - 1; j++)
-    STAY_FIELDS.forEach(f => { state.condoInfo[stayKey(j, f)] = stayVal(j + 1, f); });
-  STAY_FIELDS.forEach(f => { delete state.condoInfo[stayKey(n - 1, f)]; });
+    [...STAY_FIELDS, ...STAY_PIN].forEach(f => { state.condoInfo[stayKey(j, f)] = stayVal(j + 1, f); });
+  [...STAY_FIELDS, ...STAY_PIN].forEach(f => { delete state.condoInfo[stayKey(n - 1, f)]; });
   state.condoInfo.stayCount = Math.max(1, n - 1);
   _staysBuilt = '';
   saveBin();
@@ -4589,9 +4592,14 @@ function condoDetailsText() {
 // agrees with us fixes both halves.
 const _pendingCondo = new Set();
 function saveCondoField(field, value) {
+  const was = state.condoInfo[field];
   // A booking link keeps its encoding; everything else is plain text.
   state.condoInfo[field] = /^link(_\d+)?$/.test(field) ? value : tidyCondoValue(value);
   _pendingCondo.add(field);
+  // Another address is another house, so the marker on the map comes off.
+  const moved = /^address(_\d+)?$/.exec(field);
+  if (moved && was && BeachPlaces.street(was) !== BeachPlaces.street(state.condoInfo[field]))
+    STAY_PIN.forEach(f => { const k = f + (moved[1] || ''); if (state.condoInfo[k]) { state.condoInfo[k] = ''; _pendingCondo.add(k); } });
   saveBin();
   // So the Maps and listing links follow what was just typed. The field has
   // blurred by now (that is what fired this), so nothing is yanked mid-edit.
@@ -5443,7 +5451,18 @@ BeachMap.setup({
   items: mapItems,
   trip: () => ({ actsKey: tripActsKey(_activeTrip), location: _activeTrip.location }),
   flights: () => (_fullRecord && Array.isArray(_fullRecord.flights) ? _fullRecord.flights : []).filter(f => f && f.date).length,
-  directions: it => directionsUrl({}, getAct(it.id) || it),
+  directions: it => it.stay
+    ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(condoAddressText(it.i) || `${it.lat},${it.lng}`)}`
+    : directionsUrl({}, getAct(it.id) || it),
+  // Where the family is staying, once there is an address or a marker.
+  stays: () => Array.from({ length: stayCount() }, (_, i) => ({
+    id: `stay-${i}`, i, name: stayVal(i, 'name').trim() || (stayCount() > 1 ? `Place ${i + 1}` : 'Our stay'),
+    lat: stayVal(i, 'pinLat'), lng: stayVal(i, 'pinLng'),
+  })).filter(x => condoAddressText(x.i) || x.lat),
+  placeStay: (i, lat, lng) => {
+    [['pinLat', lat], ['pinLng', lng]].forEach(([f, v]) => { const k = stayKey(i, f); state.condoInfo[k] = v; _pendingCondo.add(k); });
+    saveBin();
+  },
   openEvent: (actId, at) => {
     const stop = findStop(at.dayId, at.slot, actId);
     const entry = stop && state.placed[stop.dayId] && state.placed[stop.dayId][stop.slot];
