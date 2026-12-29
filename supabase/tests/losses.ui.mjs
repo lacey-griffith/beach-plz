@@ -25,6 +25,14 @@ ok((await truth()).stay_secrets.find(s => s.id === '2').door_code === '' && awai
 await sync(a); await a.evaluate(() => { const i = 1; (window.removeStay || window.dropStay)(i); }).catch(async () => { await a.locator('[data-drop-stay="1"]').first().click(); }); await a.waitForTimeout(700); await saved(a); await sync(c); await c.evaluate(() => { state.dayNotes.tue2 = 'hi again'; return saveBin(); }); await saved(c);
 { const s = await truth(); ok(!s.stays.some(x => x.id === '2') && !s.stay_secrets.some(x => x.id === '2') && await c.evaluate(() => stayCount()) === 1, 'a house that was removed stays removed', [s.stays, await c.evaluate(() => stayCount())]); }
 
+section('The map pin and an idea set aside twice');
+await sync(a); await a.evaluate(() => { [['pinLat', 21.5], ['pinLng', -158.1]].forEach(([k, v]) => { state.condoInfo[k] = v; _pendingCondo.add(k); }); return saveBin(); }); await saved(a); await sync(c);
+ok(await c.evaluate(() => state.condoInfo.pinLat === 21.5 && state.condoInfo.pinLng === -158.1), 'a pin somebody set is on the other phone', await c.evaluate(() => [state.condoInfo.pinLat, state.condoInfo.pinLng]));
+await a.evaluate(() => { ['pinLat', 'pinLng'].forEach(k => { state.condoInfo[k] = ''; _pendingCondo.add(k); }); return saveBin(); }); await saved(a); await sync(c);
+ok(!(await c.evaluate(() => state.condoInfo.pinLat)) && (await truth()).stays.find(x => x.id === '1').pin_lat === null, 'and gone from it when it is taken off');
+await a.evaluate(() => { state.shelved['hi-pcc'] = { span: 3, who: 'ana', attendees: ['ana'], from: 'mon1', fromSlot: 2, meal: 'lunch', earlier: [{ span: 2, who: 'ben', attendees: ['ben'], from: 'tue2', fromSlot: 4 }] }; return saveBin(); }); await saved(a); await sync(c);
+ok(await c.evaluate(() => { const s = shelfSetsIn(state.shelved, 'hi-pcc'); return s.length === 2 && s[0].meal === 'lunch' && s[1].who === 'ben'; }), 'both sets of an idea taken off two days arrive'); await a.evaluate(() => { delete state.shelved['hi-pcc']; return saveBin(); }); await saved(a);
+
 section('Two people, one time');
 await send(a, [...(await truth()).stops.filter(s => s.day === '2027-03-04').map(s => ({ t: 'stop', id: s.id, del: true })), stop('t9', 'custom-t9', '2027-03-04', 540), stop('t10', 'custom-t10', '2027-03-04', 600), stop('t11', 'custom-t11', '2027-03-04', 660)]); await sync(a); await sync(c);
 await a.evaluate(() => { state.customActs.push({ id: 'custom-a8', name: 'Ana early', e: '', type: 'custom', dur: 2, cost: 0, cl: [], n: '', isCustom: true }); placeAct('thu4', 0, 'custom-a8'); return saveBin(); }); await saved(a);

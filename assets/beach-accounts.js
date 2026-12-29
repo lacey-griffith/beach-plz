@@ -333,7 +333,7 @@
     document.documentElement.classList.toggle('bp-crew', r === 'crew' || r === 'read_only');
   }
   const css = document.createElement('style');
-  css.textContent = '.bp-crew [onclick="openTripSettings()"]{display:none!important}.bp-look .cb-row:has(input[id$="_doorCode"]),.bp-look .cb-row:has(input[id$="_wifi"]),.bp-look .cb-row:has(input[id$="_wifiPw"]),.bp-look .cb-addstay,.bp-look .cb-stay-drop,.bp-look .ac-add,.bp-look .ac-del,.bp-look #fab,.bp-look .cc-add,.bp-look .tw-add,.bp-look .dinner-add,.bp-look #condoAddStay{display:none!important}.bp-look .cb-row input,.bp-look .cb-stay-name{pointer-events:none}';
+  css.textContent = '.bp-crew [onclick="openTripSettings()"]{display:none!important}.bp-look .st-chip:has([id$="_doorCode"]),.bp-look .st-chip:has([id$="_wifi"]),.bp-look .st-chip:has([id$="_wifiPw"]),.bp-look [data-drop-stay],.bp-look [data-add-link],.bp-look .jelly-add-all,.bp-look .ac-add,.bp-look .ac-del,.bp-look #fab,.bp-look .cc-add,.bp-look .tw-add,.bp-look .dinner-add,.bp-look #condoAddStay{display:none!important}.bp-look .cb-stay textarea{pointer-events:none}';
   document.head.appendChild(css);
   dress();
   document.addEventListener('DOMContentLoaded', () => {
@@ -348,7 +348,7 @@
     if (typeof window.reloadForNewDates === 'function') { const was = window.reloadForNewDates; window.reloadForNewDates = () => { try { const t = A.trips().find(x => D.tripId(x) === get(ACTIVE)), k = 'bp_dates ' + (t ? t.slug + t.start_date + t.end_date : ''); if (sessionStorage.getItem(k) > Date.now() - 60000) return; sessionStorage.setItem(k, Date.now()); } catch (e) { return; } was(); }; }
     ['saveBin', 'saveRecord'].forEach(fn => {
       const save = window[fn];
-      if (typeof save === 'function') window[fn] = function (patch) { try { if (fn === 'saveBin') { name(state.placed); Object.values(state.shelved || {}).forEach(x => { if (x) delete x.sid; }); } D.tidy(fn === 'saveBin' ? state : patch); } catch (e) { /* save it as it is */ } return save.apply(this, arguments); };
+      if (typeof save === 'function') window[fn] = function (patch) { try { if (fn === 'saveBin') { name(state.placed); Object.values(state.shelved || {}).forEach(x => { if (x) [x].concat(Array.isArray(x.earlier) ? x.earlier : []).forEach(y => { if (y) delete y.sid; }); }); } D.tidy(fn === 'saveBin' ? state : patch); } catch (e) { /* save it as it is */ } return save.apply(this, arguments); };
     });
     // Invites are made on the trips page now, one per person.
     const box = document.getElementById('tsInviteState');

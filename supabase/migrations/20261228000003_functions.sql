@@ -228,7 +228,7 @@ begin
     when 'item' then v_tbl := 'list_items'; v_patch := array['extra'];
       v_cols := array['list','day','meal','for_whom','section','body','checked','position','extra'];
     when 'stay' then v_tbl := 'stays';
-      v_cols := array['name','address','link','check_in','check_out','lat','lng'];
+      v_cols := array['name','address','link','check_in','check_out','lat','lng','pin_lat','pin_lng'];
     when 'secret' then v_tbl := 'stay_secrets';
       v_cols := array['door_code','wifi','wifi_pw','notes'];
 

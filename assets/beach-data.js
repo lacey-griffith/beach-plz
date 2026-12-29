@@ -109,7 +109,7 @@
 
   // ── Rows -> record ───────────────────────────────────────────────────────
   const STAY = [['name', 'stay', 'name'], ['address', 'stay', 'address'], ['link', 'stay', 'link'], ['checkIn', 'stay', 'check_in'], ['checkOut', 'stay', 'check_out'],
-    ['lat', 'stay', 'lat'], ['lng', 'stay', 'lng'], ['doorCode', 'secret', 'door_code'], ['wifi', 'secret', 'wifi'], ['wifiPw', 'secret', 'wifi_pw'], ['notes', 'secret', 'notes']];
+    ['lat', 'stay', 'lat'], ['lng', 'stay', 'lng'], ['pinLat', 'stay', 'pin_lat'], ['pinLng', 'stay', 'pin_lng'], ['doorCode', 'secret', 'door_code'], ['wifi', 'secret', 'wifi'], ['wifiPw', 'secret', 'wifi_pw'], ['notes', 'secret', 'notes']];
   const stayKey = (i, f) => (i === 1 ? f : `${f}_${i}`);
   const tripId = t => t.legacy_id || t.slug;
 
@@ -446,7 +446,7 @@
         if (k === 'stayCount' || eq(b[k], s[k]) || (!text(b[k]) && !text(s[k]))) return;
         const m = /^([A-Za-z]+)(?:_([234]))?$/.exec(k), f = m && STAY.find(x => x[0] === m[1]);
         if (!f) { other[k] = s[k] === undefined ? null : s[k]; return; }
-        const num = f[0] === 'lat' || f[0] === 'lng';
+        const num = /^(lat|lng|pinLat|pinLng)$/.test(f[0]);
         put(f[1], Number(m[2] || 1), f[2], num ? (isFinite(s[k]) && s[k] !== null && s[k] !== '' ? Number(s[k]) : null) : f[0] === 'link' ? linkToSave(s[k]) : text(s[k]));
       });
       const nb = Number(b.stayCount) || 1, ns = Math.min(4, Number(s.stayCount) || 1);

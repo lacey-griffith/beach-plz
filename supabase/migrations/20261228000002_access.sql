@@ -132,8 +132,8 @@ grant insert (trip_id, id, flight_date, from_place, to_place, num, departs, arri
 grant insert (trip_id, id, list, day, meal, for_whom, section, body, checked, position, extra, deleted_at),
       update (list, day, meal, for_whom, section, body, checked, position, extra, deleted_at)
   on public.list_items to authenticated;
-grant insert (trip_id, id, name, address, link, check_in, check_out, lat, lng, deleted_at),
-      update (name, address, link, check_in, check_out, lat, lng, deleted_at)
+grant insert (trip_id, id, name, address, link, check_in, check_out, lat, lng, pin_lat, pin_lng, deleted_at),
+      update (name, address, link, check_in, check_out, lat, lng, pin_lat, pin_lng, deleted_at)
   on public.stays to authenticated;
 grant insert (trip_id, id, door_code, wifi, wifi_pw, notes, deleted_at),
       update (door_code, wifi, wifi_pw, notes, deleted_at)

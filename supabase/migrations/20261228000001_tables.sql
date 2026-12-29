@@ -250,6 +250,8 @@ create table public.stays (
   check_in    text not null default '' check (length(check_in) <= 200),
   check_out   text not null default '' check (length(check_out) <= 200),
   lat         double precision, lng double precision,
+  -- Where somebody put the pin on the map, when the address alone is not enough.
+  pin_lat     double precision, pin_lng double precision,
   created_by  uuid, created_at timestamptz not null default now(),
   updated_by  uuid, updated_at timestamptz not null default now(),
   deleted_at  timestamptz,
