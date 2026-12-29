@@ -649,56 +649,75 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .cb-kicker { font-size: 10px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; opacity: .82; }
 .cb-copy { margin-left: auto; border: 1.5px solid rgba(255,255,255,.4); background: rgba(255,255,255,.14); color: #fff; font-family: var(--font-body); font-size: 11px; font-weight: 800; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
 .cb-copy:hover { background: rgba(255,255,255,.26); }
-.cb-grid { display: grid; gap: 6px; }
-.cb-row { display: flex; align-items: center; gap: 10px; }
-.cb-label { flex: 0 0 82px; font-size: 10.5px; font-weight: 850; letter-spacing: .05em; text-transform: uppercase; opacity: .78; }
-.cb-row input { flex: 1 1 auto; min-width: 0; padding: 8px 11px; border-radius: 10px; border: none; background: rgba(255,255,255,.17); color: #fff; font-family: var(--font-body); font-size: 14px; font-weight: 800; letter-spacing: .01em; }
-.cb-row input::placeholder { color: rgba(255,255,255,.55); font-weight: 600; font-size: 13px; letter-spacing: 0; }
-.cb-row input:focus { outline: 2px solid rgba(255,255,255,.6); background: rgba(255,255,255,.26); }
-.cb-maplink { display: inline-block; margin-top: 10px; color: #fff; font-size: 11.5px; font-weight: 800; text-decoration: none; opacity: .9; }
-.cb-maplink:hover { text-decoration: underline; }
-/* Two places to stay on this trip, so the card holds a block per place. */
-.cb-stay + .cb-stay { margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(255,255,255,.22); }
-.cb-stay-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
-.cb-stay-name { flex: 1 1 auto; min-width: 0; padding: 3px 7px; margin-left: -7px; border: none; border-radius: 7px;
-  background: transparent; color: #fff; font-family: var(--font-head, inherit); font-size: 12.5px;
-  font-weight: 850; letter-spacing: .06em; text-transform: uppercase; }
-.cb-stay-name::placeholder { color: rgba(255,255,255,.5); font-weight: 700; }
-.cb-stay-name:focus { outline: 2px solid rgba(255,255,255,.6); background: rgba(255,255,255,.2); }
-.cb-stay-drop { flex: 0 0 auto; border: none; background: transparent; color: rgba(255,255,255,.72);
-  font-size: 15px; line-height: 1; cursor: pointer; padding: 6px 8px; border-radius: 8px; }
-.cb-stay-drop:hover { background: rgba(255,255,255,.18); color: #fff; }
-/* Every link on the card shares one line: three stacked links cost the card
-   two extra rows of height for nothing. */
-.cb-stay-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 9px; }
-.cb-stay-links > * { margin-top: 0; }
-.cb-stay-links:empty { display: none; }
-.cb-addstay { border: none; background: transparent; color: #fff;
-  font: inherit; font-size: 11.5px; font-weight: 800; padding: 4px 0; cursor: pointer;
-  opacity: .78; text-decoration: underline; text-underline-offset: 3px; }
-.cb-addstay:hover { opacity: 1; }
+/* Each place: its name with the door code beside it, the address with its
+   buttons, then the network and its password side by side. Icons stand in for
+   the labels, and a box moves to the next line when the words need the room. */
+#condoStays { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 14px 28px; }
+.st-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.st-line + .st-line { margin-top: 5px; }
+.st-addr { flex-wrap: nowrap; }
+.st-name { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.st-chip { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; max-width: 100%; min-height: 32px;
+  box-sizing: border-box; padding-left: 7px; border: 1px solid transparent; border-radius: 9px; background: rgba(255,255,255,.17); background-clip: border-box; }
+.st-chip:not(.has) { flex-grow: 0; padding-right: 3px; border-color: rgba(255,255,255,.42); background: transparent; }
+.st-head .st-chip { flex-grow: 0; }
+.st-field { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; cursor: text; }
+.st-ico { flex: none; width: 15px; height: 15px; opacity: .9; }
+/* A box that is always as big as its words. The ::after holds the same text,
+   unseen, and gives the box its size; the textarea lies on top of it. Nothing is
+   measured, so it is right even when the card is drawn while folded away.
+   The two must keep the same font and wrapping, or the last line gets cut off:
+   that is what the !important is for, against rules aimed at every textarea. */
+.st-grow { position: relative; display: block; flex: 1 1 auto; min-width: 36px; border-radius: 7px;
+  font-family: var(--font-body); font-size: 14px; font-weight: 700; line-height: 1.3; letter-spacing: 0;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.st-grow::after { content: attr(data-v) ' '; display: block; visibility: hidden; padding: 3px 4px 3px 3px; }
+.st-grow textarea { position: absolute; top: 0; left: 0; width: 100%; height: 100%; margin: 0; padding: 3px; border: none;
+  border-radius: 7px; background: transparent; color: #fff; font: inherit; font-size: inherit !important; letter-spacing: inherit;
+  resize: none; overflow: hidden; -webkit-appearance: none; appearance: none; }
+.st-grow::after, .st-grow textarea { box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; text-align: left; }
+/* iPhones add 3px of their own inside each side of a textarea. */
+@supports (-webkit-touch-callout: none) { .st-grow textarea { padding-left: 0; padding-right: 0; } }
+.st-grow textarea::placeholder { color: rgba(255,255,255,.9); opacity: 1; }
+.st-grow textarea:focus { outline: 2px solid rgba(255,255,255,.75); background: rgba(255,255,255,.18); }
+.st-name .st-grow { flex: 0 1 auto; font-family: var(--font-heading); font-size: 16px; line-height: 1.2; }
+.st-btn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; box-sizing: border-box; padding: 0; border: none; border-radius: 9px; background: transparent; color: #fff;
+  font-family: var(--font-body); font-size: 12.5px; font-weight: 800; text-decoration: none; cursor: pointer; }
+.st-btn svg { width: 16px; height: 16px; }
+.st-btn::before { content: ''; position: absolute; top: -3px; right: 0; bottom: -3px; left: 0; }   /* the tap reaches into the gap */
+.st-btn:hover { background: rgba(255,255,255,.2); }
+.st-btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.st-addr .st-btn { background: rgba(255,255,255,.17); }
+.st-addr .st-btn:hover, .st-addr .st-btn[aria-expanded="true"] { background: rgba(255,255,255,.34); }
+.st-chip .st-copy { width: 28px; }
+.st-name .st-btn { opacity: .8; }
+.st-name .st-btn svg { width: 13px; height: 13px; }
+.st-btn.st-open { width: auto; padding: 0 10px; text-decoration: underline; text-underline-offset: 3px; }
+.st-btn.done, .st-addr .st-btn.done { background: rgba(255,255,255,.92); color: var(--teal); }
+.st-btn .ok, .st-btn.done .cp { display: none; }
+.st-btn.done .ok { display: block; }
+.st-chip:not(.has) .st-copy, .st-addr:not(.has) .st-copy { display: none; }
+.st-url { flex: 1 1 100%; }
+.cb-add { padding-left: 9px; padding-right: 9px; }
 @media (max-width: 767px) {
-  .condo-banner { padding: 9px 14px 8px; }
-  .cb-label { flex-basis: 72px; font-size: 10px; }
-  .cb-row input { padding: 5px 10px; font-size: 13.5px; }
-  .cb-grid { gap: 4px; }
+  .condo-banner { padding: 9px 12px 11px; }
   .cb-head { margin-bottom: 6px; }
-  .cb-copy { padding: 4px 11px; }
-  .cb-addstay { font-size: 11px; }
-  .cb-stay-links { margin-top: 5px; gap: 2px 12px; }
-  .cb-stay + .cb-stay { margin-top: 8px; padding-top: 8px; }
+  .cb-copy { padding: 4px 10px; }
+  .cb-add { padding-left: 9px; padding-right: 9px; }
+  #condoStays { gap: 9px; }
+  .cb-stay + .cb-stay { padding-top: 8px; border-top: 1px solid rgba(255,255,255,.22); }
 }
-@media print { .cb-copy, .cb-one { display: none; } }
+@media (max-width: 359px) { .cb-share span { display: none; } }
+/* An iPhone zooms the page in on a box with text smaller than 16px. */
+@media (pointer: coarse) {
+  .st-grow:focus-within { font-size: 16px; }
+}
+@media print { .cb-copy, .st-btn { display: none; } }
 .cb-head .cb-copy + .cb-copy { margin-left: 0; }
 .cb-head { gap: 8px; }
 .cb-share { display: inline-flex; align-items: center; gap: 5px; }
-/* One per row, so the address can be copied without the door code and the
-   password without the address. */
-.cb-one { flex: 0 0 auto; min-width: 46px; border: none; background: rgba(255,255,255,.17); color: #fff; font-family: var(--font-body); font-size: 10.5px; font-weight: 800; padding: 9px 10px; border-radius: 10px; cursor: pointer; }
-.cb-one:hover { background: rgba(255,255,255,.3); }
-.cb-one.done { background: rgba(255,255,255,.92); color: var(--teal); }
 @media (max-width: 767px) {
-  .cb-one { padding: 6px 9px; }
   /* The day tabs sat flush against the last banner on a phone. */
   .info-banners { margin-bottom: 16px; }
 }
@@ -1253,12 +1272,12 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       <div class="cb-head">
         <div class="cb-kicker">Where we're staying</div>
         <button type="button" class="cb-copy" id="condoCopyBtn" title="Copy all of these details as text">Copy all</button>
-        <button type="button" class="cb-copy cb-share" id="condoShareBtn" title="Share these details as a picture">
+        <button type="button" class="cb-copy cb-share" id="condoShareBtn" title="Share these details as a picture" aria-label="Share as a picture">
           <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
-          Share</button>
+          <span>Share</span></button>
+        <button type="button" class="cb-copy cb-add" id="condoAddStay" title="Add another place" aria-label="Add another place">+</button>
       </div>
       <div id="condoStays"></div>
-      <button type="button" class="cb-addstay" id="condoAddStay">+ Add another place</button>
     </div>
     <div class="info-banner safety-banner">
       <div class="sb-title">🩹 Beach Safety</div>
@@ -4344,18 +4363,18 @@ function renderAll() {
 // saved has to move; later ones are suffixed. Flat keys, not nested ones,
 // because the save guard below works a field at a time.
 const STAY_ROWS = [
-  ['address',  'Address',   'Add the address'],
-  ['doorCode', 'Door code', 'Add the door code'],
-  ['wifi',     'WiFi',      'Add the network'],
-  ['wifiPw',   'Password',  'Add the password'],
+  ['address',  'Address',       '+ Address'],
+  ['doorCode', 'Door code',     '+ Door code'],
+  ['wifi',     'WiFi network',  '+ WiFi'],
+  ['wifiPw',   'WiFi password', '+ WiFi password'],
 ];
 const MAX_STAYS = 4;
 // Whoever gets to it first pastes the listing link; after that it just stays.
 const STAY_FIELDS = ['name', ...STAY_ROWS.map(r => r[0]), 'link'];
 const stayKey = (i, f) => (i === 0 ? f : `${f}_${i + 1}`);
-// Whoever asked to add a link on this visit; once one is saved it shows anyway.
+// The booking link stays folded behind its button: it is long, and rarely needed.
 const _linkShown = new Set();
-const showLink = i => _linkShown.has(i) || !!stayVal(i, 'link');
+const showLink = i => _linkShown.has(i);
 const stayVal = (i, f) => (state.condoInfo || {})[stayKey(i, f)] || '';
 function stayCount() {
   const n = Number((state.condoInfo || {}).stayCount) || 1;
@@ -4380,6 +4399,27 @@ function condoAddressText(i) {
   return stayVal(i || 0, 'address') || (i ? '' : (_activeTrip.address || ''));
 }
 
+const stIcon = (d, cls = 'st-ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ST_ICONS = {
+  doorCode: '<path d="M4 21h16"/><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M14 12h.01"/>',
+  wifi:     '<path d="M2 9a15 15 0 0 1 20 0"/><path d="M5.5 12.8a10 10 0 0 1 13 0"/><path d="M9 16.5a5 5 0 0 1 6 0"/><path d="M12 20h.01"/>',
+  wifiPw:   '<circle cx="8" cy="15" r="5"/><path d="M11.6 11.4L20 3"/><path d="M16 7l3 3"/>',
+  link:     '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/>',
+  map:      '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/>',
+  copy:     '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  ok:       '<path d="M4 12.5l5 5L20 6.5"/>',
+  drop:     '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+// The words in a box, and the hidden copy of them that gives the box its size.
+function fitStay(el) {
+  const v = el.value;
+  el.parentNode.dataset.v = v || el.placeholder;
+  const box = el.closest('.st-chip, .st-name, .st-addr');
+  if (box) box.classList.toggle('has', !!v.trim());
+}
+// These boxes wrap, but each still holds one line of text, as it always has.
+const oneLine = v => String(v).replace(/\r\n|\r|\n/g, ' ');
+
 let _staysBuilt = '';
 function buildStays() {
   const wrap = document.getElementById('condoStays');
@@ -4388,28 +4428,26 @@ function buildStays() {
   const sig = n + ':' + Array.from({ length: n }, (_, i) => showLink(i) ? 1 : 0).join('');
   if (_staysBuilt === sig) return;   // rebuilding would steal focus mid-typing
   _staysBuilt = sig;
-  // "+ Add another place" rides in the last place's row of links. Lift it out
-  // first, or rebuilding the places would throw it away with them.
-  const addBtn = document.getElementById('condoAddStay');
-  if (addBtn) addBtn.remove();
+  const box = (i, f, label, ph) => `<span class="st-grow" data-v="${ph}"><textarea id="condo_${i}_${f}" rows="1" placeholder="${ph}" aria-label="${label}" autocomplete="off" spellcheck="false"${f === 'name' || f === 'address' ? '' : ' autocapitalize="off" autocorrect="off"'}${f === 'link' ? ' inputmode="url"' : ''}></textarea></span>`;
+  const copyBtn = (i, f, label) => `<button type="button" class="st-btn st-copy" data-copy="condo_${i}_${f}" data-what="${label.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()).replace(/^wiFi/, 'WiFi')}" title="Copy">${stIcon(ST_ICONS.copy, 'cp')}${stIcon(ST_ICONS.ok, 'ok')}</button>`;
+  const chip = (i, [f, label, ph]) => `<div class="st-chip" title="${label}"><label class="st-field">${stIcon(ST_ICONS[f])}${box(i, f, label, ph)}</label>${copyBtn(i, f, label)}</div>`;
   wrap.innerHTML = Array.from({ length: n }, (_, i) => `
-    <div class="cb-stay" data-stay="${i}">
-      ${n > 1 ? `<div class="cb-stay-head">
-        <input type="text" class="cb-stay-name" id="condo_${i}_name"
-               placeholder="Place ${i + 1}" aria-label="Name for place ${i + 1}">
-        ${i > 0 ? `<button type="button" class="cb-stay-drop" data-drop-stay="${i}" title="Remove this place" aria-label="Remove place ${i + 1}">\u00d7</button>` : ''}
+    <div class="cb-stay" data-stay="${i}" role="group" aria-label="Place ${i + 1}">
+      ${n > 1 ? `<div class="st-line st-head">
+        <div class="st-name">${box(i, 'name', `Name for place ${i + 1}`, `Place ${i + 1}`)}
+          ${i > 0 ? `<button type="button" class="st-btn" data-drop-stay="${i}" title="Remove this place" aria-label="Remove place ${i + 1}">${stIcon(ST_ICONS.drop, '')}</button>` : ''}</div>
+        ${chip(i, STAY_ROWS[1])}
       </div>` : ''}
-      <div class="cb-grid">
-        ${STAY_ROWS.map(([f, label, ph]) => `
-        <label class="cb-row"><span class="cb-label">${label}</span>
-          <input type="text" id="condo_${i}_${f}" placeholder="${ph}"><button type="button" class="cb-one" data-copy="condo_${i}_${f}" data-what="${label.toLowerCase()}" aria-label="Copy the ${label.toLowerCase()}">Copy</button></label>`).join('')}
-        ${showLink(i) ? `<label class="cb-row"><span class="cb-label">Listing</span>
-          <input type="url" id="condo_${i}_link" placeholder="Paste the booking link"></label>` : ''}
+      <div class="st-line st-addr">
+        ${box(i, 'address', 'Address', STAY_ROWS[0][2])}
+        <a class="st-btn" id="condo_${i}_map" href="#" target="_blank" rel="noopener" title="Open in Maps" aria-label="Open in Maps" style="display:none">${stIcon(ST_ICONS.map, '')}</a>
+        <button type="button" class="st-btn" data-add-link="${i}" title="Booking link" aria-label="Booking link" aria-expanded="${showLink(i)}">${stIcon(ST_ICONS.link, '')}</button>
+        ${copyBtn(i, 'address', 'Address')}
       </div>
-      <div class="cb-stay-links">
-        <a class="cb-maplink" id="condo_${i}_map" href="#" target="_blank" rel="noopener" style="display:none">Open in Maps \u2192</a>
-        <a class="cb-maplink" id="condo_${i}_listing" href="#" target="_blank" rel="noopener" style="display:none">Open the listing \u2192</a>
-        ${showLink(i) ? '' : `<button type="button" class="cb-addstay" data-add-link="${i}">+ Booking link</button>`}
+      ${showLink(i) ? `<div class="st-line"><div class="st-chip st-url">${box(i, 'link', 'Booking link', 'Paste the booking link')}
+        <a class="st-btn st-open" id="condo_${i}_listing" href="#" target="_blank" rel="noopener" style="display:none">Open</a></div></div>` : ''}
+      <div class="st-line">
+        ${STAY_ROWS.slice(n > 1 ? 2 : 1).map(row => chip(i, row)).join('')}
       </div>
     </div>`).join('');
   wrap.querySelectorAll('[data-drop-stay]').forEach(btn => {
@@ -4418,25 +4456,38 @@ function buildStays() {
   wrap.querySelectorAll('[data-add-link]').forEach(btn => {
     btn.addEventListener('click', () => {
       const i = Number(btn.dataset.addLink);
-      _linkShown.add(i);
+      if (!_linkShown.delete(i)) _linkShown.add(i);
       _staysBuilt = '';
       renderCondoCard();
       const el = document.getElementById(`condo_${i}_link`);
-      if (el) el.focus();
+      if (el && !el.value) el.focus();
     });
   });
-  wrap.querySelectorAll('.cb-one').forEach(btn => {
-    btn.addEventListener('click', async e => {
-      // The button sits inside the row's <label>; without this the click also
-      // focuses the input and opens the keyboard.
-      e.preventDefault();
+  wrap.querySelectorAll('textarea').forEach(el => {
+    el.addEventListener('input', () => {
+      if (/[\r\n]/.test(el.value)) {
+        const at = oneLine(el.value.slice(0, el.selectionStart)).length;
+        el.value = oneLine(el.value);
+        el.setSelectionRange(at, at);
+      }
+      fitStay(el);
+    });
+    // Return finishes, as it does in a one-line box.
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); el.blur(); }
+    });
+  });
+  wrap.querySelectorAll('.st-copy').forEach(btn => {
+    const say = done => btn.setAttribute('aria-label', `${done ? 'Copied' : 'Copy'} the ${btn.dataset.what}`);
+    say(false);
+    btn.addEventListener('click', async () => {
       const input = document.getElementById(btn.dataset.copy);
       const val = (input && input.value || '').trim();
       if (!val) { toast(`No ${btn.dataset.what} to copy yet`, 'w'); return; }
       try {
         await navigator.clipboard.writeText(val);
-        btn.classList.add('done'); btn.textContent = '\u2713';
-        setTimeout(() => { btn.classList.remove('done'); btn.textContent = 'Copy'; }, 1600);
+        btn.classList.add('done'); say(true);
+        setTimeout(() => { btn.classList.remove('done'); say(false); }, 1600);
       } catch {
         toast('Couldn\u2019t copy \u2014 press and hold the text instead', 'e');
       }
@@ -4444,11 +4495,8 @@ function buildStays() {
   });
   // The inputs are new elements, so they need their listeners back.
   wireCondoFields();
-  if (addBtn) {
-    addBtn.style.display = n >= MAX_STAYS ? 'none' : '';
-    const lastLinks = wrap.querySelector('.cb-stay:last-child .cb-stay-links');
-    (lastLinks || wrap).appendChild(addBtn);
-  }
+  const addBtn = document.getElementById('condoAddStay');
+  if (addBtn) addBtn.style.display = n >= MAX_STAYS ? 'none' : '';
 }
 
 function renderCondoCard() {
@@ -4460,7 +4508,8 @@ function renderCondoCard() {
     // Port Aransas carries its address on the trip itself rather than in
     // condoInfo, so fall back to it when the first address is empty.
     if (field === 'address' && !val) val = _activeTrip.address || '';
-    el.value = val;
+    el.value = oneLine(val);
+    fitStay(el);
   });
   for (let i = 0; i < stayCount(); i++) {
     const mapEl = document.getElementById(`condo_${i}_map`);
@@ -4601,7 +4650,17 @@ function condoCardRows() {
 function wrapCanvasText(ctx, text, maxWidth) {
   const out = [];
   let line = '';
-  text.split(/\s+/).forEach(word => {
+  const wide = t => ctx.measureText(t).width > maxWidth;
+  // A long password or network name has no spaces to break at, so break it anyway.
+  const words = text.split(/\s+/).flatMap(word => {
+    const parts = [];
+    let part = '';
+    for (const ch of word) {
+      if (part && wide(part + ch)) { parts.push(part); part = ch; } else part += ch;
+    }
+    return [...parts, part];
+  });
+  words.forEach(word => {
     const next = line ? line + ' ' + word : word;
     if (line && ctx.measureText(next).width > maxWidth) { out.push(line); line = word; }
     else line = next;
@@ -4619,8 +4678,14 @@ function drawCondoCard() {
   const F = (weight, px) => `${weight} ${px}px ${font}`;
   // Measure first, so the picture is exactly as tall as what is on it.
   ctx.font = F(800, 54);
-  const laid = rows.map(r => r.head ? r : { k: r.k, lines: wrapCanvasText(ctx, r.v, INNER - 72) });
-  const rowH = r => r.head ? 74 : 86 + r.lines.length * 68 + 34;
+  const laid = rows.map(r => {
+    if (!r.head) return { k: r.k, lines: wrapCanvasText(ctx, r.v, INNER - 72) };
+    ctx.font = F(800, 40);
+    const head = wrapCanvasText(ctx, r.head.toUpperCase(), INNER - 12);
+    ctx.font = F(800, 54);
+    return { head };
+  });
+  const rowH = r => r.head ? 24 + r.head.length * 50 : 86 + r.lines.length * 68 + 34;
   const H = 330 + laid.reduce((n, r) => n + rowH(r) + 26, 0) + 130;
   cv.width = W; cv.height = H;
 
@@ -4653,7 +4718,7 @@ function drawCondoCard() {
     if (r.head) {
       ctx.fillStyle = '#fff';
       ctx.font = F(800, 40);
-      ctx.fillText(wrapCanvasText(ctx, r.head.toUpperCase(), INNER)[0], PAD + 6, y + 56);
+      r.head.forEach((line, i) => ctx.fillText(line, PAD + 6, y + 56 + i * 50));
       y += h + 26;
       return;
     }
