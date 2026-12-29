@@ -84,6 +84,11 @@
 })(window);
 </script>
 <script src="assets/fresh.js"></script>
+<script src="assets/refresh.js"></script>
+<link rel="stylesheet" href="assets/refresh.css">
+<script src="assets/places.js"></script>
+<script src="assets/tripmap.js"></script>
+<link rel="stylesheet" href="assets/tripmap.css">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -132,6 +137,7 @@ body {
 .hdr { background: linear-gradient(135deg, var(--ocean-d), var(--ocean), var(--ocean-l)); color: #fff; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; position: relative; z-index: 2; overflow: hidden; flex-shrink: 0; }
 .hdr::before { content: ''; position: absolute; top: -30px; right: -20px; width: 120px; height: 120px; background: rgba(255,255,255,.06); border-radius: 50%; pointer-events: none; }
 .hdr h1 { font-family: var(--font-heading); font-size: 19px; display: flex; align-items: center; gap: 6px; }
+.hdr-left { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
 .hdr .sub { font-size: 9px; opacity: .75; letter-spacing: .04em; margin-top: 2px; }
 
 /* ── WAVE ── */
@@ -285,6 +291,45 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 .cc-col-hdr .dn-caret { font-size: 9px; opacity: .8; }
 .cc-day-jump { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; border: 0; margin: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
 .cc-col-hdr:focus-within { outline: 2px solid #fff; outline-offset: -3px; }
+/* ── A BIRTHDAY ON A DAY'S HEADING (see DAY_WISHES) ──
+   Both headings are their own stacking layer, so -1 puts the confetti above the
+   heading's background and below its words, weather and jump control. */
+.day-wish { font-family: var(--font-heading); font-size: 15px; font-weight: 800; line-height: 1.15; margin-top: 3px; color: #ffe9a8; }
+.col-hdr .day-wish { font-size: 11.5px; line-height: 1.1; margin-top: 2px; color: var(--coral-d); }
+.day-confetti { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.day-confetti i { position: absolute; left: var(--x); top: var(--y); width: 6px; height: 9px; border-radius: 1.5px; background: var(--c); transform: rotate(var(--r)); }
+.day-confetti i:nth-child(3n) { width: 6px; height: 6px; border-radius: 50%; }
+.col-hdr .day-confetti i { width: 4px; height: 6px; opacity: .75; }
+.col-hdr .day-confetti i:nth-child(3n) { height: 4px; }
+.col-hdr .day-confetti i:nth-child(n+15) { display: none; }  /* a narrow column needs fewer */
+@media (prefers-reduced-motion: no-preference) {
+  .day-confetti i { top: 0; animation: dayConfetti var(--t) linear var(--d) infinite; }
+}
+.day-sparklers { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; --s1: #ffd166; --s2: #fff3cf; --stick: #b9d8d0; }
+.day-sparklers svg { position: absolute; top: 50%; left: 9%; width: 36px; height: 56px; margin-top: -30px; overflow: visible; transform: rotate(-14deg); fill: none; stroke-linecap: round; }
+.day-sparklers svg + svg { left: auto; right: 9%; transform: rotate(14deg); }
+.col-hdr .day-sparklers { --s1: #c9821f; --s2: var(--coral); --stick: #8a9a96; }
+.col-hdr .day-sparklers svg { top: 3px; left: 3px; width: 21px; height: 32px; margin-top: 0; }
+.col-hdr .day-sparklers svg + svg { left: auto; right: 3px; }
+.sp-stick { stroke: var(--stick); stroke-width: 1.6; }
+.sp-a { stroke: var(--s1); stroke-width: 1.7; }
+.sp-b { stroke: var(--s2); stroke-width: 1.4; }
+.sp-c { stroke: var(--s1); stroke-width: 2.4; }
+.sp-core { fill: var(--s2); }
+@media (prefers-reduced-motion: no-preference) {
+  .sp-a, .sp-b, .sp-c { transform-origin: 20px 20px; animation: daySparkle 1.1s ease-in-out infinite alternate; }
+  .sp-b { animation-delay: -1.1s; }
+  .sp-c { animation-duration: 1.6s; }
+  .day-sparklers svg + svg path { animation-duration: 1.3s; }
+}
+@keyframes daySparkle {
+  from { transform: scale(.72) rotate(0deg); opacity: .55; }
+  to   { transform: scale(1.08) rotate(14deg); opacity: 1; }
+}
+@keyframes dayConfetti {
+  from { transform: translateY(-12px) rotate(var(--r)); }
+  to   { transform: translateY(120px) rotate(calc(var(--r) + 540deg)); }
+}
 .cc-col-body { background: var(--col-body-grad); border-radius: 10px 10px 14px 18px / 10px 10px 16px 12px; min-height: 200px; padding: 8px 6px; backdrop-filter: blur(2px); border: 1px solid rgba(255,255,255,.4); border-top: none; }
 /* A phone has no drag-and-drop, so the column needs only enough body to read.
    Desktop keeps 200px, where the column is a drop target. */
@@ -328,6 +373,8 @@ a.cc-flight { text-decoration: none; color: inherit; padding-left: 39px; border-
 .jelly-people-list { display: flex; flex-direction: column; gap: 3px; max-height: 130px; overflow-y: auto; }
 .jelly-person-row { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800; padding: 3px 6px; border-radius: 10px; cursor: pointer; opacity: .45; transition: opacity .12s, background .12s; color: var(--text); }
 .jelly-person-row.on { opacity: 1; background: var(--sky-l); }
+.jelly-add-all { flex-shrink: 0; white-space: nowrap; min-height: 32px; border: 0; border-radius: 12px; padding: 0 10px; background: var(--ocean-d); color: #fff; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+@media (max-width: 767px) { .jelly-add-all { min-height: 44px; font-size: 13px; } }
 .jelly-person-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 .jelly-cap.del { background: linear-gradient(160deg, #F4A98F, #C9613F); }
 .jelly-cap.del .jelly-x { position: relative; width: 13px; height: 13px; }
@@ -621,59 +668,90 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .cb-kicker { font-size: 10px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; opacity: .82; }
 .cb-copy { margin-left: auto; border: 1.5px solid rgba(255,255,255,.4); background: rgba(255,255,255,.14); color: #fff; font-family: var(--font-body); font-size: 11px; font-weight: 800; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
 .cb-copy:hover { background: rgba(255,255,255,.26); }
-.cb-grid { display: grid; gap: 6px; }
-.cb-row { display: flex; align-items: center; gap: 10px; }
-.cb-label { flex: 0 0 82px; font-size: 10.5px; font-weight: 850; letter-spacing: .05em; text-transform: uppercase; opacity: .78; }
-.cb-row input { flex: 1 1 auto; min-width: 0; padding: 8px 11px; border-radius: 10px; border: none; background: rgba(255,255,255,.17); color: #fff; font-family: var(--font-body); font-size: 14px; font-weight: 800; letter-spacing: .01em; }
-.cb-row input::placeholder { color: rgba(255,255,255,.55); font-weight: 600; font-size: 13px; letter-spacing: 0; }
-.cb-row input:focus { outline: 2px solid rgba(255,255,255,.6); background: rgba(255,255,255,.26); }
-.cb-maplink { display: inline-block; margin-top: 10px; color: #fff; font-size: 11.5px; font-weight: 800; text-decoration: none; opacity: .9; }
-.cb-maplink:hover { text-decoration: underline; }
-/* Two places to stay on this trip, so the card holds a block per place. */
-.cb-stay + .cb-stay { margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(255,255,255,.22); }
-.cb-stay-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
-.cb-stay-name { flex: 1 1 auto; min-width: 0; padding: 3px 7px; margin-left: -7px; border: none; border-radius: 7px;
-  background: transparent; color: #fff; font-family: var(--font-head, inherit); font-size: 12.5px;
-  font-weight: 850; letter-spacing: .06em; text-transform: uppercase; }
-.cb-stay-name::placeholder { color: rgba(255,255,255,.5); font-weight: 700; }
-.cb-stay-name:focus { outline: 2px solid rgba(255,255,255,.6); background: rgba(255,255,255,.2); }
-.cb-stay-drop { flex: 0 0 auto; border: none; background: transparent; color: rgba(255,255,255,.72);
-  font-size: 15px; line-height: 1; cursor: pointer; padding: 6px 8px; border-radius: 8px; }
-.cb-stay-drop:hover { background: rgba(255,255,255,.18); color: #fff; }
-/* Every link on the card shares one line: three stacked links cost the card
-   two extra rows of height for nothing. */
-.cb-stay-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 9px; }
-.cb-stay-links > * { margin-top: 0; }
-.cb-stay-links:empty { display: none; }
-.cb-addstay { border: none; background: transparent; color: #fff;
-  font: inherit; font-size: 11.5px; font-weight: 800; padding: 4px 0; cursor: pointer;
-  opacity: .78; text-decoration: underline; text-underline-offset: 3px; }
-.cb-addstay:hover { opacity: 1; }
+/* Each place: its name with the door code, Maps and booking link beside it, the
+   address right across, then the network and its password side by side. Icons
+   stand in for the labels, and a box moves down when its words need the room. */
+#condoStays { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 14px 28px; }
+.st-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.st-line + .st-line { margin-top: 5px; }
+.st-addr { flex-wrap: nowrap; }
+.st-side { display: flex; align-items: center; gap: 5px; flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.st-name { display: flex; align-items: center; flex: 999 1 auto; min-width: 0; max-width: 100%; }
+.st-chip { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; max-width: 100%; min-height: 32px;
+  box-sizing: border-box; padding-left: 6px; border: 1px solid transparent; border-radius: 9px; background: rgba(255,255,255,.17); }
+.st-side .st-chip:not(.has) { margin-right: auto; }
+.st-chip:not(.has) { flex-grow: 0; padding-right: 3px; border-color: rgba(255,255,255,.42); background: transparent; }
+.st-field { display: flex; align-items: center; gap: 1px; flex: 1 1 auto; min-width: 0; cursor: text; }
+.st-ico { flex: none; width: 15px; height: 15px; opacity: .9; }
+/* A box that is always as big as its words. The ::after holds the same text,
+   unseen, and gives the box its size; the textarea lies on top of it. Nothing is
+   measured, so it is right even when the card is drawn while folded away.
+   The two must keep the same font and wrapping, or the last line gets cut off:
+   that is what the !important is for, against rules aimed at every textarea. */
+.st-grow { position: relative; display: block; flex: 1 1 auto; min-width: 36px; border-radius: 7px;
+  font-family: var(--font-body); font-size: 14px; font-weight: 700; line-height: 1.3; letter-spacing: 0;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.st-grow::after { content: attr(data-v) ' '; display: block; visibility: hidden; padding: 3px 4px 3px 3px; }
+.st-grow textarea { position: absolute; top: 0; left: 0; width: 100%; height: 100%; margin: 0; padding: 3px; border: none;
+  border-radius: 7px; background: transparent; color: #fff; font: inherit; font-size: inherit !important; letter-spacing: inherit;
+  resize: none; overflow: hidden; -webkit-appearance: none; appearance: none; }
+.st-grow::after, .st-grow textarea { box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; text-align: left; }
+/* iPhones add 3px of their own inside each side of a textarea. */
+@supports (-webkit-touch-callout: none) { .st-grow textarea { padding-left: 0; padding-right: 0; } }
+.st-grow textarea::placeholder { color: rgba(255,255,255,.9); opacity: 1; }
+.st-grow textarea:focus { outline: 2px solid rgba(255,255,255,.75); background: rgba(255,255,255,.18); }
+.st-name .st-grow { flex: 0 1 auto; font-family: var(--font-heading); font-size: 16px; line-height: 1.2; }
+.st-btn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; box-sizing: border-box; padding: 0; border: none; border-radius: 9px; background: transparent; color: #fff;
+  font-family: var(--font-body); font-size: 12.5px; font-weight: 800; text-decoration: none; cursor: pointer; }
+.st-btn svg { width: 16px; height: 16px; }
+.st-btn::before { content: ''; position: absolute; top: -3px; right: 0; bottom: -3px; left: 0; }   /* the tap reaches into the gap */
+.st-btn:hover { background: rgba(255,255,255,.2); }
+.st-btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.st-go { background: rgba(255,255,255,.17); }
+.st-go:hover, .st-go[aria-expanded="true"] { background: rgba(255,255,255,.34); }
+.st-copy { width: 26px; margin-right: 1px; }
+.st-copy::before { left: -9px; }
+.st-head + .st-addr { margin-top: 0; }
+.st-head + .st-addr .st-copy { height: 26px; }
+.st-name .st-btn { opacity: .8; }
+.st-name .st-btn svg { width: 13px; height: 13px; }
+.st-btn.st-open { width: auto; padding: 0 10px; text-decoration: underline; text-underline-offset: 3px; }
+.st-btn.done { background: rgba(255,255,255,.92); color: var(--teal); }
+.st-btn .ok, .st-btn.done .cp { display: none; }
+.st-btn.done .ok { display: block; }
+.st-chip:not(.has) .st-copy, .st-addr:not(.has) .st-copy { display: none; }
+.st-url { flex: 1 1 100%; }
+.cb-add { padding-left: 9px; padding-right: 9px; }
 @media (max-width: 767px) {
-  .condo-banner { padding: 9px 14px 8px; }
-  .cb-label { flex-basis: 72px; font-size: 10px; }
-  .cb-row input { padding: 5px 10px; font-size: 13.5px; }
-  .cb-grid { gap: 4px; }
+  .condo-banner { padding: 9px 12px 11px; }
   .cb-head { margin-bottom: 6px; }
-  .cb-copy { padding: 4px 11px; }
-  .cb-addstay { font-size: 11px; }
-  .cb-stay-links { margin-top: 5px; gap: 2px 12px; }
-  .cb-stay + .cb-stay { margin-top: 8px; padding-top: 8px; }
+  .cb-copy { padding: 4px 10px; }
+  .cb-add { padding-left: 9px; padding-right: 9px; }
+  #condoStays { gap: 9px; }
+  .cb-stay + .cb-stay { padding-top: 8px; border-top: 1px solid rgba(255,255,255,.22); }
 }
-@media print { .cb-copy, .cb-one { display: none; } }
+@media (max-width: 359px) { .cb-share span { display: none; } }
+/* An iPhone zooms the page in on a box with text smaller than 16px. */
+@media (pointer: coarse) {
+  .st-grow:focus-within { font-size: 16px; }
+}
+@media print { .cb-copy, .st-btn { display: none; } }
 .cb-head .cb-copy + .cb-copy { margin-left: 0; }
 .cb-head { gap: 8px; }
+#condoCard .cb-head { flex-wrap: nowrap; }   /* the heading wraps before the buttons do */
+.cb-kicker { flex: 0 1 auto; min-width: 0; }
+.cb-copy { flex: none; }
 .cb-share { display: inline-flex; align-items: center; gap: 5px; }
-/* One per row, so the address can be copied without the door code and the
-   password without the address. */
-.cb-one { flex: 0 0 auto; min-width: 46px; border: none; background: rgba(255,255,255,.17); color: #fff; font-family: var(--font-body); font-size: 10.5px; font-weight: 800; padding: 9px 10px; border-radius: 10px; cursor: pointer; }
-.cb-one:hover { background: rgba(255,255,255,.3); }
-.cb-one.done { background: rgba(255,255,255,.92); color: var(--teal); }
 @media (max-width: 767px) {
-  .cb-one { padding: 6px 9px; }
   /* The day tabs sat flush against the last banner on a phone. */
   .info-banners { margin-bottom: 16px; }
 }
+/* The switch that hides Beach Safety: the class sits on .info-banners. It also
+   covers the row of phone buttons that opens these cards, so the stay button
+   has the row to itself. */
+.no-safety .safety-banner, .no-safety .fold-safety { display: none !important; }
+.no-safety .fold-row { grid-template-columns: 1fr; }
 .safety-banner { background: var(--safety-bg); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); border: 1px solid var(--safety-border); box-shadow: 0 8px 24px rgba(16,58,70,.16); color: var(--text); }
 /* The banner is a wrapping row by default, which left the flag key and the two
    call rows only as wide as their own text, bunched up on the left. Stack
@@ -1170,7 +1248,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
 <!-- HEADER -->
 <div class="hdr">
-  <div style="display:flex;align-items:center;gap:12px;min-width:0">
+  <div class="hdr-left">
     <button class="trips-toggle-btn" onclick="showTripsHome()" title="All trips">Trips</button>
     <a class="trips-toggle-btn" id="listsLink" href="lists.html" title="Packing &amp; grocery lists">Lists</a>
     <a class="trips-toggle-btn" id="profileLink" href="profile.html" title="Your trips and badges">Me</a>
@@ -1180,6 +1258,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       <h1 id="hdrTitle">beach-plz</h1>
     </div>
   </div>
+  <button type="button" class="refresh-btn" aria-label="Refresh" title="Refresh"><span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 1 0-2.3 6.2"/><path d="M20.5 5v6.5H14"/></svg></span></button>
 </div>
 
 <!-- WAVE -->
@@ -1218,18 +1297,20 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 </div>
 
 <div class="trip-content-wrap">
-  <!-- CONDO / BEACH SAFETY BANNERS -->
-  <div class="info-banners">
+  <!-- CONDO / BEACH SAFETY BANNERS
+       Beach Safety is hidden for now. To bring it back, take "no-safety" off
+       the next line. -->
+  <div class="info-banners no-safety">
     <div class="info-banner condo-banner" id="condoCard">
       <div class="cb-head">
         <div class="cb-kicker">Where we're staying</div>
         <button type="button" class="cb-copy" id="condoCopyBtn" title="Copy all of these details as text">Copy all</button>
-        <button type="button" class="cb-copy cb-share" id="condoShareBtn" title="Share these details as a picture">
+        <button type="button" class="cb-copy cb-share" id="condoShareBtn" title="Share these details as a picture" aria-label="Share as a picture">
           <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
-          Share</button>
+          <span>Share</span></button>
+        <button type="button" class="cb-copy cb-add" id="condoAddStay" title="Add another place" aria-label="Add another place">+</button>
       </div>
       <div id="condoStays"></div>
-      <button type="button" class="cb-addstay" id="condoAddStay">+ Add another place</button>
     </div>
     <div class="info-banner safety-banner">
       <div class="sb-title">🩹 Beach Safety</div>
@@ -1263,7 +1344,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
         <button class="filter-toggle-btn" onclick="openFilterPopover(event)">Show: <span id="dFilterLbl">Everyone</span></button>
       </div>
       <button class="add-btn" onclick="openModal()">＋ Add custom activity</button>
-      <h2>Activities</h2>
+      <div class="ideas-side-hdr"><h2>Activities</h2><button type="button" class="map-btn" onclick="BeachMap.open()" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button></div>
       <div class="ftabs" id="ftabs">
         <div class="ftab on" data-f="all">All</div>
         <div class="ftab" data-f="custom">Custom</div>
@@ -1287,6 +1368,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <div class="ideas-below-hdr">
       <h3 id="ideasBelowTitle">Ideas</h3>
       <span class="ideas-below-day" id="ideasBelowDay"></span>
+      <button type="button" class="map-btn" onclick="BeachMap.open()" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button>
     </div>
     <div id="ideasBelowList"></div>
     <button type="button" class="ideas-below-more" id="ideasBelowMore" hidden></button>
@@ -2177,12 +2259,22 @@ function entryExtras(entry) {
 // assets/fresh.js reloads the page when a newer version has been published,
 // but never across something a person is in the middle of.
 window.beachBusy = function () { return !!(_unsaved || _savePromise) || isMidTask(); };
+// The Refresh button (assets/refresh.js) asks the same, and which of the two it
+// is. It also counts words waiting in the chat and shopping list boxes.
+window.beachRefresh = {
+  holding() {
+    const typed = [...document.querySelectorAll('#chatInput, [id^="checklistAdd-"]')].some(el => el.value.trim());
+    return typed || isMidTask() ? 'draft' : _unsaved || _savePromise ? 'saving' : '';
+  },
+  finishSaving() { return _savePromise || saveBin(); },
+  place() { return { trip: DATA_PATH, day: ui.curDay }; },
+};
 function isMidTask() {
   if (_drag || isTypingInBoard()) return true;
   if ([...document.querySelectorAll('.dinner-add-input')].some(el => el.value.trim())) return true;
   if (document.getElementById('sheetOverlay')?.classList.contains('on')) return true;
   if (document.querySelector('.jelly-overlay')) return true;
-  return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal']
+  return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal', 'mapView']
     .some(id => { const el = document.getElementById(id); return !!el && el.style.display !== 'none'; });
 }
 
@@ -2344,9 +2436,12 @@ function mergePlanner(base, mine, theirs) {
     out.placed = r.placed;
     // Put aside by one person while another changed it: it stays on its day,
     // so it is not also waiting in the ideas list.
-    const shelf = out.shelved && typeof out.shelved === 'object' ? out.shelved : (out.shelved = {});
-    r.kept.forEach(k => { const sh = shelf[k.actId]; if (sh && sh.from === k.day && Number(sh.fromSlot) === k.slot) delete shelf[k.actId]; });
-    r.homeless.forEach(({ stop }) => { if (!shelf[stop.actId]) shelf[stop.actId] = shelfCopy(stop.data, stop.span, stop.day, stop.slot); });
+    const shelf = out.shelved = mergeShelf(base.shelved, mine.shelved, theirs.shelved);
+    r.kept.forEach(k => shelfDropIn(shelf, k.actId, { from: k.day, fromSlot: k.slot }));
+    r.homeless.forEach(({ stop }) => {
+      const set = shelfCopy(stop.data, stop.span, stop.day, stop.slot);
+      if (!shelfSetsIn(shelf, stop.actId).some(x => shelfKey(x) === shelfKey(set))) shelfAddIn(shelf, stop.actId, set);
+    });
     // An activity deleted by one person while another put it on a day is kept.
     // Without it the stop would be there but invisible, holding its time.
     const known = new Set((out.customActs || []).map(a => a.id));
@@ -2554,7 +2649,7 @@ function repairSpanCorruption() {
       const span = Math.max(1, entry.span || 1);
       const to = BeachStops.nextFree(rebuilt, s, span, TOTAL_SLOTS);
       if (to === null) {
-        if (!shelvedFor(entry.actId)) state.shelved[entry.actId] = shelfCopy({ who: entry.who, attendees: entry.attendees, ...entryExtras(entry) }, span, d.id, s);
+        shelfAddIn(shelfOk(), entry.actId, shelfCopy({ who: entry.who, attendees: entry.attendees, ...entryExtras(entry) }, span, d.id, s));
         return;
       }
       for (let i = to; i < to + span; i++) rebuilt[i] = { actId: entry.actId, isStart: i === to, span, who: entry.who, attendees: entry.attendees, ...entryExtras(entry) };
@@ -3286,7 +3381,7 @@ function placeAct(dayId, slot, actId) {
   if (hasConflict(dayId, slot, a.dur)) { toast(`⚠ Conflict at ${slotToTime(slot)} — move something first.`, 'w'); return; }
   // An idea that was moved back from a day comes with what it had there: its
   // people, meal, driving setting and edits, and its length where that fits.
-  const kept = shelvedFor(actId);
+  const kept = shelvedForDay(actId, dayId);
   let span = a.dur, who = ui.currentWho, attendees = [ui.currentWho], extras = {}, shorter = false;
   if (kept) {
     const s = Math.round(Number(kept.span)) || 0;
@@ -3299,7 +3394,7 @@ function placeAct(dayId, slot, actId) {
     const known = (Array.isArray(kept.attendees) ? kept.attendees : []).filter(id => state.people.some(p => p.id === id));
     if (known.length) { attendees = known; who = known.includes(kept.who) ? kept.who : known[0]; }
     Object.keys(kept).forEach(k => { if (!SHELVED_OWN.includes(k)) extras[k] = kept[k]; });
-    delete state.shelved[actId];
+    shelfDropIn(shelfOk(), actId, kept);
   }
   for (let i = slot; i < slot + span; i++) {
     state.placed[dayId][i] = { actId, isStart: i === slot, span, who, attendees, ...extras };
@@ -3312,15 +3407,57 @@ function placeAct(dayId, slot, actId) {
 // Taking an event off a day never deletes the idea: it goes back to the ideas
 // list behind +, and what it had on the day is kept with it, so a change of
 // mind in either direction loses nothing.
-const SHELVED_OWN = ['span', 'who', 'attendees', 'from', 'fromSlot'];
+const SHELVED_OWN = ['span', 'who', 'attendees', 'from', 'fromSlot', 'earlier'];
 // What is kept with an idea that comes off a day: everything but "done".
 function shelfCopy(data, span, from, fromSlot) {
-  const { done: _wasDone, ...keep } = data;
+  const { done: _wasDone, earlier: _older, ...keep } = data;
   return { ...keep, span, from, fromSlot };
 }
-function shelvedFor(actId) {
-  const k = state.shelved && state.shelved[actId];
-  return k && typeof k === 'object' ? k : null;
+// An idea can come back from more than one day, and each day's settings are
+// kept. The newest set is the entry itself, as it always was, and the others
+// sit in its `earlier` list, so a page from before this still reads the newest.
+// A set is known by the day and time it came from.
+function shelfKey(set) { return `${set.from}@${Number(set.fromSlot)}`; }
+function shelfSetsIn(shelf, actId) {
+  const k = shelf && shelf[actId];
+  if (!k || typeof k !== 'object' || Array.isArray(k)) return [];
+  const { earlier, ...top } = k;
+  const older = (Array.isArray(earlier) ? earlier : []).filter(x => x && typeof x === 'object' && !Array.isArray(x)).map(({ earlier: _older, ...x }) => x);
+  return [top, ...older].filter((x, i, all) => all.findIndex(y => shelfKey(y) === shelfKey(x)) === i);
+}
+function shelfWriteIn(shelf, actId, sets) {
+  if (!sets.length) { delete shelf[actId]; return; }
+  const [top, ...older] = sets;
+  shelf[actId] = older.length ? { ...top, earlier: older } : { ...top };
+}
+function shelfAddIn(shelf, actId, set) {
+  shelfWriteIn(shelf, actId, [set, ...shelfSetsIn(shelf, actId).filter(x => shelfKey(x) !== shelfKey(set))]);
+}
+function shelfDropIn(shelf, actId, set) {
+  shelfWriteIn(shelf, actId, shelfSetsIn(shelf, actId).filter(x => shelfKey(x) !== shelfKey(set)));
+}
+function shelfOk() {
+  if (!state.shelved || typeof state.shelved !== 'object' || Array.isArray(state.shelved)) state.shelved = {};
+  return state.shelved;
+}
+// The newest set, for showing the idea as it last was.
+function shelvedFor(actId) { return shelfSetsIn(state.shelved, actId)[0] || null; }
+// The set to bring back on a day: the one that came from that day, else the newest.
+function shelvedForDay(actId, dayId) {
+  const sets = shelfSetsIn(state.shelved, actId);
+  return sets.find(x => x.from === dayId) || sets[0] || null;
+}
+// Two people's changes to the kept settings: theirs, less the sets I brought
+// back, plus the sets I put aside.
+function mergeShelf(base, mine, theirs) {
+  const out = {};
+  new Set([...Object.keys(mine || {}), ...Object.keys(theirs || {})]).forEach(id => {
+    const b = shelfSetsIn(base, id), m = shelfSetsIn(mine, id), t = shelfSetsIn(theirs, id);
+    const has = (list, x) => list.some(y => shelfKey(y) === shelfKey(x));
+    const sets = [...m.filter(x => has(t, x) || !has(b, x)), ...t.filter(x => !has(m, x) && !has(b, x))];
+    if (sets.length) shelfWriteIn(out, id, BeachMerge.clone(sets));
+  });
+  return out;
 }
 // A stop is remembered by its day and time while a menu, the time picker or a
 // drag is open, and another phone can move it meanwhile. This finds it again:
@@ -3351,11 +3488,8 @@ function removeAct(dayId, slot, span, actId) {
   for (let i = slot; i < slot + span; i++) { undo[i] = state.placed[dayId][i]; delete state.placed[dayId][i]; }
   const act = getAct(first?.actId);
   const name = act && first ? getEffective(first, act).name : 'Item';
-  const before = first ? shelvedFor(first.actId) : null;
-  if (first && act) {
-    if (!state.shelved || typeof state.shelved !== 'object' || Array.isArray(state.shelved)) state.shelved = {};
-    state.shelved[first.actId] = shelfCopy({ who: first.who, attendees: first.attendees, ...entryExtras(first) }, first.span, dayId, slot);
-  }
+  const before = first ? shelfSetsIn(state.shelved, first.actId) : [];
+  if (first && act) shelfAddIn(shelfOk(), first.actId, shelfCopy({ who: first.who, attendees: first.attendees, ...entryExtras(first) }, first.span, dayId, slot));
   renderAll();
   saveBin();
   toast(`${name} moved to ideas`, 'w', 6000, { label: 'Undo', fn: () => {
@@ -3364,7 +3498,7 @@ function removeAct(dayId, slot, span, actId) {
     const clash = Object.keys(undo).some(i => state.placed[dayId][i]);
     if (clash) { toast('Cannot undo — something else is there now.', 'e', 2600); return; }
     Object.entries(undo).forEach(([i, e]) => { if (e) state.placed[dayId][i] = e; });
-    if (first && state.shelved) { if (before) state.shelved[first.actId] = before; else delete state.shelved[first.actId]; }
+    if (first) shelfWriteIn(shelfOk(), first.actId, before);
     toast(`${name} back on ${DAYS.find(d => d.id === dayId)?.name}`, 's', 1600);
     renderAll();
     saveBin();
@@ -3387,9 +3521,10 @@ function ideaStatusHtml(actId) {
     const names = on.slice(0, 3).map(d => d.name).join(', ') + (on.length > 3 ? ` +${on.length - 3}` : '');
     return `<span class="pill pon">On ${names}</span>`;
   }
-  const kept = shelvedFor(actId);
-  const from = kept && DAYS.find(d => d.id === kept.from);
-  return kept ? `<span class="pill pback">Moved back${from ? ` from ${from.name}` : ''}</span>` : '';
+  const sets = shelfSetsIn(state.shelved, actId);
+  const from = DAYS.filter(d => sets.some(x => x.from === d.id)).map(d => d.name);
+  const names = from.slice(0, 3).join(', ') + (from.length > 3 ? ` +${from.length - 3}` : '');
+  return sets.length ? `<span class="pill pback">Moved back${from.length ? ` from ${names}` : ''}</span>` : '';
 }
 
 function moveAct(fromDay, fromSlot, toDay, toSlot, actId, span, who, attendees) {
@@ -3439,13 +3574,22 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
     } else {
       current = [...current, person];
     }
+    setAttendees(() => current);
+  };
+  // The menu can sit open while another phone changes the stop, so its length
+  // and its people are read again at the tap.
+  const setAttendees = (pick) => {
     if (!stopStillThere(dayId, slot, entry.actId)) { closeJellyMenu(); return; }
-    const newWho = current.length === 1 ? current[0] : entry.who;
-    for (let i = slot; i < slot + entry.span; i++) {
+    const now = state.placed[dayId][slot];
+    const current = pick(now);
+    const newWho = current.length === 1 ? current[0] : now.who;
+    for (let i = slot; i < slot + now.span; i++) {
       state.placed[dayId][i] = { ...state.placed[dayId][i], attendees: current, who: newWho };
     }
     closeJellyMenu(); renderCalendar(); saveBin();
   };
+  // Whoever is on it already keeps their place, and the rest of the crew follows.
+  const addAll = () => setAttendees(now => [...new Set([...(now.attendees?.length ? now.attendees : attendees), ...state.people.map(p => p.id)])]);
 
   const items = [
     { cls: 'move', icon: '🕐', lbl: 'Time', action: () => { closeJellyMenu(); if (stopStillThere(dayId, slot, entry.actId)) openMoveTpicker(dayId, slot, state.placed[dayId][slot], act); } },
@@ -3470,6 +3614,7 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
       j.innerHTML = `
         <div class="jelly-cap people">
           <div class="jelly-people-list">
+            ${state.people.every(p => attendees.includes(p.id)) ? '' : '<button type="button" class="jelly-add-all">Add all</button>'}
             ${state.people.map(p => `
               <div class="jelly-person-row${attendees.includes(p.id) ? ' on' : ''}" data-p="${p.id}">
                 <span class="jelly-person-dot" style="background:${p.color}"></span>${p.name}
@@ -3483,6 +3628,7 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
       j.style.top = `${originY}px`;
       j.style.opacity = '0';
       document.body.appendChild(j);
+      j.querySelector('.jelly-add-all')?.addEventListener('click', e => { e.stopPropagation(); addAll(); });
       j.querySelectorAll('.jelly-person-row').forEach(seg => {
         seg.addEventListener('click', e => { e.stopPropagation(); toggleAttendee(seg.dataset.p); });
       });
@@ -3863,6 +4009,37 @@ function buildFlightCard({ f, who }) {
   return card;
 }
 
+// A wish on one day's heading, with confetti or two sparklers behind it, on both
+// the phone and the wide calendar. It belongs to a date on one trip, so no other day or trip
+// shows it. It is drawn with the page and never saved into the trip.
+const DAY_WISHES = [
+  { trip: 'trip-hawaii-2026.json', date: '2026-12-30', text: 'Happy Birthday Hayden!!' },
+  { trip: 'trip-hawaii-2026.json', date: '2026-12-31', text: "New Year's Eve", sparklers: true },
+];
+const CONFETTI_COLORS = ['#ffd166', '#ff8fab', '#ff9f6b', '#8fe3ff', '#c9a7ff'];
+// Kept to the two sides, clear of the words. The negative delays start every
+// piece mid-fall, so a redraw of the calendar never shows an empty heading.
+const CONFETTI = [2, 97, 7, 91, 12, 86, 16, 94, 4, 83, 10, 88, 14, 96, 20, 79, 5, 93, 18, 84, 1, 89, 23, 98, 8, 81].map((x, i) => {
+  const secs = 4.5 + (i * 7) % 5 * 0.5;
+  const from = (i * 0.618) % 1;   // how far down it starts, spread evenly
+  return `<i style="--x:${x}%;--y:${Math.round(4 + from * 84)}%;--r:${(i * 53) % 180}deg;--c:${CONFETTI_COLORS[i % 5]};--t:${secs}s;--d:-${(from * secs).toFixed(2)}s"></i>`;
+}).join('');
+// Two sparklers, one each side of the words: a stick, two sets of rays that take
+// turns, and a few sparks.
+const ray = (deg, from, to) => {
+  const a = deg * Math.PI / 180, at = d => `${(20 + d * Math.cos(a)).toFixed(1)} ${(20 + d * Math.sin(a)).toFixed(1)}`;
+  return `M${at(from)}L${at(to)}`;
+};
+const rays = (start, a, b) => [0, 1, 2, 3, 4, 5, 6, 7].map(i => ray(start + i * 45, 4, i % 2 ? a : b)).join('');
+const SPARKLER = `<svg viewBox="0 0 40 62"><path class="sp-stick" d="M20 20V60"/><path class="sp-a" d="${rays(0, 12, 17)}"/><path class="sp-b" d="${rays(22.5, 10, 14)}"/><path class="sp-c" d="${[12, 80, 150, 200, 255, 320].map(d => ray(d, 18, 18.1)).join('')}"/><circle class="sp-core" cx="20" cy="20" r="3"/></svg>`;
+function dayWishHtml(dayIndex) {
+  const iso = dayIso(dayIndex);
+  const w = iso && DAY_WISHES.find(x => x.trip === DATA_PATH && x.date === iso);
+  return w ? `<div class="day-wish">${escHtml(w.text)}</div>`
+    + (w.sparklers ? `<div class="day-sparklers" aria-hidden="true">${SPARKLER}${SPARKLER}</div>`
+                   : `<div class="day-confetti" aria-hidden="true">${CONFETTI}</div>`) : '';
+}
+
 function renderCardCalendar(grid) {
   grid.style.display = 'block';
   grid.style.minWidth = 'unset';
@@ -3883,7 +4060,7 @@ function renderCardCalendar(grid) {
     // is the jump control, a native list so it works the same on every phone.
     const dayIdx = DAYS.indexOf(day);
     const wx = wxLineFor(dayIdx, dayIdx === 0 || dayIdx === DAYS.length - 1);
-    hdr.innerHTML = `<div class="dn">${day.name}<span class="dn-caret" aria-hidden="true"> ▾</span></div><div class="dd">${day.date} · ${day.label}</div>${wx ? `<div class="dw">${wx}</div>` : ''}
+    hdr.innerHTML = `<div class="dn">${day.name}<span class="dn-caret" aria-hidden="true"> ▾</span></div><div class="dd">${day.date} · ${day.label}</div>${wx ? `<div class="dw">${wx}</div>` : ''}${dayWishHtml(dayIdx)}
       <select class="cc-day-jump" aria-label="Jump to another day">${DAYS.map(d => `<option value="${d.id}"${d.id === day.id ? ' selected' : ''}>${d.name}, ${d.date}</option>`).join('')}</select>`;
     hdr.querySelector('.cc-day-jump').addEventListener('change', e => { ui.curDay = e.target.value; renderAll(); syncFab(); });
     col.appendChild(hdr);
@@ -4055,6 +4232,7 @@ function renderCalendar() {
         const wx = wxLineFor(i, isArrival || isCheckout);
       h.innerHTML = `<div class="dn">${day.name}</div><div class="dd">${day.date} · ${day.label}</div>`
         + (wx ? `<div class="wx">${wx}</div>` : '')
+        + dayWishHtml(i)
         // The time grid runs 8am to 11pm in half hours and holds one event a
         // slot, so a flight sits here in the header at its real time instead.
         + flightsForDay(day.id).map(({ f }) => {
@@ -4210,6 +4388,7 @@ function renderAll() {
   renderCondoCard();
   renderMasterChecklist();
   syncFab();
+  BeachMap.refresh();
 }
 
 // This trip has two places to stay, so the card holds a block per place.
@@ -4217,18 +4396,21 @@ function renderAll() {
 // saved has to move; later ones are suffixed. Flat keys, not nested ones,
 // because the save guard below works a field at a time.
 const STAY_ROWS = [
-  ['address',  'Address',   'Add the address'],
-  ['doorCode', 'Door code', 'Add the door code'],
-  ['wifi',     'WiFi',      'Add the network'],
-  ['wifiPw',   'Password',  'Add the password'],
+  ['address',  'Address',       '+ Address'],
+  ['doorCode', 'Door code',     '+ Door code'],
+  ['wifi',     'WiFi network',  '+ WiFi'],
+  ['wifiPw',   'WiFi password', '+ Password'],
 ];
 const MAX_STAYS = 4;
 // Whoever gets to it first pastes the listing link; after that it just stays.
 const STAY_FIELDS = ['name', ...STAY_ROWS.map(r => r[0]), 'link'];
+// Where the map marks it. Not lat and lng: those also feed the drive-time
+// look-up, which would send where the family is staying to another company.
+const STAY_PIN = ['pinLat', 'pinLng'];
 const stayKey = (i, f) => (i === 0 ? f : `${f}_${i + 1}`);
-// Whoever asked to add a link on this visit; once one is saved it shows anyway.
+// The booking link stays folded behind its button: it is long, and rarely needed.
 const _linkShown = new Set();
-const showLink = i => _linkShown.has(i) || !!stayVal(i, 'link');
+const showLink = i => _linkShown.has(i);
 const stayVal = (i, f) => (state.condoInfo || {})[stayKey(i, f)] || '';
 function stayCount() {
   const n = Number((state.condoInfo || {}).stayCount) || 1;
@@ -4253,6 +4435,27 @@ function condoAddressText(i) {
   return stayVal(i || 0, 'address') || (i ? '' : (_activeTrip.address || ''));
 }
 
+const stIcon = (d, cls = 'st-ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ST_ICONS = {
+  doorCode: '<path d="M4 21h16"/><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M14 12h.01"/>',
+  wifi:     '<path d="M2 9a15 15 0 0 1 20 0"/><path d="M5.5 12.8a10 10 0 0 1 13 0"/><path d="M9 16.5a5 5 0 0 1 6 0"/><path d="M12 20h.01"/>',
+  wifiPw:   '<circle cx="8" cy="15" r="5"/><path d="M11.6 11.4L20 3"/><path d="M16 7l3 3"/>',
+  link:     '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/>',
+  map:      '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/>',
+  copy:     '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  ok:       '<path d="M4 12.5l5 5L20 6.5"/>',
+  drop:     '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+// The words in a box, and the hidden copy of them that gives the box its size.
+function fitStay(el) {
+  const v = el.value;
+  el.parentNode.dataset.v = v || el.placeholder;
+  const box = el.closest('.st-chip, .st-name, .st-addr');
+  if (box) box.classList.toggle('has', !!v.trim());
+}
+// These boxes wrap, but each still holds one line of text, as it always has.
+const oneLine = v => String(v).replace(/\r\n|\r|\n/g, ' ');
+
 let _staysBuilt = '';
 function buildStays() {
   const wrap = document.getElementById('condoStays');
@@ -4261,28 +4464,26 @@ function buildStays() {
   const sig = n + ':' + Array.from({ length: n }, (_, i) => showLink(i) ? 1 : 0).join('');
   if (_staysBuilt === sig) return;   // rebuilding would steal focus mid-typing
   _staysBuilt = sig;
-  // "+ Add another place" rides in the last place's row of links. Lift it out
-  // first, or rebuilding the places would throw it away with them.
-  const addBtn = document.getElementById('condoAddStay');
-  if (addBtn) addBtn.remove();
+  const box = (i, f, label, ph) => `<span class="st-grow" data-v="${ph}"><textarea id="condo_${i}_${f}" rows="1" placeholder="${ph}" aria-label="${label}" autocomplete="off" spellcheck="false"${f === 'name' || f === 'address' ? '' : ' autocapitalize="off" autocorrect="off"'}${f === 'link' ? ' inputmode="url"' : ''}></textarea></span>`;
+  const copyBtn = (i, f, label) => `<button type="button" class="st-btn st-copy" data-copy="condo_${i}_${f}" data-what="${label.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()).replace(/^wiFi/, 'WiFi')}" title="Copy">${stIcon(ST_ICONS.copy, 'cp')}${stIcon(ST_ICONS.ok, 'ok')}</button>`;
+  const go = i => `<a class="st-btn st-go" id="condo_${i}_map" href="#" target="_blank" rel="noopener" title="Open in Maps" aria-label="Open in Maps" style="display:none">${stIcon(ST_ICONS.map, '')}</a>
+        <button type="button" class="st-btn st-go" data-add-link="${i}" title="Booking link" aria-label="Booking link" aria-expanded="${showLink(i)}">${stIcon(ST_ICONS.link, '')}</button>`;
+  const chip = (i, [f, label, ph]) => `<div class="st-chip" title="${label}"><label class="st-field">${stIcon(ST_ICONS[f])}${box(i, f, label, ph)}</label>${copyBtn(i, f, label)}</div>`;
   wrap.innerHTML = Array.from({ length: n }, (_, i) => `
-    <div class="cb-stay" data-stay="${i}">
-      ${n > 1 ? `<div class="cb-stay-head">
-        <input type="text" class="cb-stay-name" id="condo_${i}_name"
-               placeholder="Place ${i + 1}" aria-label="Name for place ${i + 1}">
-        ${i > 0 ? `<button type="button" class="cb-stay-drop" data-drop-stay="${i}" title="Remove this place" aria-label="Remove place ${i + 1}">\u00d7</button>` : ''}
+    <div class="cb-stay" data-stay="${i}" role="group" aria-label="Place ${i + 1}">
+      ${n > 1 ? `<div class="st-line st-head">
+        <div class="st-name">${box(i, 'name', `Name for place ${i + 1}`, `Place ${i + 1}`)}
+          ${i > 0 ? `<button type="button" class="st-btn" data-drop-stay="${i}" title="Remove this place" aria-label="Remove place ${i + 1}">${stIcon(ST_ICONS.drop, '')}</button>` : ''}</div>
+        <div class="st-side">${chip(i, STAY_ROWS[1])}${go(i)}</div>
       </div>` : ''}
-      <div class="cb-grid">
-        ${STAY_ROWS.map(([f, label, ph]) => `
-        <label class="cb-row"><span class="cb-label">${label}</span>
-          <input type="text" id="condo_${i}_${f}" placeholder="${ph}"><button type="button" class="cb-one" data-copy="condo_${i}_${f}" data-what="${label.toLowerCase()}" aria-label="Copy the ${label.toLowerCase()}">Copy</button></label>`).join('')}
-        ${showLink(i) ? `<label class="cb-row"><span class="cb-label">Listing</span>
-          <input type="url" id="condo_${i}_link" placeholder="Paste the booking link"></label>` : ''}
+      <div class="st-line st-addr">
+        ${box(i, 'address', 'Address', STAY_ROWS[0][2])}
+        ${copyBtn(i, 'address', 'Address')}${n > 1 ? '' : go(i)}
       </div>
-      <div class="cb-stay-links">
-        <a class="cb-maplink" id="condo_${i}_map" href="#" target="_blank" rel="noopener" style="display:none">Open in Maps \u2192</a>
-        <a class="cb-maplink" id="condo_${i}_listing" href="#" target="_blank" rel="noopener" style="display:none">Open the listing \u2192</a>
-        ${showLink(i) ? '' : `<button type="button" class="cb-addstay" data-add-link="${i}">+ Booking link</button>`}
+      ${showLink(i) ? `<div class="st-line"><div class="st-chip st-url">${box(i, 'link', 'Booking link', 'Paste the booking link')}
+        <a class="st-btn st-open" id="condo_${i}_listing" href="#" target="_blank" rel="noopener" style="display:none">Open</a></div></div>` : ''}
+      <div class="st-line">
+        ${STAY_ROWS.slice(n > 1 ? 2 : 1).map(row => chip(i, row)).join('')}
       </div>
     </div>`).join('');
   wrap.querySelectorAll('[data-drop-stay]').forEach(btn => {
@@ -4291,25 +4492,38 @@ function buildStays() {
   wrap.querySelectorAll('[data-add-link]').forEach(btn => {
     btn.addEventListener('click', () => {
       const i = Number(btn.dataset.addLink);
-      _linkShown.add(i);
+      if (!_linkShown.delete(i)) _linkShown.add(i);
       _staysBuilt = '';
       renderCondoCard();
       const el = document.getElementById(`condo_${i}_link`);
-      if (el) el.focus();
+      if (el && !el.value) el.focus();
     });
   });
-  wrap.querySelectorAll('.cb-one').forEach(btn => {
-    btn.addEventListener('click', async e => {
-      // The button sits inside the row's <label>; without this the click also
-      // focuses the input and opens the keyboard.
-      e.preventDefault();
+  wrap.querySelectorAll('textarea').forEach(el => {
+    el.addEventListener('input', () => {
+      if (/[\r\n]/.test(el.value)) {
+        const at = oneLine(el.value.slice(0, el.selectionStart)).length;
+        el.value = oneLine(el.value);
+        el.setSelectionRange(at, at);
+      }
+      fitStay(el);
+    });
+    // Return finishes, as it does in a one-line box.
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); el.blur(); }
+    });
+  });
+  wrap.querySelectorAll('.st-copy').forEach(btn => {
+    const say = done => btn.setAttribute('aria-label', `${done ? 'Copied' : 'Copy'} the ${btn.dataset.what}`);
+    say(false);
+    btn.addEventListener('click', async () => {
       const input = document.getElementById(btn.dataset.copy);
       const val = (input && input.value || '').trim();
       if (!val) { toast(`No ${btn.dataset.what} to copy yet`, 'w'); return; }
       try {
         await navigator.clipboard.writeText(val);
-        btn.classList.add('done'); btn.textContent = '\u2713';
-        setTimeout(() => { btn.classList.remove('done'); btn.textContent = 'Copy'; }, 1600);
+        btn.classList.add('done'); say(true);
+        setTimeout(() => { btn.classList.remove('done'); say(false); }, 1600);
       } catch {
         toast('Couldn\u2019t copy \u2014 press and hold the text instead', 'e');
       }
@@ -4317,11 +4531,8 @@ function buildStays() {
   });
   // The inputs are new elements, so they need their listeners back.
   wireCondoFields();
-  if (addBtn) {
-    addBtn.style.display = n >= MAX_STAYS ? 'none' : '';
-    const lastLinks = wrap.querySelector('.cb-stay:last-child .cb-stay-links');
-    (lastLinks || wrap).appendChild(addBtn);
-  }
+  const addBtn = document.getElementById('condoAddStay');
+  if (addBtn) addBtn.style.display = n >= MAX_STAYS ? 'none' : '';
 }
 
 function renderCondoCard() {
@@ -4333,7 +4544,8 @@ function renderCondoCard() {
     // Port Aransas carries its address on the trip itself rather than in
     // condoInfo, so fall back to it when the first address is empty.
     if (field === 'address' && !val) val = _activeTrip.address || '';
-    el.value = val;
+    el.value = oneLine(val);
+    fitStay(el);
   });
   for (let i = 0; i < stayCount(); i++) {
     const mapEl = document.getElementById(`condo_${i}_map`);
@@ -4367,8 +4579,8 @@ function dropStay(i) {
   // Shuffle the places after it down, so there is never a gap in the middle.
   const n = stayCount();
   for (let j = i; j < n - 1; j++)
-    STAY_FIELDS.forEach(f => { state.condoInfo[stayKey(j, f)] = stayVal(j + 1, f); });
-  STAY_FIELDS.forEach(f => { delete state.condoInfo[stayKey(n - 1, f)]; });
+    [...STAY_FIELDS, ...STAY_PIN].forEach(f => { state.condoInfo[stayKey(j, f)] = stayVal(j + 1, f); });
+  [...STAY_FIELDS, ...STAY_PIN].forEach(f => { delete state.condoInfo[stayKey(n - 1, f)]; });
   state.condoInfo.stayCount = Math.max(1, n - 1);
   _staysBuilt = '';
   saveBin();
@@ -4399,9 +4611,14 @@ function condoDetailsText() {
 // agrees with us fixes both halves.
 const _pendingCondo = new Set();
 function saveCondoField(field, value) {
+  const was = state.condoInfo[field];
   // A booking link keeps its encoding; everything else is plain text.
   state.condoInfo[field] = /^link(_\d+)?$/.test(field) ? value : tidyCondoValue(value);
   _pendingCondo.add(field);
+  // Another address is another house, so the marker on the map comes off.
+  const moved = /^address(_\d+)?$/.exec(field);
+  if (moved && was && BeachPlaces.street(was) !== BeachPlaces.street(state.condoInfo[field]))
+    STAY_PIN.forEach(f => { const k = f + (moved[1] || ''); if (state.condoInfo[k]) { state.condoInfo[k] = ''; _pendingCondo.add(k); } });
   saveBin();
   // So the Maps and listing links follow what was just typed. The field has
   // blurred by now (that is what fired this), so nothing is yanked mid-edit.
@@ -4474,7 +4691,17 @@ function condoCardRows() {
 function wrapCanvasText(ctx, text, maxWidth) {
   const out = [];
   let line = '';
-  text.split(/\s+/).forEach(word => {
+  const wide = t => ctx.measureText(t).width > maxWidth;
+  // A long password or network name has no spaces to break at, so break it anyway.
+  const words = text.split(/\s+/).flatMap(word => {
+    const parts = [];
+    let part = '';
+    for (const ch of word) {
+      if (part && wide(part + ch)) { parts.push(part); part = ch; } else part += ch;
+    }
+    return [...parts, part];
+  });
+  words.forEach(word => {
     const next = line ? line + ' ' + word : word;
     if (line && ctx.measureText(next).width > maxWidth) { out.push(line); line = word; }
     else line = next;
@@ -4492,8 +4719,14 @@ function drawCondoCard() {
   const F = (weight, px) => `${weight} ${px}px ${font}`;
   // Measure first, so the picture is exactly as tall as what is on it.
   ctx.font = F(800, 54);
-  const laid = rows.map(r => r.head ? r : { k: r.k, lines: wrapCanvasText(ctx, r.v, INNER - 72) });
-  const rowH = r => r.head ? 74 : 86 + r.lines.length * 68 + 34;
+  const laid = rows.map(r => {
+    if (!r.head) return { k: r.k, lines: wrapCanvasText(ctx, r.v, INNER - 72) };
+    ctx.font = F(800, 40);
+    const head = wrapCanvasText(ctx, r.head.toUpperCase(), INNER - 12);
+    ctx.font = F(800, 54);
+    return { head };
+  });
+  const rowH = r => r.head ? 24 + r.head.length * 50 : 86 + r.lines.length * 68 + 34;
   const H = 330 + laid.reduce((n, r) => n + rowH(r) + 26, 0) + 130;
   cv.width = W; cv.height = H;
 
@@ -4526,7 +4759,7 @@ function drawCondoCard() {
     if (r.head) {
       ctx.fillStyle = '#fff';
       ctx.font = F(800, 40);
-      ctx.fillText(wrapCanvasText(ctx, r.head.toUpperCase(), INNER)[0], PAD + 6, y + 56);
+      r.head.forEach((line, i) => ctx.fillText(line, PAD + 6, y + 56 + i * 50));
       y += h + 26;
       return;
     }
@@ -5216,16 +5449,107 @@ function syncCalendarToDay(dayId) {
   }
 }
 
+// ── THE MAP (assets/tripmap.js) ─────────────────────────────────────
+// Every idea and every event once, with the days it is on. An event keeps the
+// name it was given on its day.
+function mapItems() {
+  const acts = allActs();
+  baseActsForTrip().forEach(a => { if (!acts.includes(a) && daysWithAct(a.id).length) acts.push(a); });   // hidden from the list, still on a day
+  return acts.map(a => {
+    const on = [];
+    DAYS.forEach(d => Object.entries(state.placed[d.id] || {}).forEach(([slot, e]) => {
+      if (e && e.isStart && e.actId === a.id) on.push({ dayId: d.id, slot: Number(slot), day: d.name, date: d.date, time: slotToTime(Number(slot)), done: isEventDone(e), name: getEffective(e, a).name });
+    }));
+    on.sort((x, y) => DAYS.findIndex(d => d.id === x.dayId) - DAYS.findIndex(d => d.id === y.dayId) || x.slot - y.slot);
+    const kept = on.length ? null : shelvedFor(a.id);
+    const one = on.length === 1 ? state.placed[on[0].dayId][on[0].slot] : kept || {};
+    const { name, n, cost, url } = getEffective(one, a);
+    const stars = ratingFor(a.id);
+    return { id: a.id, name, addr: a.addr, lat: a.lat, lng: a.lng, approx: a.approx, on,
+      // "Custom activity" is what a note says when nobody has written one, and
+      // a cost of 0 is what an idea has when nobody has entered a price.
+      note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url,
+      takes: durLabel(kept && Number(kept.span) >= 1 ? Math.round(Number(kept.span)) : a.dur), closed: closedDayNames(a.cl),
+      stars: stars && { avg: stars.avg.toFixed(1), total: stars.total, sites: stars.sites.length } };
+  });
+}
+// One day, for putting an idea on it from the map: what is there already, and
+// every start time, with the ones that would run into something marked taken.
+function mapDayPlan(actId, dayId) {
+  const a = getAct(actId), day = DAYS.find(d => d.id === dayId);
+  if (!a || !day || !state.placed[dayId]) return null;
+  const stops = Object.entries(state.placed[dayId] || {}).filter(([, e]) => e && e.isStart && getAct(e.actId))
+    .map(([s, e]) => [Number(s), e]).sort((x, y) => x[0] - y[0])
+    .map(([s, e]) => `${slotToTime(s)} ${getEffective(e, getAct(e.actId)).name}`);
+  const flights = flightsForDay(dayId).map(({ f }) => {
+    const at = flightClock(f.dep);
+    return `${at ? `${at.h}${at.ap.toLowerCase()} ` : ''}${flightTitle(f)}`;
+  });
+  const kept = shelvedForDay(actId, dayId);
+  const known = (kept && Array.isArray(kept.attendees) ? kept.attendees : []).filter(personById);
+  return {
+    day: day.name, stops: flights.concat(stops), closed: isClosed(actId, dayId),
+    going: (known.length ? known : [ui.currentWho]).filter(personById).map(personName),
+    times: Array.from({ length: TOTAL_SLOTS }, (_, s) => ({ slot: s, label: slotToTime(s), free: s + a.dur <= TOTAL_SLOTS && !hasConflict(dayId, s, a.dur) })),
+  };
+}
+BeachMap.setup({
+  items: mapItems,
+  days: () => DAYS.map(d => ({ id: d.id, name: d.name, date: d.date })),
+  today: () => (DAYS.some(d => d.id === ui.curDay) ? ui.curDay : defaultDayId()),
+  dayPlan: mapDayPlan,
+  // placeAct makes its own checks and says what went wrong. True only when the
+  // idea really is on the day.
+  addToDay: (actId, dayId, slot) => {
+    if (!state.placed[dayId]) return false;
+    const taken = state.placed[dayId][slot];
+    placeAct(dayId, slot, actId);
+    const now = state.placed[dayId][slot];
+    return !taken && !!now && now.isStart && now.actId === actId;
+  },
+  trip: () => ({ actsKey: tripActsKey(_activeTrip), location: _activeTrip.location }),
+  flights: () => (_fullRecord && Array.isArray(_fullRecord.flights) ? _fullRecord.flights : []).filter(f => f && f.date).length,
+  directions: it => it.stay
+    ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(condoAddressText(it.i) || `${it.lat},${it.lng}`)}`
+    : directionsUrl({}, getAct(it.id) || it),
+  // Where the family is staying, once there is an address or a marker.
+  stays: () => Array.from({ length: stayCount() }, (_, i) => ({
+    id: `stay-${i}`, i, name: stayVal(i, 'name').trim() || (stayCount() > 1 ? `Place ${i + 1}` : 'Our stay'),
+    lat: stayVal(i, 'pinLat'), lng: stayVal(i, 'pinLng'),
+  })).filter(x => condoAddressText(x.i) || x.lat),
+  placeStay: (i, lat, lng) => {
+    [['pinLat', lat], ['pinLng', lng]].forEach(([f, v]) => { const k = stayKey(i, f); state.condoInfo[k] = v; _pendingCondo.add(k); });
+    saveBin();
+  },
+  openEvent: (actId, at) => {
+    const stop = findStop(at.dayId, at.slot, actId);
+    const entry = stop && state.placed[stop.dayId] && state.placed[stop.dayId][stop.slot];
+    if (!entry) { toast('That one was just moved or taken off.', 'w', 4000); return; }
+    ui.curDay = stop.dayId;
+    renderAll();
+    openDetailModal(stop.dayId, stop.slot, entry, getAct(actId));
+  },
+});
+// Where the family is staying is never sent to be looked up.
+function isStayAddress(addr) {
+  const line = BeachPlaces.street(addr);
+  return !!line && Array.from({ length: stayCount() }, (_, i) => condoAddressText(i)).some(a => a && BeachPlaces.street(a) === line);
+}
+
 // ── GEOCODING (for custom activity addresses) ───────────────────────
 async function geocodeAddress(addr) {
   if (!addr) return null;
   try {
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(addr)}`;
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&q=${encodeURIComponent(addr)}`;
     const r = await fetch(url, { headers: { 'Accept-Language': 'en' } });
     if (!r.ok) return null;
     const results = await r.json();
     if (!results.length) return null;
-    return { lat: parseFloat(results[0].lat), lng: parseFloat(results[0].lon) };
+    // Without the house number on file, the answer is another building on the
+    // same road. Near enough for a drive time, not for a pin on the map.
+    const asked = BeachPlaces.houseNumber(addr);
+    const got = String((results[0].address || {}).house_number || '').toLowerCase();
+    return { lat: parseFloat(results[0].lat), lng: parseFloat(results[0].lon), approx: !!asked && asked !== got };
   } catch { return null; }
 }
 
@@ -5580,7 +5904,7 @@ function submitCustom() {
   // until it is on that day.
   ui.autoPlace = act.id;
   pickActivity(act.id);
-  if (addr) {
+  if (addr && !isStayAddress(addr)) {
     geocodeAddress(addr).then(coords => {
       if (!coords) return;
       // The list may have been replaced by a refresh while this was looked up.
@@ -5588,6 +5912,7 @@ function submitCustom() {
       if (!live) return;
       live.lat = coords.lat;
       live.lng = coords.lng;
+      if (coords.approx) live.approx = true;
       saveBin();
     });
   }
@@ -5604,13 +5929,13 @@ function deleteCustom(id) {
   Object.keys(state.placed).forEach(d => { Object.keys(state.placed[d]).forEach(s => {
     if (state.placed[d][s]?.actId === id) { taken.push([d, s, state.placed[d][s]]); delete state.placed[d][s]; }
   }); });
-  const shelf = shelvedFor(id);
-  if (shelf) delete state.shelved[id];
+  const shelf = shelfSetsIn(state.shelved, id);
+  if (shelf.length) delete state.shelved[id];
   renderAll();
   saveBin();
   toast(`${act.name} deleted`, 'w', 8000, { label: 'Undo', fn: () => {
     if (!state.customActs.some(a => a.id === id)) state.customActs.splice(Math.min(index, state.customActs.length), 0, act);
-    if (shelf) state.shelved[id] = shelf;
+    if (shelf.length) shelfWriteIn(shelfOk(), id, shelf);
     // Back on its days, except where something else has been put since.
     let blocked = false;
     BeachStops.read(taken.reduce((p, [d, s, e]) => { (p[d] = p[d] || {})[s] = e; return p; }, {})).forEach(st => {
@@ -6389,6 +6714,9 @@ if (condoCopyBtn) {
 }
 const condoShareBtn = document.getElementById('condoShareBtn');
 if (condoShareBtn) condoShareBtn.addEventListener('click', shareCondoCard);
+// Back from the Refresh button: open on the day that was on screen.
+const _wasOn = BeachRefresh.place();
+if (_wasOn && _wasOn.trip === DATA_PATH && DAYS.some(d => d.id === _wasOn.day)) ui.curDay = _wasOn.day;
 renderAll();
 updateFilterLabels();
 // DAYS is known by now, so the carousel has a real day to start from.
@@ -6399,7 +6727,7 @@ startCountdown();
 startClocks();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }
 loadBin()
-  .then(() => { startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
+  .then(() => { BeachRefresh.loaded(!!_snap); startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
   .catch(() => { setSyncState('err'); renderAll(); });
 </script>
 </body>

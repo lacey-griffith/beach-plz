@@ -1,0 +1,79 @@
+// Tests for assets/places.js — which ideas get a pin on the map, and where.
+// Run: node tools/places.test.mjs
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const { locate, areas, metres, street } = createRequire(import.meta.url)('../assets/places.js');
+
+let pass = 0, fail = 0;
+const check = (name, fn) => {
+  try { fn(); pass++; console.log('  ok  ' + name); }
+  catch (e) { fail++; console.log('  FAIL ' + name + ' — ' + e.message); process.exitCode = 1; }
+};
+const HI = { actsKey: 'hawaii', location: 'Oahu, HI' }, TX = { actsKey: 'port-a', location: 'Port Aransas, TX' };
+const at = (name, addr, trip = HI, x = {}) => locate({ name, addr, ...x }, trip);
+const near = (got, lat, lng) => assert.ok(got.lat !== undefined && metres(got, { lat, lng }) < 300, JSON.stringify(got));
+
+check('a name matches however the okina and vowels are typed', () => {
+  for (const n of ['Makapuʻu Lookout', "Makapu'u Lookout", 'MAKAPUU LOOKOUT', 'Makapu‘u Lookout']) near(at(n), 21.3094, -157.6569);
+  near(at('Hāleʻiwa'), 21.5936, -158.1045);
+});
+check('the first part of an address without a number counts as the name', () => near(at('Tide pools', "Shark's Cove, Pupukea, Haleiwa, HI 96712"), 21.6513, -158.0624));
+check('a numbered address matches on its street, long or short', () => {
+  near(at('Lunch', '56-505 Kamehameha Highway, Kahuku, HI'), 21.6772, -157.9484);
+  near(at('Dinner', '57 Arizona Memorial Dr #108, Honolulu, HI 96818'), 21.3703, -157.9367);
+  near(at('Beer', '1945 Kalākaua Ave, Honolulu, HI 96815'), 21.2859, -157.8335);
+});
+check('two branches of one name go to their own address', () => {
+  near(at("Giovanni's", '66-472 Kamehameha Hwy, Haleiwa'), 21.5807, -158.1046);
+  assert.equal(at("Giovanni's Shrimp Truck").why, 'none');
+});
+check('a numbered address nobody has checked is not pinned by its name', () => assert.equal(at('Dole Plantation', '12 Elsewhere Rd, Hilo, HI').why, 'unsure'));
+check('the places added on Dec 29 are pinned as the trip writes them', () => {
+  for (const [n, a, lat, lng] of [
+    ['Electric Beach', 'Kahe Point Beach Park, Kapolei, HI 96707', 21.3531, -158.1304],
+    ['Snorkeling at Richardson Ocean Park', 'Richardson Ocean Park, Hilo, HI 96720', 19.7358, -155.0133],
+    ['Schofield Barracks Cemetery', 'Schofield Barracks, HI 96857', 21.4844, -158.0587],
+    ['Pearl Harbor (USS Arizona Memorial)', '1 Arizona Memorial Pl, Honolulu, HI 96818', 21.3676, -157.9389],
+    ['Kailua Beach Park', '526 Kawailoa Rd, Kailua, HI 96734', 21.3974, -157.7272],
+    ['Makapuʻu Lighthouse Trail', 'Makapuʻu Point Lighthouse Trail, Waimanalo, HI 96795', 21.3049, -157.6548],
+    ['Byodo-In Temple', '47-200 Kahekili Hwy, Kaneohe, HI 96744', 21.4307, -157.8322],
+    ['Lāʻie Point', 'End of Naupaka St, Laie, HI 96762', 21.6485, -157.9144],
+    ['Ko Olina Lagoon 4 (Ulua Lagoon)', 'Ko Olina Lagoon 4 (Ulua Lagoon), Kapolei, HI 96707', 21.3283, -158.1220],
+    ['Matsumoto Shave Ice', '66-111 Kamehameha Hwy #605, Haleiwa, HI 96712', 21.5911, -158.1029],
+    ["Leonard's Bakery", '933 Kapahulu Ave, Honolulu, HI 96816', 21.2849, -157.8133],
+    ["KCC Farmers' Market", '4303 Diamond Head Rd, Honolulu, HI 96816', 21.2702, -157.8025],
+    ['Tantalus Lookout (Puʻu ʻUalakaʻa)', '2760 Round Top Dr, Honolulu, HI 96822', 21.3125, -157.8249],
+    ['Nuʻuanu Pali Lookout', 'Nuuanu Pali Dr, Kaneohe, HI 96744', 21.3671, -157.7931],
+    ['Bookends', '600 Kailua Rd #126, Kailua, HI 96734', 21.3940, -157.7406],
+    ['Kailua Crystals', '131 Hekili St #108, Kailua, HI 96734', 21.3921, -157.7424],
+    ["The Bird's Nest - Craft Coffee", '66-532 Kamehameha Hwy, Haleiwa, HI 96712', 21.5790, -158.1050],
+    ['Hideaway Coffeeshop', '177 S Kamehameha Hwy, Wahiawa, HI 96786', 21.4934, -158.0290],
+    ['Laʻakea Healing & Apothecary', '518 Holokahana Ln, Honolulu, HI 96817', 21.3227, -157.8596],
+    ['ʻAkaka Falls State Park', '875 Akaka Falls Rd, Honomu, HI 96728', 19.8532, -155.1550],
+    ['Liliʻuokalani Gardens', '189 Lihiwai St, Hilo, HI 96720', 19.7264, -155.0681],
+    ['Basically Books', '334 Kilauea Ave, Hilo, HI 96720', 19.7207, -155.0837],
+    ['Big Island Coffee Roasters', '76 Kalanianaole St, Hilo, HI 96720', 19.7230, -155.0626],
+    ['Wild Crafted Hawaii', 'Mamo St & Kamehameha Ave, Hilo, HI 96720', 19.7236, -155.0845],
+    ['Perfect Harmony Boutique & Tea Room', '276 Keawe St, Hilo, HI 96720', 19.7235, -155.0865],
+    ['Taste and See Bookstore Cafe', '15-2945 Pahoa Village Rd B, Pahoa, HI 96778', 19.4940, -154.9452],
+  ]) near(at(n, a), lat, lng);
+});
+check("a bakery with branches is not pinned by its name", () => assert.equal(at("Leonard's Bakery").why, 'none'));
+check('a vague address is not a pin', () => assert.equal(at('Luau', 'Oahu, HI').why, 'unsure'));
+check('no address and no known name is not a pin', () => {
+  assert.equal(at('Beach day').why, 'none');
+  assert.equal(at('Drive to Haleiwa').why, 'none');
+});
+check('Hawaii places are only for a trip to Hawaii', () => assert.equal(at('Sunset Beach', '', TX).why, 'none'));
+check('saved coordinates are used on any trip', () => near(at('Pier', '1 Beach Rd', TX, { lat: 27.8279, lng: -97.053 }), 27.8279, -97.053));
+check('saved coordinates known to be only near are not', () => assert.equal(at('Shop', '85-1 Any Hwy', TX, { lat: 21, lng: -158, approx: true }).why, 'unsure'));
+check('broken coordinates are not a pin', () => {
+  for (const x of [{ lat: NaN, lng: 1 }, { lat: 0, lng: 0 }, { lat: '21', lng: '-157' }, { lat: null, lng: null }, { lat: 200, lng: 5 }]) assert.ok(at('X', '', TX, x).why);
+});
+check('street reads the first line only', () => assert.equal(street('91-1780 Midway Street, Kapolei, HI'), '91-1780 midway st'));
+check('one area per island, biggest first', () => {
+  const pins = [['Volcano', 19.43, -155.26], ['Waimea', 21.64, -158.06], ['Makapuu', 21.31, -157.66], ['Kapolei', 21.33, -158.06]].map(([name, lat, lng]) => ({ name, lat, lng }));
+  assert.deepEqual(areas(pins).map(a => `${a.name} ${a.pins.length}`), ['Oahu 3', 'Big Island 1']);
+  assert.deepEqual(areas([]), []);
+});
+console.log(`${pass} passed, ${fail} failed`);
