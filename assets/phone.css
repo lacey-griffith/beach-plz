@@ -184,6 +184,7 @@
   /* A stop. The faces move to a line of their own under the name: beside it,
      seven of them left a name this size about six letters to a line. */
   .cc-card { display: grid; grid-template-columns: 24px 27px 4px 44px minmax(0, 1fr); column-gap: 7px; row-gap: 5px; padding-right: 14px; }
+  .cc-card::before { display: none; }   /* a white shine that, on a card this tall, lies over the time and the name */
   .cc-drag-handle { grid-column: 1; grid-row: 1 / 3; }
   .cc-done { grid-column: 2; grid-row: 1 / 3; }
   .cc-rail { grid-column: 3; grid-row: 1 / 3; }
@@ -198,7 +199,7 @@
   .cc-body .mt { font-size: 13px; margin-top: 2px; }
   .cc-who .av { width: 24px; height: 24px; font-size: 12px; margin-left: -4px; }
   .cc-empty { font-size: 14px; }
-  .jelly-lbl { font-size: 12px; }
+  .jelly-lbl { font-size: 12px; white-space: nowrap; }
 
   /* Take with, notes, meals */
   .day-note-lbl { font-size: 12px; }
