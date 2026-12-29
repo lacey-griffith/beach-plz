@@ -5443,12 +5443,51 @@ function mapItems() {
     }));
     on.sort((x, y) => DAYS.findIndex(d => d.id === x.dayId) - DAYS.findIndex(d => d.id === y.dayId) || x.slot - y.slot);
     const kept = on.length ? null : shelvedFor(a.id);
-    const name = on.length === 1 ? on[0].name : kept ? getEffective(kept, a).name : a.name;
-    return { id: a.id, name, addr: a.addr, lat: a.lat, lng: a.lng, approx: a.approx, on };
+    const one = on.length === 1 ? state.placed[on[0].dayId][on[0].slot] : kept || {};
+    const { name, n, cost, url } = getEffective(one, a);
+    const stars = ratingFor(a.id);
+    return { id: a.id, name, addr: a.addr, lat: a.lat, lng: a.lng, approx: a.approx, on,
+      // "Custom activity" is what a note says when nobody has written one, and
+      // a cost of 0 is what an idea has when nobody has entered a price.
+      note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url,
+      takes: durLabel(kept && Number(kept.span) >= 1 ? Math.round(Number(kept.span)) : a.dur), closed: closedDayNames(a.cl),
+      stars: stars && { avg: stars.avg.toFixed(1), total: stars.total, sites: stars.sites.length } };
   });
+}
+// One day, for putting an idea on it from the map: what is there already, and
+// every start time, with the ones that would run into something marked taken.
+function mapDayPlan(actId, dayId) {
+  const a = getAct(actId), day = DAYS.find(d => d.id === dayId);
+  if (!a || !day || !state.placed[dayId]) return null;
+  const stops = Object.entries(state.placed[dayId] || {}).filter(([, e]) => e && e.isStart && getAct(e.actId))
+    .map(([s, e]) => [Number(s), e]).sort((x, y) => x[0] - y[0])
+    .map(([s, e]) => `${slotToTime(s)} ${getEffective(e, getAct(e.actId)).name}`);
+  const flights = flightsForDay(dayId).map(({ f }) => {
+    const at = flightClock(f.dep);
+    return `${at ? `${at.h}${at.ap.toLowerCase()} ` : ''}${flightTitle(f)}`;
+  });
+  const kept = shelvedForDay(actId, dayId);
+  const known = (kept && Array.isArray(kept.attendees) ? kept.attendees : []).filter(personById);
+  return {
+    day: day.name, stops: flights.concat(stops), closed: isClosed(actId, dayId),
+    going: (known.length ? known : [ui.currentWho]).filter(personById).map(personName),
+    times: Array.from({ length: TOTAL_SLOTS }, (_, s) => ({ slot: s, label: slotToTime(s), free: s + a.dur <= TOTAL_SLOTS && !hasConflict(dayId, s, a.dur) })),
+  };
 }
 BeachMap.setup({
   items: mapItems,
+  days: () => DAYS.map(d => ({ id: d.id, name: d.name, date: d.date })),
+  today: () => (DAYS.some(d => d.id === ui.curDay) ? ui.curDay : defaultDayId()),
+  dayPlan: mapDayPlan,
+  // placeAct makes its own checks and says what went wrong. True only when the
+  // idea really is on the day.
+  addToDay: (actId, dayId, slot) => {
+    if (!state.placed[dayId]) return false;
+    const taken = state.placed[dayId][slot];
+    placeAct(dayId, slot, actId);
+    const now = state.placed[dayId][slot];
+    return !taken && !!now && now.isStart && now.actId === actId;
+  },
   trip: () => ({ actsKey: tripActsKey(_activeTrip), location: _activeTrip.location }),
   flights: () => (_fullRecord && Array.isArray(_fullRecord.flights) ? _fullRecord.flights : []).filter(f => f && f.date).length,
   directions: it => it.stay

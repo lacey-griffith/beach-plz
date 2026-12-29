@@ -9,8 +9,9 @@
 // one not yet counted, so neighbours sit together in the list.
 //
 // The planner hands over plain data (BeachMap.setup, at the end of index.html)
-// and this file only reads it. The one thing it can change is where the stay is
-// marked, through host.placeStay.
+// and this file only reads it. It can change two things, both through the
+// planner: where the stay is marked (host.placeStay), and which day an idea is
+// on (host.addToDay).
 //
 // What leaves the phone: the background is pictures from OpenStreetMap, so its
 // server sees the phone's internet address, this site's address, and which part
@@ -35,6 +36,7 @@
   let root, els, map, layer, tiles, opener = null;
   let show = 'all', picked = null, crowd = null, leftOpen = false, fitted = false;
   let stays = [], placing = null, finding = false, findNote = '';   // placing: the stay being marked
+  let adding = null;         // { id, day }: the idea being put on a day
   let items = [], drawn = '', listed = '', tilesFailed = false;
   let pos = 'half', cover = 0;   // the panel's position, and how much of the map it hides
 
@@ -466,7 +468,9 @@
     const it = !spot && picked && byId(picked), full = !wide() && pos === 'up';
     const some = full ? shown() : inView(), near0 = full ? homes() : inView(homes());
     // The map settles many times a minute; the list is rebuilt only when it would read differently.
-    const sig = JSON.stringify([picked, crowd, full, wide(), leftOpen, show, some.map(x => x.id), near0.map(x => x.id), stays, placing, finding, findNote, spot && map ? map.getZoom() >= CLOSE : 0, items, host.flights()]);
+    if (adding && (!it || adding.id !== it.id)) adding = null;
+    const plan = adding && host.dayPlan(adding.id, adding.day);
+    const sig = JSON.stringify([picked, crowd, adding, plan, full, wide(), leftOpen, show, some.map(x => x.id), near0.map(x => x.id), stays, placing, finding, findNote, spot && map ? map.getZoom() >= CLOSE : 0, items, host.flights()]);
     if (sig === listed) { place(); return; }
     listed = sig;
     const had = document.activeElement, was = had && els.sheet.contains(had) ? had.dataset.row || had.dataset.act : null;
@@ -483,6 +487,11 @@
       b.dataset.act = 'shut';
       b.setAttribute('aria-label', 'Cancel');
       b.addEventListener('click', () => { placing = null; pos = 'half'; draw(true); els.shut.focus({ preventScroll: true }); });
+    } else if (adding) {
+      b.textContent = '✕';
+      b.dataset.act = 'shut';
+      b.setAttribute('aria-label', `Back to ${it.name}`);
+      b.addEventListener('click', () => { stopAdding(); focusAct('add'); });
     } else if (it || crowd) {
       b.textContent = '✕';
       b.dataset.act = 'shut';
@@ -499,6 +508,7 @@
 
     els.aim.hidden = !spot;
     if (spot) els.body.append(placeCard(spot));
+    else if (adding) els.body.append(dayCard(it, plan));
     else if (it) {
       els.body.append(card(it));
       const near = homes().concat(shown()).filter(x => x !== it && x.id !== it.id).map(x => [x, P.metres(it, x)]).filter(x => x[1] < 60000).sort((a, c) => a[1] - c[1]);
@@ -561,8 +571,15 @@
     if (it.stay) box.appendChild(el('p', 'tmap-when', 'Where you\'re staying'));
     else if (isPlanned(it)) it.on.forEach(o => box.appendChild(el('p', 'tmap-when', whenLine(o))));
     else box.appendChild(el('p', 'tmap-when', 'Idea, not on a day yet'));
-    const acts = el('div', 'tmap-acts');
-    const go = el('a', 'main', 'Directions');
+    if (!it.stay) about(it).forEach(x => box.appendChild(x));
+    const acts = el('div', 'tmap-acts'), idea = !it.stay && !isPlanned(it);
+    if (idea) {
+      const add = el('button', 'main', 'Add to a day');
+      add.dataset.act = 'add';
+      add.addEventListener('click', () => startAdding(it.id));
+      acts.appendChild(add);
+    }
+    const go = el('a', idea ? '' : 'main', 'Directions');
     go.href = host.directions(it);
     go.target = '_blank';
     go.rel = 'noopener';
@@ -575,11 +592,113 @@
     if (isPlanned(it)) {
       const o = it.on.find(v => !v.done) || it.on[0];
       const b = el('button', '', `Open on ${o.day}`);
+      b.dataset.act = 'open';
       b.addEventListener('click', () => { close({ keepFocus: true }); host.openEvent(it.id, o); });
       acts.appendChild(b);
     }
+    if (it.url) {
+      const site = el('a', '', 'Website');
+      site.href = it.url;
+      site.target = '_blank';
+      site.rel = 'noopener';
+      acts.appendChild(site);
+    }
     box.append(acts);
+    if (!it.stay && it.addr) box.appendChild(el('p', 'tmap-addr', it.addr));
     return box;
+  }
+  // What the trip already knows about a place. Nothing is looked up.
+  function about(it) {
+    const facts = [], out = [];
+    if (it.stars) {
+      const s = el('span', 'tmap-stars');
+      const star = el('i', '', '★');
+      star.setAttribute('aria-hidden', 'true');
+      s.append(star, el('b', '', it.stars.avg), el('span', '', it.stars.total ? ` (${it.stars.total.toLocaleString('en-US')} reviews)` : ' out of 5'));
+      facts.push(s);
+    }
+    facts.push(el('span', '', `About ${it.takes}`));
+    if (it.cost) facts.push(el('span', '', `$${it.cost} a person`));
+    if (it.closed) facts.push(el('span', '', `Closed ${it.closed}`));
+    const line = el('p', 'tmap-facts');
+    line.append(...facts);
+    out.push(line);
+    if (it.note) out.push(el('p', 'tmap-info', it.note));
+    return out;
+  }
+
+  // ── Putting an idea on a day ─────────────────────────────────────────
+  function focusAct(act) {
+    const b = els.sheet.querySelector(`[data-act="${act}"]`);
+    if (b) b.focus({ preventScroll: true });
+  }
+  function startAdding(id) {
+    adding = { id, day: host.today() };
+    pos = 'up';   // a day's worth of times needs the room
+    els.body.scrollTop = 0;
+    drawList();
+    showDay();
+    focusAct(`day-${adding.day}`);
+  }
+  function stopAdding() {
+    adding = null;
+    pos = 'half';
+    els.body.scrollTop = 0;
+    draw(true);
+  }
+  // The chosen day in the middle of the row of days.
+  function showDay() {
+    const row = els.body.querySelector('.tmap-days'), on = row && row.querySelector('[aria-pressed="true"]');
+    if (on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }
+  function dayCard(it, plan) {
+    const box = el('div', 'tmap-card tmap-add');
+    const days = el('div', 'tmap-days');
+    days.setAttribute('role', 'group');
+    days.setAttribute('aria-label', 'Day');
+    host.days().forEach(d => {
+      const b = el('button');
+      b.append(el('b', '', d.name), el('span', '', d.date));
+      b.dataset.act = `day-${d.id}`;
+      b.setAttribute('aria-pressed', String(d.id === adding.day));
+      b.addEventListener('click', () => { adding = { id: it.id, day: d.id }; drawList(); showDay(); });
+      days.appendChild(b);
+    });
+    box.appendChild(days);
+    if (!plan) return box;
+    const has = el('p', 'tmap-info');
+    if (plan.stops.length) has.append(el('b', '', `Already on ${plan.day}: `), plan.stops.join(', '));
+    else has.textContent = `Nothing on ${plan.day} yet.`;
+    box.appendChild(has);
+    const free = plan.times.some(t => t.free);
+    if (plan.closed || !free) {
+      box.appendChild(el('p', 'tmap-when tmap-stop', plan.closed ? `Closed on ${plan.day}. Pick another day.` : `No room for ${it.takes} on ${plan.day}. Pick another day.`));
+      return box;
+    }
+    box.appendChild(el('h4', '', `Pick a start time. It takes about ${it.takes}`));
+    const grid = el('div', 'tmap-times');
+    plan.times.forEach(t => {
+      const b = el('button', '', t.label);
+      b.dataset.act = `at-${t.slot}`;
+      b.disabled = !t.free;
+      if (!t.free) b.setAttribute('aria-label', `${t.label}, not free`);
+      b.addEventListener('click', () => addAt(it.id, adding.day, t.slot));
+      grid.appendChild(b);
+    });
+    box.appendChild(grid);
+    box.appendChild(el('p', 'tmap-hint', `Crossed-out times don't fit.${plan.going.length ? ` Going: ${plan.going.join(', ')}. You can change that once it's on the day.` : ''}`));
+    return box;
+  }
+  function addAt(id, day, slot) {
+    if (!host.addToDay(id, day, slot)) {   // the planner has said why
+      read();
+      drawList();
+      return;
+    }
+    read();
+    if (show === 'ideas') show = 'all';   // it is planned now, and its pin should not vanish
+    stopAdding();
+    focusAct('open');
   }
   // The ones with no pin: spelled out in the full list, one line otherwise.
   function leftOut(full) {
@@ -620,7 +739,7 @@
     map.fitBounds(pins.map(p => [p.lat, p.lng]), { paddingTopLeft: [26, TOP], paddingBottomRight: [26, cover + 30], maxZoom: 15 });
   }
   function unpick() {
-    picked = crowd = null;
+    picked = crowd = adding = null;
     els.body.scrollTop = 0;
     draw(true);
     drawList();   // a low panel is shorter now, so more of the map is in view
@@ -629,7 +748,7 @@
   // panel would cover it.
   function choose(id) {
     if (placing) return;   // a pin under a finger that is moving the map
-    picked = id; crowd = null;
+    picked = id; crowd = adding = null;
     els.body.scrollTop = 0;
     draw(true);
     const it = byId(id);
@@ -640,7 +759,7 @@
   function goTo(id) {
     const it = byId(id);
     if (pos === 'up') pos = 'half';
-    picked = id; crowd = null;
+    picked = id; crowd = adding = null;
     els.body.scrollTop = 0;
     draw(true);
     if (!map) return;
@@ -714,6 +833,7 @@
     if (pos === 'up') pos = 'half';
     listed = '';
     if (placing) { placing = null; pos = 'half'; }
+    adding = null;
     read();
     drawTabs(); drawList();
     els.shut.focus({ preventScroll: true });

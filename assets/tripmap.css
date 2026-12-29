@@ -83,6 +83,22 @@ html.tmap-on, html.tmap-on body { overflow: hidden; }
 .tmap-acts { display: flex; gap: 8px; margin-top: 10px; }
 .tmap-acts > * { flex: 1; min-height: 46px; display: flex; align-items: center; justify-content: center; border-radius: 14px; border: 1.5px solid var(--ocean); background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; text-decoration: none; cursor: pointer; }
 .tmap-acts > .main { background: var(--ocean); color: #fff; }
+.tmap-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 5px; font-size: 14px; color: var(--text); }
+.tmap-stars i { margin-right: 3px; color: #b26a00; font-style: normal; }
+.tmap-info { margin-top: 6px; font-size: 14px; line-height: 1.4; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
+.tmap-addr { margin-top: 10px; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+/* Putting an idea on a day: a row of days, then that day's start times. */
+.tmap-days { display: flex; gap: 6px; margin: 0 -16px; padding: 2px 16px 6px; overflow-x: auto; scrollbar-width: none; }
+.tmap-days::-webkit-scrollbar { display: none; }
+.tmap-days button { flex: none; min-width: 58px; min-height: 52px; padding: 4px 10px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--white); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.tmap-days button > * { display: block; }
+.tmap-days b { font-size: 15px; }
+.tmap-days button[aria-pressed="true"] { border-color: var(--ocean); background: var(--ocean); color: #fff; }
+.tmap-add h4 { padding: 14px 0 8px; }
+.tmap-stop { margin-top: 14px; }
+.tmap-times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.tmap-times button { min-height: 44px; padding: 0 2px; border: 1.5px solid var(--ocean); border-radius: 12px; background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.tmap-times :disabled { border-color: var(--border); background: none; color: var(--muted); font-weight: 600; text-decoration: line-through; cursor: default; }
 .tmap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 7px 16px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; }
 button.tmap-row { cursor: pointer; }
 .tmap-words { flex: 1; min-width: 0; font-size: 13px; }
