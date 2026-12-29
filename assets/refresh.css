@@ -1,0 +1,59 @@
+/* assets/refresh.css: the Refresh button (assets/refresh.js) and what it says.
+   The tap area is 44px everywhere; only the circle inside it is drawn. */
+.refresh-btn {
+  flex: none; display: flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.refresh-btn span {
+  display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%;
+  background: rgba(255,255,255,.7); color: var(--ocean-d, #0b5f5f);
+}
+.refresh-btn svg { display: block; width: 19px; height: 19px; }
+.refresh-btn:active span { opacity: .7; }
+.refresh-btn:focus-visible { outline: none; }
+.refresh-btn:focus-visible span { outline: 2px solid currentColor; outline-offset: 2px; }
+.refresh-btn.busy svg { animation: refresh-spin .9s linear infinite; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .refresh-btn.busy svg { animation: none; }
+  .refresh-btn.busy span { opacity: .5; }
+}
+
+/* Planner: at the end of the header, without making the header any taller. */
+.hdr .refresh-btn { margin: -6px -5px -6px 0; }
+.hdr .refresh-btn span { background: rgba(255,255,255,.16); border: 1.5px solid rgba(255,255,255,.3); color: #fff; }
+
+/* A phone's header was already full, so its other buttons close up a little to
+   leave the trip's name its place. With the bottom bar there is room anyway. */
+@media screen and (max-width: 430px) {
+  body:not(.has-bar) .hdr-left { gap: 5px; }
+  body:not(.has-bar) .hdr .trips-toggle-btn { padding: 5px 8px; }
+  body:not(.has-bar) .hdr .hdr-logo-tile { width: 36px; height: 36px; border-radius: 11px; }
+  body:not(.has-bar) .hdr .hdr-logo-tile img { width: 28px; height: 28px; }
+}
+@media screen and (max-width: 350px) { body:not(.has-bar) .hdr .hdr-logo-tile { display: none; } }
+
+/* Lists and profile: the page's top right corner, level with the links. */
+.refresh-corner {
+  position: absolute; z-index: 5; top: 7px;
+  right: max(calc(11px + env(safe-area-inset-right, 0px)), calc(50% - var(--refresh-half, 550px) + 11px));
+}
+/* Where phones get the bottom bar those links are gone, so the first thing on
+   the page makes room for the button instead. */
+@media screen and (max-width: 767px) {
+  .has-bar .top-actions, .has-bar .hero { padding-right: 56px; }
+  .has-bar .refresh-corner { top: 16px; }
+  .has-bar .wrap > .refresh-corner { top: 47px; right: 24px; }   /* on the white card with your name */
+  .has-bar .wrap > .refresh-corner span { background: var(--mint, #e2f3e8); }
+}
+
+.refresh-msg {
+  position: fixed; z-index: 400; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
+  width: max-content; max-width: min(340px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 14px;
+  background: var(--ocean-d, #0b5f5f); color: #fff; box-shadow: 0 8px 24px rgba(16,58,70,.3);
+  font-size: 14px; font-weight: 700; line-height: 1.35; text-align: center; pointer-events: none;
+  opacity: 0; visibility: hidden; transition: opacity .15s;
+}
+.refresh-msg.on { opacity: 1; visibility: visible; }
+@media print { .refresh-btn, .refresh-msg { display: none !important; } }

@@ -65,6 +65,8 @@
 <script src="assets/pending.js"></script>
 <script src="assets/tripkeys.js"></script>
 <script src="assets/fresh.js"></script>
+<script src="assets/refresh.js"></script>
+<link rel="stylesheet" href="assets/refresh.css">
 <script src="assets/places.js"></script>
 <script src="assets/tripmap.js"></script>
 <link rel="stylesheet" href="assets/tripmap.css">
@@ -116,6 +118,7 @@ body {
 .hdr { background: linear-gradient(135deg, var(--ocean-d), var(--ocean), var(--ocean-l)); color: #fff; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; position: relative; z-index: 2; overflow: hidden; flex-shrink: 0; }
 .hdr::before { content: ''; position: absolute; top: -30px; right: -20px; width: 120px; height: 120px; background: rgba(255,255,255,.06); border-radius: 50%; pointer-events: none; }
 .hdr h1 { font-family: var(--font-heading); font-size: 19px; display: flex; align-items: center; gap: 6px; }
+.hdr-left { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
 .hdr .sub { font-size: 9px; opacity: .75; letter-spacing: .04em; margin-top: 2px; }
 
 /* ── WAVE ── */
@@ -1195,7 +1198,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
 <!-- HEADER -->
 <div class="hdr">
-  <div style="display:flex;align-items:center;gap:12px;min-width:0">
+  <div class="hdr-left">
     <button class="trips-toggle-btn" onclick="showTripsHome()" title="All trips">Trips</button>
     <a class="trips-toggle-btn" id="listsLink" href="lists.html" title="Packing &amp; grocery lists">Lists</a>
     <a class="trips-toggle-btn" id="profileLink" href="profile.html" title="Your trips and badges">Me</a>
@@ -1205,6 +1208,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       <h1 id="hdrTitle">beach-plz</h1>
     </div>
   </div>
+  <button type="button" class="refresh-btn" aria-label="Refresh" title="Refresh"><span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 1 0-2.3 6.2"/><path d="M20.5 5v6.5H14"/></svg></span></button>
 </div>
 
 <!-- WAVE -->
@@ -2203,6 +2207,16 @@ function entryExtras(entry) {
 // assets/fresh.js reloads the page when a newer version has been published,
 // but never across something a person is in the middle of.
 window.beachBusy = function () { return !!(_unsaved || _savePromise) || isMidTask(); };
+// The Refresh button (assets/refresh.js) asks the same, and which of the two it
+// is. It also counts words waiting in the chat and shopping list boxes.
+window.beachRefresh = {
+  holding() {
+    const typed = [...document.querySelectorAll('#chatInput, [id^="checklistAdd-"]')].some(el => el.value.trim());
+    return typed || isMidTask() ? 'draft' : _unsaved || _savePromise ? 'saving' : '';
+  },
+  finishSaving() { return _savePromise || saveBin(); },
+  place() { return { trip: DATA_PATH, day: ui.curDay }; },
+};
 function isMidTask() {
   if (_drag || isTypingInBoard()) return true;
   if ([...document.querySelectorAll('.dinner-add-input')].some(el => el.value.trim())) return true;
@@ -6544,6 +6558,9 @@ if (condoCopyBtn) {
 }
 const condoShareBtn = document.getElementById('condoShareBtn');
 if (condoShareBtn) condoShareBtn.addEventListener('click', shareCondoCard);
+// Back from the Refresh button: open on the day that was on screen.
+const _wasOn = BeachRefresh.place();
+if (_wasOn && _wasOn.trip === DATA_PATH && DAYS.some(d => d.id === _wasOn.day)) ui.curDay = _wasOn.day;
 renderAll();
 updateFilterLabels();
 // DAYS is known by now, so the carousel has a real day to start from.
@@ -6554,7 +6571,7 @@ startCountdown();
 startClocks();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }
 loadBin()
-  .then(() => { startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
+  .then(() => { BeachRefresh.loaded(!!_snap); startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
   .catch(() => { setSyncState('err'); renderAll(); });
 </script>
 </body>
