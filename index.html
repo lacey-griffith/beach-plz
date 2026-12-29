@@ -691,6 +691,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .st-addr .st-btn { background: rgba(255,255,255,.17); }
 .st-addr .st-btn:hover, .st-addr .st-btn[aria-expanded="true"] { background: rgba(255,255,255,.34); }
 .st-chip .st-copy { width: 28px; }
+.st-chip .st-copy::before { left: -7px; }
 .st-name .st-btn { opacity: .8; }
 .st-name .st-btn svg { width: 13px; height: 13px; }
 .st-btn.st-open { width: auto; padding: 0 10px; text-decoration: underline; text-underline-offset: 3px; }
@@ -716,6 +717,9 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 @media print { .cb-copy, .st-btn { display: none; } }
 .cb-head .cb-copy + .cb-copy { margin-left: 0; }
 .cb-head { gap: 8px; }
+#condoCard .cb-head { flex-wrap: nowrap; }   /* the heading wraps before the buttons do */
+.cb-kicker { flex: 0 1 auto; min-width: 0; }
+.cb-copy { flex: none; }
 .cb-share { display: inline-flex; align-items: center; gap: 5px; }
 @media (max-width: 767px) {
   /* The day tabs sat flush against the last banner on a phone. */
