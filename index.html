@@ -649,19 +649,20 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .cb-kicker { font-size: 10px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; opacity: .82; }
 .cb-copy { margin-left: auto; border: 1.5px solid rgba(255,255,255,.4); background: rgba(255,255,255,.14); color: #fff; font-family: var(--font-body); font-size: 11px; font-weight: 800; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
 .cb-copy:hover { background: rgba(255,255,255,.26); }
-/* Each place: its name with the door code beside it, the address with its
-   buttons, then the network and its password side by side. Icons stand in for
-   the labels, and a box moves to the next line when the words need the room. */
+/* Each place: its name with the door code, Maps and booking link beside it, the
+   address right across, then the network and its password side by side. Icons
+   stand in for the labels, and a box moves down when its words need the room. */
 #condoStays { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 14px 28px; }
 .st-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .st-line + .st-line { margin-top: 5px; }
 .st-addr { flex-wrap: nowrap; }
-.st-name { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.st-side { display: flex; align-items: center; gap: 5px; flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.st-name { display: flex; align-items: center; flex: 999 1 auto; min-width: 0; max-width: 100%; }
 .st-chip { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; max-width: 100%; min-height: 32px;
-  box-sizing: border-box; padding-left: 7px; border: 1px solid transparent; border-radius: 9px; background: rgba(255,255,255,.17); background-clip: border-box; }
+  box-sizing: border-box; padding-left: 6px; border: 1px solid transparent; border-radius: 9px; background: rgba(255,255,255,.17); }
+.st-side .st-chip:not(.has) { margin-right: auto; }
 .st-chip:not(.has) { flex-grow: 0; padding-right: 3px; border-color: rgba(255,255,255,.42); background: transparent; }
-.st-head .st-chip { flex-grow: 0; }
-.st-field { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; cursor: text; }
+.st-field { display: flex; align-items: center; gap: 1px; flex: 1 1 auto; min-width: 0; cursor: text; }
 .st-ico { flex: none; width: 15px; height: 15px; opacity: .9; }
 /* A box that is always as big as its words. The ::after holds the same text,
    unseen, and gives the box its size; the textarea lies on top of it. Nothing is
@@ -688,14 +689,16 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .st-btn::before { content: ''; position: absolute; top: -3px; right: 0; bottom: -3px; left: 0; }   /* the tap reaches into the gap */
 .st-btn:hover { background: rgba(255,255,255,.2); }
 .st-btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-.st-addr .st-btn { background: rgba(255,255,255,.17); }
-.st-addr .st-btn:hover, .st-addr .st-btn[aria-expanded="true"] { background: rgba(255,255,255,.34); }
-.st-chip .st-copy { width: 28px; }
-.st-chip .st-copy::before { left: -7px; }
+.st-go { background: rgba(255,255,255,.17); }
+.st-go:hover, .st-go[aria-expanded="true"] { background: rgba(255,255,255,.34); }
+.st-copy { width: 26px; margin-right: 1px; }
+.st-copy::before { left: -9px; }
+.st-head + .st-addr { margin-top: 0; }
+.st-head + .st-addr .st-copy { height: 26px; }
 .st-name .st-btn { opacity: .8; }
 .st-name .st-btn svg { width: 13px; height: 13px; }
 .st-btn.st-open { width: auto; padding: 0 10px; text-decoration: underline; text-underline-offset: 3px; }
-.st-btn.done, .st-addr .st-btn.done { background: rgba(255,255,255,.92); color: var(--teal); }
+.st-btn.done { background: rgba(255,255,255,.92); color: var(--teal); }
 .st-btn .ok, .st-btn.done .cp { display: none; }
 .st-btn.done .ok { display: block; }
 .st-chip:not(.has) .st-copy, .st-addr:not(.has) .st-copy { display: none; }
@@ -4377,7 +4380,7 @@ const STAY_ROWS = [
   ['address',  'Address',       '+ Address'],
   ['doorCode', 'Door code',     '+ Door code'],
   ['wifi',     'WiFi network',  '+ WiFi'],
-  ['wifiPw',   'WiFi password', '+ WiFi password'],
+  ['wifiPw',   'WiFi password', '+ Password'],
 ];
 const MAX_STAYS = 4;
 // Whoever gets to it first pastes the listing link; after that it just stays.
@@ -4441,19 +4444,19 @@ function buildStays() {
   _staysBuilt = sig;
   const box = (i, f, label, ph) => `<span class="st-grow" data-v="${ph}"><textarea id="condo_${i}_${f}" rows="1" placeholder="${ph}" aria-label="${label}" autocomplete="off" spellcheck="false"${f === 'name' || f === 'address' ? '' : ' autocapitalize="off" autocorrect="off"'}${f === 'link' ? ' inputmode="url"' : ''}></textarea></span>`;
   const copyBtn = (i, f, label) => `<button type="button" class="st-btn st-copy" data-copy="condo_${i}_${f}" data-what="${label.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()).replace(/^wiFi/, 'WiFi')}" title="Copy">${stIcon(ST_ICONS.copy, 'cp')}${stIcon(ST_ICONS.ok, 'ok')}</button>`;
+  const go = i => `<a class="st-btn st-go" id="condo_${i}_map" href="#" target="_blank" rel="noopener" title="Open in Maps" aria-label="Open in Maps" style="display:none">${stIcon(ST_ICONS.map, '')}</a>
+        <button type="button" class="st-btn st-go" data-add-link="${i}" title="Booking link" aria-label="Booking link" aria-expanded="${showLink(i)}">${stIcon(ST_ICONS.link, '')}</button>`;
   const chip = (i, [f, label, ph]) => `<div class="st-chip" title="${label}"><label class="st-field">${stIcon(ST_ICONS[f])}${box(i, f, label, ph)}</label>${copyBtn(i, f, label)}</div>`;
   wrap.innerHTML = Array.from({ length: n }, (_, i) => `
     <div class="cb-stay" data-stay="${i}" role="group" aria-label="Place ${i + 1}">
       ${n > 1 ? `<div class="st-line st-head">
         <div class="st-name">${box(i, 'name', `Name for place ${i + 1}`, `Place ${i + 1}`)}
           ${i > 0 ? `<button type="button" class="st-btn" data-drop-stay="${i}" title="Remove this place" aria-label="Remove place ${i + 1}">${stIcon(ST_ICONS.drop, '')}</button>` : ''}</div>
-        ${chip(i, STAY_ROWS[1])}
+        <div class="st-side">${chip(i, STAY_ROWS[1])}${go(i)}</div>
       </div>` : ''}
       <div class="st-line st-addr">
         ${box(i, 'address', 'Address', STAY_ROWS[0][2])}
-        <a class="st-btn" id="condo_${i}_map" href="#" target="_blank" rel="noopener" title="Open in Maps" aria-label="Open in Maps" style="display:none">${stIcon(ST_ICONS.map, '')}</a>
-        <button type="button" class="st-btn" data-add-link="${i}" title="Booking link" aria-label="Booking link" aria-expanded="${showLink(i)}">${stIcon(ST_ICONS.link, '')}</button>
-        ${copyBtn(i, 'address', 'Address')}
+        ${copyBtn(i, 'address', 'Address')}${n > 1 ? '' : go(i)}
       </div>
       ${showLink(i) ? `<div class="st-line"><div class="st-chip st-url">${box(i, 'link', 'Booking link', 'Paste the booking link')}
         <a class="st-btn st-open" id="condo_${i}_listing" href="#" target="_blank" rel="noopener" style="display:none">Open</a></div></div>` : ''}
