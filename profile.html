@@ -145,8 +145,10 @@ h2.sec {
 }
 .people-switch button.on { background: var(--ocean); color: var(--white); border-color: var(--ocean); }
 </style>
+<link rel="stylesheet" href="assets/refresh.css">
 </head>
 <body>
+<button type="button" class="refresh-btn refresh-corner" aria-label="Refresh" title="Refresh" style="--refresh-half:360px"><span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 1 0-2.3 6.2"/><path d="M20.5 5v6.5H14"/></svg></span></button>
 
 <div class="topbar">
   <a href="index.html">← Planner</a>
@@ -202,6 +204,7 @@ h2.sec {
 
 <script src="assets/tripkeys.js"></script>
 <script src="assets/fresh.js"></script>
+<script src="assets/refresh.js"></script>
 <script>
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 const TRIPS_KEY = 'beachplz_trips';
@@ -348,6 +351,16 @@ async function savePhone(entry, personId, phone) {
   throw new Error('could not save — the trip kept changing, try again');
 }
 
+// For the Refresh button (assets/refresh.js): a number typed but not saved, or
+// one on its way.
+window.beachRefresh = {
+  holding() {
+    const input = $('phoneInput');
+    return input.disabled ? 'saving' : input.value.trim() !== input.defaultValue.trim() ? 'draft' : '';
+  },
+  async finishSaving() { while ($('phoneInput').disabled) await new Promise(r => setTimeout(r, 200)); },
+};
+
 function renderPhoneCard(entry, member, tripName) {
   const card = $('phoneCard');
   if (!card || !entry || !member) return;
@@ -358,7 +371,7 @@ function renderPhoneCard(entry, member, tripName) {
   $('phoneNote').textContent = `Everyone on ${tripName || 'this trip'} can see it, so they can call or text you. Only you can change or remove it.`;
   let current = member.phone || '';
   const paint = () => {
-    input.value = current;
+    input.value = input.defaultValue = current;
     save.textContent = current ? 'Update' : 'Save';
     remove.hidden = !current;
   };
@@ -506,6 +519,7 @@ async function start() {
   }
 
   const records = await Promise.all(trips.map(fetchTrip));
+  BeachRefresh.loaded(trips.every((t, i) => records[i] || !t.dataPath));
 
   // Resolve the name once, from whichever trip knows this person, so the header
   // is right even if the first trip doesn't have them.

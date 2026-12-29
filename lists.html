@@ -414,8 +414,10 @@ body {
 .fl-form-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media print{.fl-btns,.fl-add,.fl-form{display:none!important}}
 </style>
+<link rel="stylesheet" href="assets/refresh.css">
 </head>
 <body>
+<button type="button" class="refresh-btn refresh-corner" aria-label="Refresh" title="Refresh"><span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 1 0-2.3 6.2"/><path d="M20.5 5v6.5H14"/></svg></span></button>
 <div style="display:flex;gap:8px;padding:12px 16px 0;max-width:1100px;margin:0 auto">
   <a href="index.html" style="color:var(--ocean);text-decoration:none;font-weight:800;font-size:13px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.7)">← Planner</a>
   <a href="profile.html" id="listsProfileLink" style="color:var(--ocean);text-decoration:none;font-weight:800;font-size:13px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.7)">Me</a>
@@ -425,6 +427,7 @@ body {
 <script src="assets/pending.js"></script>
 <script src="assets/tripkeys.js"></script>
 <script src="assets/fresh.js"></script>
+<script src="assets/refresh.js"></script>
 <div class="page">
 
   <!-- TOP ACTIONS -->
@@ -1983,12 +1986,23 @@ window.addEventListener('afterprint', () => {
 // ── LIGHT POLLING so this page stays in sync with the main planner ──
 // assets/fresh.js reloads the page when a newer version has been published,
 // but never across a save that has not finished or a flight being filled in.
-window.beachBusy = function () {
+function isHalfTyped() {
   const form = document.getElementById('flightForm');
-  // A change that did not save counts too: it is only safe once it has.
-  if (_unsaved > 0 || _sharedSaving || _sharedDirty || _privateDirty) return true;
   const typed = [...document.querySelectorAll('#personalAddInput, #privateAddInput, #souvenirAddInput, #personalPasteText, [id^="mcAdd-"]')];
   return typed.some(el => el.value.trim()) || (!!form && !form.hidden);
+}
+// A change that did not save counts too: it is only safe once it has.
+function isOwing() { return !!(_unsaved > 0 || _sharedSaving || _privateSaving || _sharedDirty || _privateDirty); }
+window.beachBusy = function () { return isOwing() || isHalfTyped(); };
+// For the Refresh button (assets/refresh.js).
+window.beachRefresh = {
+  holding() { return isHalfTyped() ? 'draft' : isOwing() ? 'saving' : ''; },
+  finishSaving() {
+    return Promise.all([
+      _privateSaving || (_privateDirty && savePrivateList()),
+      _sharedSaving || (_sharedDirty && saveRecord({})),
+    ]);
+  },
 };
 function isEditingSomething() {
   const ae = document.activeElement;
@@ -2035,6 +2049,7 @@ async function pollRefresh() {
   renderMasterChecklist();
   // After the first paint, so every card has its rows to count.
   setupFolds();
+  BeachRefresh.loaded(!!_sharedBase);
   setInterval(pollRefresh, 20000);
   window.addEventListener('online', pollRefresh);
 })();
