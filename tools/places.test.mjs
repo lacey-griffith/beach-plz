@@ -28,6 +28,37 @@ check('two branches of one name go to their own address', () => {
   assert.equal(at("Giovanni's Shrimp Truck").why, 'none');
 });
 check('a numbered address nobody has checked is not pinned by its name', () => assert.equal(at('Dole Plantation', '12 Elsewhere Rd, Hilo, HI').why, 'unsure'));
+check('the places added on Dec 29 are pinned as the trip writes them', () => {
+  for (const [n, a, lat, lng] of [
+    ['Electric Beach', 'Kahe Point Beach Park, Kapolei, HI 96707', 21.3531, -158.1304],
+    ['Snorkeling at Richardson Ocean Park', 'Richardson Ocean Park, Hilo, HI 96720', 19.7358, -155.0133],
+    ['Schofield Barracks Cemetery', 'Schofield Barracks, HI 96857', 21.4844, -158.0587],
+    ['Pearl Harbor (USS Arizona Memorial)', '1 Arizona Memorial Pl, Honolulu, HI 96818', 21.3676, -157.9389],
+    ['Kailua Beach Park', '526 Kawailoa Rd, Kailua, HI 96734', 21.3974, -157.7272],
+    ['Makapuʻu Lighthouse Trail', 'Makapuʻu Point Lighthouse Trail, Waimanalo, HI 96795', 21.3049, -157.6548],
+    ['Byodo-In Temple', '47-200 Kahekili Hwy, Kaneohe, HI 96744', 21.4307, -157.8322],
+    ['Lāʻie Point', 'End of Naupaka St, Laie, HI 96762', 21.6485, -157.9144],
+    ['Ko Olina Lagoon 4 (Ulua Lagoon)', 'Ko Olina Lagoon 4 (Ulua Lagoon), Kapolei, HI 96707', 21.3283, -158.1220],
+    ['Matsumoto Shave Ice', '66-111 Kamehameha Hwy #605, Haleiwa, HI 96712', 21.5911, -158.1029],
+    ["Leonard's Bakery", '933 Kapahulu Ave, Honolulu, HI 96816', 21.2849, -157.8133],
+    ["KCC Farmers' Market", '4303 Diamond Head Rd, Honolulu, HI 96816', 21.2702, -157.8025],
+    ['Tantalus Lookout (Puʻu ʻUalakaʻa)', '2760 Round Top Dr, Honolulu, HI 96822', 21.3125, -157.8249],
+    ['Nuʻuanu Pali Lookout', 'Nuuanu Pali Dr, Kaneohe, HI 96744', 21.3671, -157.7931],
+    ['Bookends', '600 Kailua Rd #126, Kailua, HI 96734', 21.3940, -157.7406],
+    ['Kailua Crystals', '131 Hekili St #108, Kailua, HI 96734', 21.3921, -157.7424],
+    ["The Bird's Nest - Craft Coffee", '66-532 Kamehameha Hwy, Haleiwa, HI 96712', 21.5790, -158.1050],
+    ['Hideaway Coffeeshop', '177 S Kamehameha Hwy, Wahiawa, HI 96786', 21.4934, -158.0290],
+    ['Laʻakea Healing & Apothecary', '518 Holokahana Ln, Honolulu, HI 96817', 21.3227, -157.8596],
+    ['ʻAkaka Falls State Park', '875 Akaka Falls Rd, Honomu, HI 96728', 19.8532, -155.1550],
+    ['Liliʻuokalani Gardens', '189 Lihiwai St, Hilo, HI 96720', 19.7264, -155.0681],
+    ['Basically Books', '334 Kilauea Ave, Hilo, HI 96720', 19.7207, -155.0837],
+    ['Big Island Coffee Roasters', '76 Kalanianaole St, Hilo, HI 96720', 19.7230, -155.0626],
+    ['Wild Crafted Hawaii', 'Mamo St & Kamehameha Ave, Hilo, HI 96720', 19.7236, -155.0845],
+    ['Perfect Harmony Boutique & Tea Room', '276 Keawe St, Hilo, HI 96720', 19.7235, -155.0865],
+    ['Taste and See Bookstore Cafe', '15-2945 Pahoa Village Rd B, Pahoa, HI 96778', 19.4940, -154.9452],
+  ]) near(at(n, a), lat, lng);
+});
+check("a bakery with branches is not pinned by its name", () => assert.equal(at("Leonard's Bakery").why, 'none'));
 check('a vague address is not a pin', () => assert.equal(at('Luau', 'Oahu, HI').why, 'unsure'));
 check('no address and no known name is not a pin', () => {
   assert.equal(at('Beach day').why, 'none');

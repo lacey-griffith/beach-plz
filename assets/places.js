@@ -4,8 +4,8 @@
 // every phone would send the family's own list to a stranger each time, and a
 // look-up that misses a house number quietly answers with a different building
 // on the same road. So the public places a trip to Hawaii is likely to use are
-// listed here, checked by hand against OpenStreetMap on Dec 28, 2026, and a
-// place that is not certain gets no pin: it is listed under the map instead.
+// listed here, checked by hand against OpenStreetMap on Dec 28 and 29, 2026,
+// and a place that is not certain gets no pin: it is listed under the map instead.
 //
 // This file is public. Public places only: never where anyone is staying.
 //
@@ -29,7 +29,7 @@
     { names: ['kona coffee purveyors'], streets: ['2330 kalakaua ave'], lat: 21.2788224, lng: -157.8257634 },
     { streets: ['2300 kalakaua ave'], lat: 21.2779819, lng: -157.8273866 },   // Maui Brewing Co., Waikiki
     { streets: ['1945 kalakaua ave'], lat: 21.2858970, lng: -157.8335144 },   // Waikiki Brewing Company
-    { names: ['pearl harbor', 'pearl harbor visitor center'], lat: 21.3674843, lng: -157.9384488 },
+    { names: ['pearl harbor', 'pearl harbor visitor center', 'uss arizona memorial'], streets: ['1 arizona memorial pl'], lat: 21.3674843, lng: -157.9384488 },
     { names: ['restaurant 604'], streets: ['57 arizona memorial dr', '57 arizona memorial dr 108'], lat: 21.3703020, lng: -157.9366540 },
     { names: ['mauka luau', 'coral crater', 'coral crater adventure park'], streets: ['91-1780 midway st'], lat: 21.3254397, lng: -158.0646876 },
     { names: ['lanikai', 'lanikai beach'], lat: 21.3917342, lng: -157.7148121 },
@@ -43,10 +43,34 @@
     { names: ['sunset beach'], lat: 21.6708463, lng: -158.0456707 },
     { streets: ['56-505 kamehameha hwy'], lat: 21.6771980, lng: -157.9484211 },   // Giovanni's, Kahuku
     { names: ['polynesian cultural center'], streets: ['55-370 kamehameha hwy'], lat: 21.6402480, lng: -157.9204432 },
+    { names: ['electric beach', 'kahe point', 'kahe point beach park'], lat: 21.3529060, lng: -158.1302520 },
+    { names: ['ko olina lagoon 4', 'ko olina lagoon 4 ulua lagoon', 'ulua lagoon'], lat: 21.3281180, lng: -158.1224510 },
+    { names: ['schofield barracks cemetery'], lat: 21.4837960, lng: -158.0587330 },
+    { names: ['hideaway coffeeshop'], streets: ['177 s kamehameha hwy'], lat: 21.4933830, lng: -158.0290010 },
+    { names: ['matsumoto shave ice'], streets: ['66-111 kamehameha hwy', '66-111 kamehameha hwy 605'], lat: 21.5911030, lng: -158.1029440 },
+    { names: ['birds nest - craft coffee', 'birds nest coffee'], streets: ['66-532 kamehameha hwy'], lat: 21.5790700, lng: -158.1051910 },
+    { names: ['laie point', 'laie point state wayside'], lat: 21.6483440, lng: -157.9137290 },
+    { names: ['byodo-in temple'], streets: ['47-200 kahekili hwy'], lat: 21.4307470, lng: -157.8322070 },
+    { names: ['nuuanu pali lookout', 'pali lookout'], lat: 21.3670100, lng: -157.7930170 },
+    { names: ['kailua beach', 'kailua beach park'], streets: ['526 kawailoa rd'], lat: 21.3966010, lng: -157.7261280 },
+    { streets: ['600 kailua rd 126'], lat: 21.3940040, lng: -157.7405960 },   // Bookends, Kailua
+    { streets: ['131 hekili st 108'], lat: 21.3922020, lng: -157.7426510 },   // Kailua Crystals
+    { names: ['makapuu lighthouse trail', 'makapuu point lighthouse trail'], lat: 21.3051200, lng: -157.6550340 },   // where the trail starts
+    { names: ['tantalus lookout'], streets: ['2760 round top dr'], lat: 21.3134250, lng: -157.8228640 },
+    { names: ['kcc farmers market'], streets: ['4303 diamond head rd'], lat: 21.2701650, lng: -157.8025520 },
+    { streets: ['933 kapahulu ave'], lat: 21.2849110, lng: -157.8132820 },   // Leonard's Bakery, Honolulu
+    { streets: ['518 holokahana ln'], lat: 21.3226800, lng: -157.8596060 },   // Laʻakea Healing & Apothecary
     // Big Island
+    { names: ['richardson ocean park', 'richardson beach park'], lat: 19.7355970, lng: -155.0133900 },
+    { names: ['liliuokalani gardens'], streets: ['189 lihiwai st'], lat: 19.7264370, lng: -155.0683940 },
+    { streets: ['76 kalanianaole st'], lat: 19.7228800, lng: -155.0625330 },   // Big Island Coffee Roasters
+    { names: ['basically books'], streets: ['334 kilauea ave'], lat: 19.7206280, lng: -155.0837450 },
+    { names: ['wild crafted hawaii'], lat: 19.7236110, lng: -155.0844330 },   // the corner of Mamo St and Kamehameha Ave
+    { streets: ['276 keawe st'], lat: 19.7233890, lng: -155.0865460 },   // Perfect Harmony
+    { streets: ['15-2945 pahoa village rd', '15-2945 pahoa village rd b'], lat: 19.4940660, lng: -154.9452270 },   // Taste and See
     { names: ['volcano national park', 'hawaii volcanoes national park', 'kilauea visitor center'], lat: 19.4295820, lng: -155.2570550 },
     { names: ['rainbow falls'], lat: 19.7194808, lng: -155.1095939 },
-    { names: ['akaka falls', 'akaka falls state park'], lat: 19.8547195, lng: -155.1535558 },
+    { names: ['akaka falls', 'akaka falls state park'], streets: ['875 akaka falls rd'], lat: 19.8547195, lng: -155.1535558 },
   ];
 
   const ISLANDS = [
