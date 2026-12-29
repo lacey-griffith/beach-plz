@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>beach-plz</title>
 <script>
@@ -998,7 +998,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .hdr-logo-tile img { width: 36px; height: 36px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.22)); }
 
 </style>
-
+<link rel="stylesheet" href="assets/phone.css">
 </head>
 <body>
 
@@ -3628,7 +3628,8 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
   // Who list hangs below them. They used to be stacked 44px apart whatever
   // their size, so the list of names (far taller than a jelly) covered the
   // other two: Time's label vanished behind it and Remove floated on top of
-  // the names. The list is also kept inside the screen's right and bottom edges.
+  // the names. The list is also kept inside the screen's right edge, and goes
+  // above the other two when there is no room for it below them.
   const topLeft = Math.min(rect.right - 6, maxLeft) - HW;
   const topY = Math.max(6, rect.top - 6 - HH);
   const whoEl = jellyEls[1];
@@ -3636,7 +3637,8 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
   const whoW = whoCap ? whoCap.offsetWidth : 92;
   const whoH = whoEl.scrollHeight || 150;
   const whoLeft = Math.min(Math.min(rect.right + 16, maxLeft), window.innerWidth - 8 - whoW / 2) - HW;
-  const whoTop = Math.max(6, Math.min(topY + 76, window.innerHeight - 12 - whoH));
+  const whoBelow = topY + 76;
+  const whoTop = whoBelow + whoH <= window.innerHeight - 12 ? whoBelow : Math.max(6, topY - whoH - 10);
   const targets = [
     { left: topLeft, top: topY },
     { left: whoLeft, top: whoTop },
@@ -6711,5 +6713,6 @@ loadBin()
   .then(() => { BeachRefresh.loaded(!!_snap); startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
   .catch(() => { setSyncState('err'); renderAll(); });
 </script>
+<script src="assets/phone.js"></script>
 </body>
 </html>
