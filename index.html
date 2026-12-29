@@ -721,6 +721,11 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   /* The day tabs sat flush against the last banner on a phone. */
   .info-banners { margin-bottom: 16px; }
 }
+/* The switch that hides Beach Safety: the class sits on .info-banners. It also
+   covers the row of phone buttons that opens these cards, so the stay button
+   has the row to itself. */
+.no-safety .safety-banner, .no-safety .fold-safety { display: none !important; }
+.no-safety .fold-row { grid-template-columns: 1fr; }
 .safety-banner { background: var(--safety-bg); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); border: 1px solid var(--safety-border); box-shadow: 0 8px 24px rgba(16,58,70,.16); color: var(--text); }
 /* The banner is a wrapping row by default, which left the flag key and the two
    call rows only as wide as their own text, bunched up on the left. Stack
@@ -1266,8 +1271,10 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 </div>
 
 <div class="trip-content-wrap">
-  <!-- CONDO / BEACH SAFETY BANNERS -->
-  <div class="info-banners">
+  <!-- CONDO / BEACH SAFETY BANNERS
+       Beach Safety is hidden for now. To bring it back, take "no-safety" off
+       the next line. -->
+  <div class="info-banners no-safety">
     <div class="info-banner condo-banner" id="condoCard">
       <div class="cb-head">
         <div class="cb-kicker">Where we're staying</div>

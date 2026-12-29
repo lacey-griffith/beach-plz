@@ -81,16 +81,6 @@ body {
 }
 @media(min-width:560px){.page-header .trip-info{text-align:right;}}
 
-.page-header .trip-info strong {
-  display: block;
-  font-size: 11.5px;
-  font-weight: 800;
-  color: #06252b;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-}
-
-
 /* GRID */
 .lists-grid {
   display: grid;
@@ -443,8 +433,6 @@ body {
       Trip Lists
     </h1>
     <div class="trip-info">
-      <strong>The Crew</strong>
-      <span id="hdrCrew">—</span><br>
       <span id="hdrDates"></span><br>
       <span id="hdrAddress"></span>
     </div>
@@ -955,9 +943,6 @@ function renderTripHeader() {
   const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt || ''; };
   if (!t) return;
   set('hdrLocation', t.location || t.name || 'Trip');
-  const crew = PEOPLE.length ? PEOPLE.map(p => p.name)
-    : (Array.isArray(t.crew) ? t.crew : []);
-  set('hdrCrew', crew.length ? crew.join(' · ') : '—');
   if (t.startDate && t.endDate) {
     const f = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
     // Her own stay, not the trip's, because that is what she packs for.
