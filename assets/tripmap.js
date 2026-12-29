@@ -1,5 +1,12 @@
-// The map: every idea and every planned event that has a place, in one view.
-// Opened from the map button in Ideas.
+// The map: every idea and every planned event that has a place, in one view,
+// with a list of them in a panel over the lower part. Opened from the map
+// button in Ideas.
+//
+// The panel has three positions on a phone: low (mostly map), half (both; the
+// list is what is in view, and follows the map) and up (the whole list). On a
+// wide or sideways screen it is a column beside the map instead. A pin and its
+// row carry the same number, and numbers run from each place to the nearest
+// one not yet counted, so neighbours sit together in the list.
 //
 // The planner hands over plain data (BeachMap.setup, at the end of index.html)
 // and this file only reads it. Nothing here saves to the trip.
@@ -16,13 +23,14 @@
   const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   const LEAFLET = { js: 'assets/vendor/leaflet-1.9.4.js', css: 'assets/vendor/leaflet-1.9.4.css' };
   const PIN = 44;            // a thumb's width
-  const APART = 34;          // closer than this on screen, pins cover each other
+  const APART = 42;          // closer than this on screen, pins cover each other
   const P = window.BeachPlaces;
 
   let host = null;           // { items, trip, flights, directions, openEvent }
   let root, els, map, layer, tiles, opener = null;
-  let show = 'all', picked = null, crowd = null, listOpen = false, fitted = false;
-  let items = [], drawn = '', tilesFailed = false;
+  let show = 'all', picked = null, crowd = null, leftOpen = false, fitted = false;
+  let items = [], drawn = '', listed = '', tilesFailed = false;
+  let pos = 'half', cover = 0;   // the panel's position, and how much of the map it hides
 
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -36,6 +44,10 @@
   const still = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function whenLine(o) { return `${o.day}, ${o.date} at ${o.time}${o.done ? ' · Done' : ''}`; }
+
+  // Beside the map, not over it (the same rule is in tripmap.css).
+  const WIDE = '(min-width: 768px), (orientation: landscape) and (max-height: 500px)';
+  const wide = () => !!(window.matchMedia && window.matchMedia(WIDE).matches);
 
   // ── What is on the map, and what is not ──────────────────────────────
   function read() {
@@ -51,12 +63,28 @@
       const centre = { lat: mid('lat'), lng: mid('lng') };
       pins.forEach(x => { if (P.metres(centre, x) > 1500000) { x.pinned = false; x.why = 'unsure'; } });
     }
+    number();
   }
-  const shown = () => items.filter(x => x.pinned && (show === 'all' || (show === 'planned') === isPlanned(x)));
-  const unpinned = () => items.filter(x => !x.pinned);
+  // From the northernmost pin, always on to the nearest one left, island by island.
+  function number() {
+    let n = 0;
+    P.areas(items.filter(x => x.pinned)).forEach(a => {
+      const left = a.pins.slice().sort((x, y) => y.lat - x.lat || (x.id < y.id ? -1 : 1));
+      let at = left.shift();
+      while (at) {
+        at.n = ++n;
+        if (!left.length) break;
+        const next = left.reduce((best, x) => (P.metres(at, x) < P.metres(at, best) ? x : best));
+        left.splice(left.indexOf(next), 1);
+        at = next;
+      }
+    });
+  }
+  const wanted = x => show === 'all' || (show === 'planned') === isPlanned(x);
+  const shown = () => items.filter(x => x.pinned && wanted(x)).sort((a, b) => a.n - b.n);
+  const unpinned = () => items.filter(x => !x.pinned && wanted(x));
 
   // ── The page ─────────────────────────────────────────────────────────
-  const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6L12 16.8l-5.3 2.9 1.1-6L3.4 9.5l6-.8z"/></svg>';
   function build() {
     root = el('div', 'tmap');
     root.id = 'mapView';
@@ -71,7 +99,8 @@
     const shut = el('button', 'tmap-x', '✕');
     shut.setAttribute('aria-label', 'Close the map');
     shut.addEventListener('click', close);
-    bar.append(title, shut);
+    const jump = el('div', 'tmap-jump');
+    bar.append(title, jump, shut);
 
     const pick = el('div', 'tmap-pick');
     pick.setAttribute('role', 'group');
@@ -81,28 +110,35 @@
       b.dataset.show = key;
       b.innerHTML = '<i aria-hidden="true"></i><span></span>';
       b.dataset.label = label;
-      b.addEventListener('click', () => { show = key; picked = crowd = null; draw(true); fit(); });
+      b.addEventListener('click', () => { show = key; picked = crowd = null; draw(true); fit(); els.body.scrollTop = 0; });
       return b;
     });
     pick.append(...tabs);
 
-    const jump = el('div', 'tmap-jump');
     const stage = el('div', 'tmap-stage');
     const note = el('div', 'tmap-note');
     note.setAttribute('role', 'status');
     note.hidden = true;
     const box = el('div', 'tmap-box');
-    stage.append(box, note, jump);
-    const foot = el('div', 'tmap-foot');
-
-    root.append(bar, pick, stage, foot);
+    const sheet = el('section', 'tmap-sheet'), head = el('div', 'tmap-head'), body = el('div', 'tmap-body');
+    sheet.setAttribute('aria-label', 'List of places');
+    sheet.append(head, body);
+    stage.append(box, note, sheet);
+    root.append(bar, pick, stage);
     document.body.appendChild(root);
-    els = { shut, tabs, jump, box, note, foot };
+    els = { shut, tabs, jump, stage, box, note, sheet, head, body };
+    dragging(head);
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && isOpen()) close();
       if (e.key === 'Tab' && isOpen()) keepFocus(e);
     });
-    window.addEventListener('resize', () => { if (isOpen() && map) map.invalidateSize(); });
+    window.addEventListener('resize', () => {
+      if (!isOpen()) return;
+      place();
+      if (map) map.invalidateSize();
+      listed = '';
+      drawList();
+    });
   }
   function keepFocus(e) {
     const stops = [...root.querySelectorAll('button, a[href], [tabindex="0"]')].filter(n => n.offsetParent !== null);
@@ -150,7 +186,7 @@
     tiles.on('tileload', () => { ok++; if (tilesFailed) { tilesFailed = false; say(); } });
     tiles.on('tileerror', () => { bad++; if (!ok && bad > 2 && !tilesFailed) { tilesFailed = true; say(); } });
     layer = L.layerGroup().addTo(map);
-    map.on('click', () => { if (picked || crowd) { picked = crowd = null; draw(true); } });
+    map.on('click', () => { if (picked || crowd) unpick(); });
   }
 
   function say() {
@@ -173,51 +209,98 @@
     });
     return out;
   }
+  // A planned pin is a filled teardrop, an idea a white circle.
   function pinHtml(it) {
-    if (!isPlanned(it)) return `<span class="tpin idea">${STAR}</span>`;
-    const allDone = it.on.every(o => o.done);
-    const next = it.on.find(o => !o.done) || it.on[0];
-    const more = it.on.length > 1 ? '+' : '';
-    const word = document.createElement('i');
-    if (more && !allDone) word.className = 'long';
-    word.textContent = allDone ? '✓' : next.day + more;
-    return `<span class="tpin planned${allDone ? ' done' : ''}">${word.outerHTML}</span>`;
+    const kind = isPlanned(it) ? `planned${it.on.every(o => o.done) ? ' done' : ''}` : 'idea';
+    return `<span class="tpin ${kind}"><i>${it.n}</i></span>`;
   }
   function pinLabel(it) {
-    return `${it.name}. ${isPlanned(it) ? `Planned, ${it.on.map(whenLine).join('; ')}` : 'Idea, not on a day yet'}`;
+    return `${it.n}. ${it.name}. ${isPlanned(it) ? `Planned, ${it.on.map(whenLine).join('; ')}` : 'Idea, not on a day yet'}`;
+  }
+
+  // Names go beside their pins wherever there is room, so more of them show the
+  // closer you zoom. One that would cover a pin or another name is left off;
+  // it is in the list either way.
+  let pen;
+  function textWidth(s) {
+    if (pen === undefined) {
+      try { pen = document.createElement('canvas').getContext('2d'); } catch (e) { pen = null; }
+    }
+    if (!pen) return s.length * 7;
+    pen.font = `800 12px ${getComputedStyle(root).fontFamily}`;
+    return pen.measureText(s).width;
+  }
+  function twoLines(s) {
+    if (textWidth(s) <= 110 || !/ /.test(s)) return [s];
+    let best = null;
+    s.split(' ').forEach((w, i, all) => {
+      if (!i) return;
+      const pair = [all.slice(0, i).join(' '), all.slice(i).join(' ')], long = Math.max(...pair.map(textWidth));
+      if (!best || long < best.long) best = { pair, long };
+    });
+    return best.pair;
+  }
+  function names(groups) {
+    const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const mid = g => map.latLngToContainerPoint(g.spot);
+    const width = map.getSize().x, taken = groups.map(g => {
+      const c = mid(g), up = g.one && isPlanned(g.one) ? PIN / 2 : 0;
+      return { x: c.x - 18, y: c.y - 18 - up, w: 36, h: 36 };
+    });
+    groups.filter(g => g.one).sort((a, b) => (b.one.id === picked) - (a.one.id === picked) || a.one.n - b.one.n).forEach(g => {
+      const lines = twoLines(g.one.name), w = Math.ceil(Math.max(...lines.map(textWidth))) + 12, h = lines.length * 15 + 4;
+      const c = mid(g), y = c.y - (isPlanned(g.one) ? PIN / 2 : 0);
+      const spots = [['right', c.x + 20, y - h / 2], ['left', c.x - 20 - w, y - h / 2], ['under', c.x - w / 2, y + 21]]
+        .map(([side, x, top]) => ({ side, x, y: top, w, h }))
+        .filter(b => !taken.some(t => hit(t, b)));
+      if (!spots.length) return;
+      const best = spots.find(b => b.x >= 0 && b.x + b.w <= width) || spots[0];
+      taken.push(best);
+      g.name = { side: best.side, lines };
+    });
   }
 
   function draw(force) {
-    if (!map) { drawFoot(); drawTabs(); return; }
+    if (!map) { drawTabs(); drawJump(); drawList(); return; }
     const L = window.L, pins = shown();
     if (picked && !items.some(x => x.id === picked && x.pinned)) picked = null;
     if (crowd && !crowd.every(id => pins.some(x => x.id === id))) crowd = null;
     // Redrawing under a finger would drop the tap, so only when something changed.
-    const sig = JSON.stringify([map.getZoom(), show, picked, pins.map(x => [x.id, x.name, x.lat, x.lng, x.on])]);
+    const sig = JSON.stringify([map.getZoom(), show, picked, pins.map(x => [x.id, x.n, x.name, x.lat, x.lng, x.on])]);
     if (force || sig !== drawn) {
       drawn = sig;
       const had = document.activeElement && els.box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
       layer.clearLayers();
-      group(pins).forEach(g => {
-        const one = g.pins.length === 1 ? g.pins[0] : null;
+      const groups = group(pins);
+      groups.forEach(g => {
+        g.one = g.pins.length === 1 ? g.pins[0] : null;
+        g.spot = ['lat', 'lng'].map(k => g.pins.reduce((n, x) => n + x[k], 0) / g.pins.length);
+      });
+      names(groups);
+      groups.forEach(g => {
+        const one = g.one;
         const on = g.pins.some(x => x.id === picked);
         const planned = g.pins.filter(isPlanned).length;
         const mix = !planned ? 'ideas' : planned === g.pins.length ? 'planned' : 'both';
-        const lat = one ? one.lat : g.pins.reduce((n, x) => n + x.lat, 0) / g.pins.length;
-        const lng = one ? one.lng : g.pins.reduce((n, x) => n + x.lng, 0) / g.pins.length;
         const teardrop = one && isPlanned(one);
-        const m = L.marker([lat, lng], {
+        const m = L.marker(g.spot, {
           keyboard: true, riseOnHover: true, zIndexOffset: on ? 1000 : 0,
           icon: L.divIcon({
             className: `tpin-wrap${on ? ' on' : ''}`,
             iconSize: [PIN, PIN], iconAnchor: [PIN / 2, teardrop ? PIN : PIN / 2],
-            html: one ? pinHtml(one) : `<span class="tpin many ${mix}"><i>${g.pins.length}</i></span>`,
+            html: one ? pinHtml(one) : `<span class="tpin many ${mix}"><i>${g.pins.length}<small>spots</small></i></span>`,
           }),
         });
         const act = () => (one ? choose(one.id) : openGroup(g.pins));
         m.on('click', act);
         m.addTo(layer);
         const node = m.getElement();
+        if (g.name) {
+          const tag = el('span', `tpin-name ${g.name.side}`);
+          tag.setAttribute('aria-hidden', 'true');   // the pin's own label says it
+          g.name.lines.forEach(t => tag.appendChild(el('span', '', t)));
+          node.appendChild(tag);
+        }
         node.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
         node.dataset.key = g.pins.map(x => x.id).join(' ');
         node.setAttribute('aria-label', one ? pinLabel(one)
@@ -225,7 +308,7 @@
         if (had && had === node.dataset.key) node.focus({ preventScroll: true });
       });
     }
-    drawTabs(); drawJump(); drawFoot(); say();
+    drawTabs(); drawJump(); drawList(); say();
   }
 
   function drawTabs() {
@@ -243,120 +326,261 @@
     if (parts.length < 2) return;
     parts.forEach(a => {
       const b = el('button', '', `${a.name} · ${a.pins.length}`);
-      b.addEventListener('click', () => { picked = crowd = null; draw(true); fit(a.pins); });
+      b.addEventListener('click', () => { picked = crowd = null; if (pos === 'up') pos = 'half'; draw(true); fit(a.pins); });
       els.jump.appendChild(b);
     });
   }
 
-  // ── Under the map: the pin that was tapped, or what has no pin ───────
-  function drawFoot() {
-    const it = picked && items.find(x => x.id === picked);
-    const top = els.foot.scrollTop;
-    els.foot.textContent = '';
-    if (it) els.foot.appendChild(card(it));
-    else if (crowd) els.foot.appendChild(crowdList());
-    else els.foot.appendChild(leftOut());
-    els.foot.scrollTop = top;
-    if (map) map.invalidateSize({ pan: false });
+  // ── The panel ────────────────────────────────────────────────────────
+  const ORDER = ['low', 'half', 'up'];
+  const inView = () => {
+    if (!map) return shown();
+    const size = map.getSize();
+    return shown().filter(x => {
+      const p = map.latLngToContainerPoint([x.lat, x.lng]);
+      return p.x >= 0 && p.x <= size.x && p.y >= 0 && p.y <= size.y - cover;
+    });
+  };
+  function heightOf(which) {
+    const all = els.stage.clientHeight;
+    if (which === 'up') return Math.max(0, all - 8);
+    if (which === 'half') return Math.round(all * 0.46);
+    // Low still shows the whole of what was tapped, but not its neighbours.
+    const card = els.body.querySelector('.tmap-card');
+    return Math.min(Math.round(all * 0.7), els.head.offsetHeight + (card ? card.offsetHeight : 0));
+  }
+  function place(px) {
+    if (wide()) { cover = 0; els.sheet.style.height = ''; }
+    else {
+      const h = px === undefined ? heightOf(pos) : px;
+      if (px === undefined) cover = h;
+      els.sheet.style.height = `${h}px`;
+      els.sheet.dataset.pos = pos;
+      els.stage.style.setProperty('--cover', `${Math.min(h, Math.round(els.stage.clientHeight * 0.7))}px`);
+    }
+  }
+  function setPos(to) {
+    pos = to;
+    place();
+    listed = '';
+    drawList();
+  }
+  // Only the panel's top strip drags it: the list under it scrolls, and the map
+  // is a separate layer, so a finger on one never moves the other.
+  function dragging(head) {
+    let from = null, moved = false;
+    head.addEventListener('pointerdown', e => {
+      moved = false;
+      if (wide() || e.button > 0 || from) return;
+      from = { id: e.pointerId, y: e.clientY, h: els.sheet.offsetHeight, last: e.clientY, at: e.timeStamp, speed: 0 };
+    });
+    head.addEventListener('pointermove', e => {
+      if (!from || e.pointerId !== from.id) return;
+      if (!moved) {
+        if (Math.abs(e.clientY - from.y) < 6) return;
+        moved = true;
+        els.sheet.classList.add('drag');
+        try { head.setPointerCapture(e.pointerId); } catch (err) { /* the finger has already gone */ }
+      }
+      const gap = Math.max(1, e.timeStamp - from.at);
+      from.speed = (from.last - e.clientY) / gap;
+      from.last = e.clientY; from.at = e.timeStamp;
+      place(Math.max(heightOf('low'), Math.min(heightOf('up'), from.h + from.y - e.clientY)));
+    });
+    const end = e => {
+      if (!from || e.pointerId !== from.id) return;
+      const was = from;
+      from = null;
+      els.sheet.classList.remove('drag');
+      if (!moved) return;
+      setTimeout(() => { moved = false; }, 50);   // long enough to swallow the click that ends a drag
+      const h = was.h + was.y - was.last, flick = e.timeStamp - was.at < 80 ? was.speed : 0;
+      const near = ORDER.slice().sort((a, b) => Math.abs(heightOf(a) - h) - Math.abs(heightOf(b) - h))[0];
+      const on = ORDER.filter(p => (flick > 0 ? heightOf(p) > h : heightOf(p) < h));
+      setPos(Math.abs(flick) > 0.4 && on.length ? (flick > 0 ? on[0] : on[on.length - 1]) : near);
+    };
+    head.addEventListener('pointerup', end);
+    head.addEventListener('pointercancel', end);
+    // A drag that ends on a button is not a press of it.
+    head.addEventListener('click', e => { if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    head.addEventListener('click', e => { if (!wide() && !e.target.closest('button')) setPos(pos === 'half' ? 'up' : 'half'); });
+  }
+
+  function mark(it) {
+    const m = el('i', `tmap-mark ${it.pinned ? (isPlanned(it) ? 'planned' : 'idea') : 'off'}${isPlanned(it) && it.on.every(o => o.done) ? ' done' : ''}`);
+    m.appendChild(el('span', '', it.pinned ? String(it.n) : ''));
+    m.setAttribute('aria-hidden', 'true');
+    return m;
+  }
+  function row(it, far) {
+    const b = el(it.pinned ? 'button' : 'div', 'tmap-row'), words = el('span', 'tmap-words');
+    words.appendChild(el('b', '', it.name));
+    words.appendChild(el('span', '', isPlanned(it) ? it.on.map(whenLine).join('; ') : 'Idea'));
+    if (!it.pinned) words.appendChild(el('span', 'tmap-why', `Not on the map: ${WHY[it.why] || WHY.unsure}`));
+    b.append(mark(it), words);
+    if (far !== undefined) b.appendChild(el('span', 'tmap-far', miles(far)));
+    if (it.pinned) { b.dataset.row = it.id; b.addEventListener('click', () => goTo(it.id)); }
+    return b;
+  }
+  const WHY = { none: 'no address', unsure: 'not sure where this is' };
+  const miles = m => { const n = m / 1609.344; return n < 0.1 ? 'Next door' : `${n < 10 ? n.toFixed(1) : Math.round(n)} mi`; };
+
+  function drawList() {
+    if (!els) return;
+    const it = picked && items.find(x => x.id === picked), full = !wide() && pos === 'up';
+    const some = full ? shown() : inView();
+    // The map settles many times a minute; the list is rebuilt only when it would read differently.
+    const sig = JSON.stringify([picked, crowd, full, wide(), leftOpen, show, some.map(x => x.id), items, host.flights()]);
+    if (sig === listed) { place(); return; }
+    listed = sig;
+    const had = document.activeElement, was = had && els.sheet.contains(had) ? had.dataset.row || had.dataset.act : null;
+    const top = els.body.scrollTop;
+    els.head.textContent = els.body.textContent = '';
+
+    const title = el('h3');
+    if (it) title.append(mark(it), el('span', '', it.name));
+    else title.textContent = crowd ? `${crowd.length} in the same spot` : full ? `${plural(some.length, 'place', 'places')} on the map` : `${some.length} in view`;
+    const b = el('button', 'tmap-x small');
+    if (it || crowd) {
+      b.textContent = '✕';
+      b.dataset.act = 'shut';
+      b.setAttribute('aria-label', it ? `Close ${it.name}, back to the list` : 'Back to the list');
+      b.addEventListener('click', () => { const id = picked; unpick(); (els.body.querySelector(`[data-row="${CSS.escape(id || '')}"]`) || els.shut).focus({ preventScroll: true }); });
+    } else {
+      b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${full ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'}"/></svg>`;
+      b.dataset.act = 'size';
+      b.classList.add('tmap-size');
+      b.setAttribute('aria-label', full ? 'Show the map' : 'Make the list bigger');
+      b.addEventListener('click', () => setPos(pos === 'half' ? 'up' : 'half'));
+    }
+    els.head.append(title, b);
+
+    if (it) {
+      els.body.append(card(it));
+      const near = shown().filter(x => x !== it && x.id !== it.id).map(x => [x, P.metres(it, x)]).filter(x => x[1] < 60000).sort((a, c) => a[1] - c[1]);
+      if (near.length) {
+        els.body.append(el('h4', '', 'Nearest first, in a straight line'));
+        near.forEach(([x, far]) => els.body.append(row(x, far)));
+      }
+    } else if (crowd) {
+      crowd.map(id => items.find(x => x.id === id)).forEach(x => els.body.append(row(x)));
+    } else {
+      some.forEach(x => els.body.append(row(x)));
+      if (!some.length && shown().length) {
+        const back = el('button', 'tmap-back', 'No pins here. Back to them');
+        back.addEventListener('click', () => { fit(); });
+        els.body.append(back);
+      }
+      leftOut(full);
+    }
+    els.body.scrollTop = top;
+    if (was) {
+      const again = [...els.sheet.querySelectorAll('button')].find(x => (x.dataset.row || x.dataset.act) === was);
+      if (again) again.focus({ preventScroll: true });
+    }
+    place();
   }
   function card(it) {
     const box = el('div', 'tmap-card');
-    const head = el('div', 'tmap-card-h');
-    const words = el('div');
-    words.appendChild(el('h3', '', it.name));
-    if (isPlanned(it)) it.on.forEach(o => words.appendChild(el('p', 'tmap-when planned', whenLine(o))));
-    else words.appendChild(el('p', 'tmap-when idea', 'Idea, not on a day yet'));
-    const x = el('button', 'tmap-x small', '✕');
-    x.setAttribute('aria-label', `Close ${it.name}`);
-    x.addEventListener('click', () => { picked = null; draw(true); els.shut.focus({ preventScroll: true }); });
-    head.append(words, x);
-    const row = el('div', 'tmap-acts');
+    if (isPlanned(it)) it.on.forEach(o => box.appendChild(el('p', 'tmap-when', whenLine(o))));
+    else box.appendChild(el('p', 'tmap-when', 'Idea, not on a day yet'));
+    const acts = el('div', 'tmap-acts');
     const go = el('a', 'main', 'Directions');
     go.href = host.directions(it);
     go.target = '_blank';
     go.rel = 'noopener';
-    row.appendChild(go);
+    acts.appendChild(go);
     if (isPlanned(it)) {
       const o = it.on.find(v => !v.done) || it.on[0];
       const b = el('button', '', `Open on ${o.day}`);
       b.addEventListener('click', () => { close({ keepFocus: true }); host.openEvent(it.id, o); });
-      row.appendChild(b);
+      acts.appendChild(b);
     }
-    box.append(head, row);
+    box.append(acts);
     return box;
   }
-  function row(it, tag) {
-    const li = el(tag || 'li');
-    li.appendChild(el('b', '', it.name));
-    li.appendChild(el('span', `tmap-when ${isPlanned(it) ? 'planned' : 'idea'}`, isPlanned(it) ? it.on.map(whenLine).join('; ') : 'Idea'));
-    return li;
-  }
-  function crowdList() {
-    const box = el('div', 'tmap-card');
-    box.appendChild(el('h3', '', `${crowd.length} in the same spot`));
-    crowd.map(id => items.find(x => x.id === id)).forEach(it => {
-      const b = row(it, 'button');
-      b.className = 'tmap-rowbtn';
-      b.addEventListener('click', () => choose(it.id));
-      box.appendChild(b);
-    });
-    return box;
-  }
-  const WHY = { none: 'No address', unsure: 'Not sure where this is' };
-  function leftOut() {
-    const box = el('div', 'tmap-left'), out = unpinned(), planes = host.flights();
-    const n = out.length + planes;
-    if (!n) return box;
-    const b = el('button', 'tmap-more', `${n} not on the map`);
-    b.setAttribute('aria-expanded', String(listOpen));
-    b.addEventListener('click', () => {
-      listOpen = !listOpen;
-      drawFoot();
-      els.foot.querySelector('.tmap-more').focus({ preventScroll: true });
-    });
-    box.appendChild(b);
-    if (!listOpen) return box;
-    const ul = el('ul');
-    out.forEach(it => {
-      const li = row(it);
-      li.appendChild(el('span', 'tmap-why', WHY[it.why] || WHY.unsure));
-      ul.appendChild(li);
-    });
+  // The ones with no pin: spelled out in the full list, one line otherwise.
+  function leftOut(full) {
+    const out = unpinned(), planes = show === 'ideas' ? 0 : host.flights(), n = out.length + planes;
+    if (!n) return;
+    if (full) els.body.append(el('h4', 'tmap-off', 'Not on the map'));
+    else {
+      const b = el('button', 'tmap-more', `${n} not on the map`);
+      b.dataset.act = 'more';
+      b.setAttribute('aria-expanded', String(leftOpen));
+      b.addEventListener('click', () => {
+        if (wide()) { leftOpen = !leftOpen; drawList(); return; }
+        setPos('up');
+        const h = els.body.querySelector('.tmap-off');
+        if (h) els.body.scrollTop = h.offsetTop - els.body.offsetTop;
+      });
+      els.body.append(b);
+      if (!leftOpen || !wide()) return;
+    }
+    out.forEach(it => els.body.append(row(it)));
     if (planes) {
-      const li = el('li');
-      li.appendChild(el('b', '', plural(planes, 'flight', 'flights')));
-      li.appendChild(el('span', 'tmap-why', 'Flights are on Lists'));
-      ul.appendChild(li);
+      const r = el('div', 'tmap-row'), words = el('span', 'tmap-words');
+      words.append(el('b', '', plural(planes, 'flight', 'flights')), el('span', 'tmap-why', 'Flights are on Lists'));
+      r.append(mark({ on: [] }), words);
+      els.body.append(r);
     }
-    box.appendChild(ul);
-    return box;
   }
 
   // ── Moving around ────────────────────────────────────────────────────
-  // A teardrop stands above its place, and the island buttons cover the top edge.
-  const topRoom = () => (els.jump.hidden ? 52 : 104);
+  const TOP = 52;   // a teardrop stands above its place
   function fit(pins) {
     if (!map) return;
     if (!pins) { const a = P.areas(shown()); pins = a.length ? a[0].pins : []; }
     if (!pins.length) return;
-    map.fitBounds(pins.map(p => [p.lat, p.lng]), { paddingTopLeft: [26, topRoom()], paddingBottomRight: [26, 30], maxZoom: 15 });
+    if (pos === 'up' && !wide()) pos = 'half';
+    place();
+    map.fitBounds(pins.map(p => [p.lat, p.lng]), { paddingTopLeft: [26, TOP], paddingBottomRight: [26, cover + 30], maxZoom: 15 });
   }
+  function unpick() {
+    picked = crowd = null;
+    els.body.scrollTop = 0;
+    draw(true);
+    drawList();   // a low panel is shorter now, so more of the map is in view
+  }
+  // A pin was tapped: it is already on screen, so the map moves only if the
+  // panel would cover it.
   function choose(id) {
     picked = id; crowd = null;
-    draw(true);   // the card takes some of the map's height
+    els.body.scrollTop = 0;
+    draw(true);
     const it = items.find(x => x.id === id);
-    map.panInside([it.lat, it.lng], { paddingTopLeft: [70, topRoom() + 12], paddingBottomRight: [40, 40] });
+    map.panInside([it.lat, it.lng], { paddingTopLeft: [40, TOP + 12], paddingBottomRight: [40, cover + 24] });
+  }
+  // A name was tapped: bring its pin to the middle of what is left of the map,
+  // zooming in only as far as it takes for the pin to stand on its own.
+  function goTo(id) {
+    const it = items.find(x => x.id === id);
+    if (pos === 'up') pos = 'half';
+    picked = id; crowd = null;
+    els.body.scrollTop = 0;
+    draw(true);
+    if (!map) return;
+    const alone = z => { const at = map.project([it.lat, it.lng], z); return shown().every(x => x.id === id || map.project([x.lat, x.lng], z).distanceTo(at) > APART * 1.3); };
+    let zoom = map.getZoom();
+    while (zoom < 17 && !alone(zoom)) zoom += 0.5;
+    if (!alone(zoom)) zoom = map.getZoom();   // the same building: closer does not help
+    const size = map.getSize(), middle = (TOP + size.y - cover) / 2;
+    const at = map.project([it.lat, it.lng], zoom).add([0, size.y / 2 - middle]);
+    map.setView(map.unproject(at, zoom), zoom);
   }
   function openGroup(pins) {
     const spread = pins.some(p => P.metres(p, pins[0]) > 25);
     if (spread && map.getZoom() < map.getMaxZoom()) {
       picked = crowd = null;
       const b = window.L.latLngBounds(pins.map(p => [p.lat, p.lng]));
-      const want = map.getBoundsZoom(b, false, window.L.point(PIN * 2, PIN * 2));
-      map.setView(b.getCenter(), Math.min(map.getMaxZoom(), Math.max(want, map.getZoom() + 1)));
+      const want = map.getBoundsZoom(b, false, window.L.point(PIN * 2, PIN * 2 + cover));
+      const zoom = Math.min(map.getMaxZoom(), Math.max(want, map.getZoom() + 1));
+      map.setView(map.unproject(map.project(b.getCenter(), zoom).add([0, cover / 2]), zoom), zoom);
       return;
     }
     crowd = pins.map(p => p.id); picked = null;
+    if (pos === 'low') pos = 'half';
+    els.body.scrollTop = 0;
     draw(true);
   }
 
@@ -368,19 +592,22 @@
     opener = document.activeElement;
     root.style.display = 'flex';
     document.documentElement.classList.add('tmap-on');
+    if (pos === 'up') pos = 'half';
+    listed = '';
     read();
-    drawTabs(); drawFoot();
+    drawTabs(); drawList();
     els.shut.focus({ preventScroll: true });
     if (map) { map.invalidateSize({ pan: false }); draw(true); if (!fitted) { fit(); fitted = shown().length > 0; } return; }
     els.note.textContent = 'Opening the map…';
     els.note.hidden = false;
     loadLeaflet().then(() => {
       if (!isOpen() || map) return;
-      drawJump();   // the first view leaves room for these
+      drawJump();
       startMap();
       map.setView([21.45, -157.95], 9, { animate: false });   // anywhere: the fit below replaces it before it is seen
       fit(); fitted = shown().length > 0;
       map.on('zoomend', () => draw());   // only now: a marker has no element until the map has a view
+      map.on('moveend', drawList);
       draw(true);
     }).catch(err => {
       console.error('map', err);
