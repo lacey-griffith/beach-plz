@@ -330,7 +330,7 @@ a.cc-flight { text-decoration: none; color: inherit; padding-left: 39px; border-
 .jelly-people-list { display: flex; flex-direction: column; gap: 3px; max-height: 130px; overflow-y: auto; }
 .jelly-person-row { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800; padding: 3px 6px; border-radius: 10px; cursor: pointer; opacity: .45; transition: opacity .12s, background .12s; color: var(--text); }
 .jelly-person-row.on { opacity: 1; background: var(--sky-l); }
-.jelly-add-all { flex-shrink: 0; width: 100%; min-height: 32px; border: 0; border-radius: 12px; padding: 0 10px; background: var(--ocean-d); color: #fff; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+.jelly-add-all { flex-shrink: 0; min-height: 32px; border: 0; border-radius: 12px; padding: 0 10px; background: var(--ocean-d); color: #fff; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
 @media (max-width: 767px) { .jelly-add-all { min-height: 44px; font-size: 13px; } }
 .jelly-person-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 .jelly-cap.del { background: linear-gradient(160deg, #F4A98F, #C9613F); }
@@ -3526,8 +3526,8 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
     if (it.special === 'attendees') {
       j.innerHTML = `
         <div class="jelly-cap people">
-          ${state.people.every(p => attendees.includes(p.id)) ? '' : '<button type="button" class="jelly-add-all">Add all</button>'}
           <div class="jelly-people-list">
+            ${state.people.every(p => attendees.includes(p.id)) ? '' : '<button type="button" class="jelly-add-all">Add all</button>'}
             ${state.people.map(p => `
               <div class="jelly-person-row${attendees.includes(p.id) ? ' on' : ''}" data-p="${p.id}">
                 <span class="jelly-person-dot" style="background:${p.color}"></span>${p.name}
