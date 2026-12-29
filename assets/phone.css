@@ -80,13 +80,16 @@
   .trips-close-btn { width: 44px; height: 44px; }
 
   /* Stay and safety cards */
-  .cb-head { flex-wrap: wrap; }
-  .cb-copy { min-height: 44px; padding: 0 14px; }
-  .cb-row input, .cb-stay-name { min-height: 44px; }
-  .cb-one { min-width: 56px; min-height: 44px; }
-  .cb-stay-drop { width: 44px; height: 44px; padding: 0; }
-  .cb-maplink, .cb-addstay { display: inline-flex; align-items: center; min-height: 44px; padding: 0; margin-top: 0; }
-  .cb-stay-links { align-items: center; margin-top: 2px; }
+  .has-bar #condoCard .cb-kicker { display: none; }   /* the row that opens the card says it */
+  .cb-copy { min-height: 44px; min-width: 44px; justify-content: center; padding: 0 12px; }
+  /* The rows stand 12px apart, and each button's tap area fills the gap, so the
+     card stays short and a tap still has 44px to land in. */
+  .st-line { row-gap: 12px; }
+  .st-line + .st-line, .st-head + .st-addr { margin-top: 12px; }
+  .st-btn { width: 40px; }
+  .st-btn::before { top: -6px; bottom: -6px; }
+  .st-copy { width: 34px; }
+  .st-head + .st-addr .st-copy { height: 32px; }
   .sb-call { min-height: 44px; align-items: center; }
 
   /* A stop on the day card. The ⋯ takes taps over the card's whole top-right
@@ -102,7 +105,7 @@
   .cc-empty.tappable { min-height: 44px; display: flex; align-items: center; justify-content: center; }
   /* Two columns: seven names at this height in one would fill the screen. */
   .jelly-cap.people { max-width: 230px; }
-  .jelly-people-list { display: grid; grid-template-columns: repeat(2, minmax(88px, 1fr)); max-height: 184px; }
+  .jelly-people-list { display: grid; grid-template-columns: repeat(2, minmax(88px, 1fr)); max-height: 188px; }
   .jelly-person-row { min-height: 44px; padding: 0 8px; font-size: 13px; }
 
   /* Lists inside the day card */
@@ -225,9 +228,9 @@
   .toast, .unsaved-bar { font-size: 14px; }
 
   /* Stay and safety */
-  .cb-kicker, .cb-label { font-size: 12px; letter-spacing: .02em; }
-  .cb-label { flex-basis: 80px; }
-  .cb-copy, .cb-one, .cb-maplink, .cb-addstay { font-size: 13px; }
+  .cb-kicker { font-size: 12px; letter-spacing: .02em; }
+  .cb-copy, .st-btn { font-size: 13px; }
+  .st-grow { font-size: 16px; }
   .sb-title { font-size: 17px; }
   .sb-flags { flex-wrap: wrap; justify-content: center; gap: 6px 14px; }
   .sb-flag { font-size: 13px; }
@@ -264,7 +267,6 @@
 }
 @media screen and (max-width: 767px) {
   .dinner-add-select, .cc-meals .dinner-add-select { max-width: 126px; padding: 0 6px; }
-  .cb-row { gap: 8px; }
   .day-note { line-height: 1.4; }
 }
 
