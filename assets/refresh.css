@@ -27,8 +27,8 @@
 /* A phone's header was already full, so its other buttons close up a little to
    leave the trip's name its place. With the bottom bar there is room anyway. */
 @media screen and (max-width: 430px) {
-  body:not(.has-bar) .hdr-left { gap: 6px; }
-  body:not(.has-bar) .hdr .trips-toggle-btn { padding: 5px 9px; }
+  body:not(.has-bar) .hdr-left { gap: 5px; }
+  body:not(.has-bar) .hdr .trips-toggle-btn { padding: 5px 8px; }
   body:not(.has-bar) .hdr .hdr-logo-tile { width: 36px; height: 36px; border-radius: 11px; }
   body:not(.has-bar) .hdr .hdr-logo-tile img { width: 28px; height: 28px; }
 }
@@ -43,6 +43,9 @@
    the page makes room for the button instead. */
 @media screen and (max-width: 767px) {
   .has-bar .top-actions, .has-bar .hero { padding-right: 56px; }
+  .has-bar .refresh-corner { top: 16px; }
+  .has-bar .wrap > .refresh-corner { top: 47px; right: 24px; }   /* on the white card with your name */
+  .has-bar .wrap > .refresh-corner span { background: var(--mint, #e2f3e8); }
 }
 
 .refresh-msg {
