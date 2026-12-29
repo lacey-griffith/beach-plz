@@ -20,6 +20,7 @@ check('a name matches however the okina and vowels are typed', () => {
 check('the first part of an address without a number counts as the name', () => near(at('Tide pools', "Shark's Cove, Pupukea, Haleiwa, HI 96712"), 21.6513, -158.0624));
 check('a numbered address matches on its street, long or short', () => {
   near(at('Lunch', '56-505 Kamehameha Highway, Kahuku, HI'), 21.6772, -157.9484);
+  near(at('Dinner', '57 Arizona Memorial Dr #108, Honolulu, HI 96818'), 21.3703, -157.9367);
   near(at('Beer', '1945 Kalākaua Ave, Honolulu, HI 96815'), 21.2859, -157.8335);
 });
 check('two branches of one name go to their own address', () => {

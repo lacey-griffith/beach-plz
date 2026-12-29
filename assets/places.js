@@ -30,6 +30,7 @@
     { streets: ['2300 kalakaua ave'], lat: 21.2779819, lng: -157.8273866 },   // Maui Brewing Co., Waikiki
     { streets: ['1945 kalakaua ave'], lat: 21.2858970, lng: -157.8335144 },   // Waikiki Brewing Company
     { names: ['pearl harbor', 'pearl harbor visitor center'], lat: 21.3674843, lng: -157.9384488 },
+    { names: ['restaurant 604'], streets: ['57 arizona memorial dr', '57 arizona memorial dr 108'], lat: 21.3703020, lng: -157.9366540 },
     { names: ['mauka luau', 'coral crater', 'coral crater adventure park'], streets: ['91-1780 midway st'], lat: 21.3254397, lng: -158.0646876 },
     { names: ['lanikai', 'lanikai beach'], lat: 21.3917342, lng: -157.7148121 },
     { names: ['kualoa ranch'], streets: ['49-560 kamehameha hwy'], lat: 21.5208318, lng: -157.8372577 },
