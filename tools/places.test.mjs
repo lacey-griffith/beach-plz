@@ -69,6 +69,13 @@ check('the west side coffee and bakery stops are pinned', () => {
     ['Oni Onoz Restaurant & Bakery', '87-1650 Farrington Hwy, Waianae, HI 96792', 21.3948, -158.1595],
   ]) near(at(n, a), lat, lng);
 });
+check('the Honolulu book shops and plant cafe are pinned', () => {
+  for (const [n, a, lat, lng] of [
+    ['Native Books at Arts & Letters', '1164 Nuuanu Ave, Honolulu, HI 96817', 21.3118, -157.8610],
+    ['Skull-Face Books & Vinyl', '1148 Bethel St, Honolulu, HI 96813', 21.3112, -157.8607],
+    ['Plantoem Cafe', '3457 Waialae Ave Unit 203, Honolulu, HI 96816', 21.2841, -157.8019],
+  ]) { near(at(n, a), lat, lng); near(at(n), lat, lng); }
+});
 check('BE. is known by its address only, so its short name never matches', () => {
   for (const n of ['BE.', 'Be', 'Beach day']) assert.equal(at(n).why, 'none');
 });

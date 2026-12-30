@@ -65,6 +65,9 @@
     { names: ['aloha brew', 'aloha brew coffee', 'aloha brew coffee bar'], streets: ['91-1129 kahiuka st'], lat: 21.3332100, lng: -158.0285600 },   // a van beside Geiger Park
     { names: ['hawaii star bakery'], streets: ['94-732 haakoa pl', '94-732 haakoa pl b'], lat: 21.3817130, lng: -158.0049700 },
     { names: ['oni onoz', 'oni onoz restaurant and bakery'], streets: ['87-1650 farrington hwy'], lat: 21.3948650, lng: -158.1593630 },
+    { names: ['native books', 'native books at arts and letters'], streets: ['1164 nuuanu ave'], lat: 21.3117720, lng: -157.8610090 },
+    { names: ['skull-face books and vinyl'], streets: ['1148 bethel st'], lat: 21.3112350, lng: -157.8606610 },
+    { names: ['plantoem', 'plantoem cafe'], streets: ['3457 waialae ave', '3457 waialae ave unit 203'], lat: 21.2840680, lng: -157.8018760 },
     // Big Island
     { names: ['richardson ocean park', 'richardson beach park'], lat: 19.7355970, lng: -155.0133900 },
     { names: ['liliuokalani gardens'], streets: ['189 lihiwai st'], lat: 19.7264370, lng: -155.0683940 },
