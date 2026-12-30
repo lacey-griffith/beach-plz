@@ -16,6 +16,11 @@ html.tmap-on, html.tmap-on body { overflow: hidden; }
 .tmap-bar > .tmap-x { margin-left: auto; }
 .tmap-x { width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: var(--sky-l); color: var(--text); font-size: 17px; font-weight: 800; cursor: pointer; }
 .tmap-x.small { background: none; }
+/* A star of your own on an idea: pink, unlike the gold star of a review score. */
+.tmap-star { display: flex; align-items: center; justify-content: center; margin-left: auto; }
+.tmap-star[aria-pressed="true"] { background: #f8e6ec; color: #964261; }
+.tmap-starred { font-size: 13px; font-weight: 700; color: var(--text); }
+p.tmap-starred { margin-top: 5px; font-size: 14px; }
 
 .tmap-pick { display: flex; gap: 6px; padding: 8px 12px 10px; }
 .tmap-tab { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 6px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; white-space: nowrap; }
