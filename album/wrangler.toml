@@ -14,5 +14,6 @@ SITE = "https://lacey-griffith.github.io"
 SUPABASE_URL = ""
 SUPABASE_KEY = ""
 
-# The one secret, 32 random bytes that only the Worker knows:
-#   openssl rand -hex 32 | npx wrangler secret put PASS_SECRET
+# Two secrets, 32 random bytes each. README.md says how to set them:
+#   PASS_SECRET   seals the pass for the small copies. Only the Worker knows it.
+#   ALBUM_KEY     shows the trip storage that it is the Worker asking.

@@ -42,7 +42,18 @@
   if (askedAlbum === 'try' || askedAlbum === 'stop') put(ALBUM_TRY, askedAlbum === 'try' ? '1' : null);
   A.album = album.url && (album.on || get(ALBUM_TRY) === '1') ? album.url.replace(/\/$/, '') : null;
   // Pictures kept for looking at without signal, and photos still on their way.
-  A.forgetAlbum = () => { try { if (window.caches) caches.delete('bp-album').catch(() => {}); if (window.indexedDB) indexedDB.deleteDatabase('bp-album'); } catch (e) { /* nothing kept */ } };
+  // Waited for, though not for long: the page that asks is about to go.
+  const ALBUM_UNSENT = 'bp_album_unsent', soon = p => Promise.race([p.catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
+  A.forgetAlbum = () => soon((async () => {
+    put(ALBUM_UNSENT, null);
+    await Promise.all([window.caches && caches.delete('bp-album'), window.indexedDB && new Promise(r => { const q = indexedDB.deleteDatabase('bp-album'); q.onsuccess = q.onerror = r; })]);
+  })());
+  A.forgetAlbumOf = ids => soon((async () => {
+    if (!window.caches || !await caches.has('bp-album')) return;
+    const box = await caches.open('bp-album');
+    for (const q of await box.keys()) if (ids.some(id => q.url.includes(`/kept/${id}/`))) await box.delete(q);
+  })());
+  A.uid = () => ((json(AUTH_KEY) || {}).user || {}).id || null;
 
   // Pages that work without being signed in say so before loading this.
   const open = !!window.BEACH_OPEN_PAGE;
@@ -171,6 +182,7 @@
     // A trip they were taken off leaves nothing behind on the phone.
     if (gone.length) put(MANIFEST, JSON.stringify((json(MANIFEST) || []).filter(m => !gone.some(g => `${g.slug}.json` === m.dataPath))));
     gone.forEach(g => { try { Object.keys(localStorage).filter(k => k.startsWith('bp_unsent:') && (k.includes(`${g.slug}.json`) || k.includes(`${g.slug}--private-`))).forEach(k => localStorage.removeItem(k)); } catch (e) { /* nothing kept */ } });
+    if (gone.length) await A.forgetAlbumOf(gone.map(g => g.id));
     return t;
   };
   A.openAfter = slug => put(OPEN_KEY, slug);
@@ -180,9 +192,9 @@
     // What this phone kept for offline use goes with the account. The trips it
     // had before accounts are not the account's, and stay put by.
     [AUTH_KEY, TRIPS_KEY, MANIFEST, ACTIVE].forEach(k => put(k, null));
-    if (!keep) { unsentKeys().forEach(k => put(k, null)); A.forgetAlbum(); }
+    if (!keep) { unsentKeys().forEach(k => put(k, null)); await A.forgetAlbum(); }
   };
-  A.unsent = () => unsentKeys().length > 0;
+  A.unsent = () => unsentKeys().length > 0 || get(ALBUM_UNSENT) === '1';
 
   if (open) return;
   if (!get(AUTH_KEY)) { window.fetch = () => new Promise(() => {}); toSignIn(); return; }

@@ -34,4 +34,11 @@ const put = (b, at, seg) => { const o = new Uint8Array(b.length + seg.length); o
 const seg = (m, s) => { const d = Buffer.from(s, 'latin1'); return new Uint8Array([0xff, m, (d.length + 2) >> 8, (d.length + 2) & 255, ...d]); };
 const plain = read('plain');
 ok([['an XMP note', seg(0xe1, 'http://ns.adobe.com/xap/1.0/\0<x/>')], ['a long note', seg(0xe1, 'Exif\0\0' + 'x'.repeat(300))], ['a place', seg(0xe1, 'Exif\0\0II*\0\x25\x88')], ['a comment', seg(0xfe, 'hi')], ['a second picture', seg(0xe2, 'MPF\0')], ['Photoshop notes', seg(0xed, 'Photoshop 3.0\0')]].every(([, s]) => !plainJpeg(put(plain, 2, s))) && plainJpeg(plain), 'the server refuses what should have been taken out');
+// The places in a photo where a note can sit besides its header.
+{ const pic = read('passes'), marks = []; for (let i = 2; i < pic.length - 1; i++) if (pic[i] === 0xff && pic[i + 1] === 0xda) marks.push(i);
+  const same = b => { const c = P.clean(b); return c && Buffer.from(c.bytes).equals(Buffer.from(P.clean(pic).bytes)); };
+  ok(marks.length > 1 && same(put(pic, marks[1], seg(0xe1, 'Exif\0\0SECRET'))) && same(put(pic, marks[1], seg(0xfe, 'SECRET'))) && same(put(pic, pic.length - 2, seg(0xe1, 'Exif\0\0SECRET'))), 'a note between two passes over the picture, or just before its end, goes too'); }
+{ const bare = put(plain, 2, new Uint8Array(0)), old = plain[2] === 0xff && plain[3] === 0xe0 ? 4 + ((plain[4] << 8) | plain[5]) : 2, b = new Uint8Array([...bare.subarray(0, 2), ...seg(0xe0, 'JFIF\0\x01\x01\0\0\x01\0\x01\x02\x02' + 'SECRETSECRET'), ...bare.subarray(old)]), c = P.clean(b);
+  ok(!plainJpeg(b) && c && !has(c.bytes, 'SECRET') && plainJpeg(c.bytes), 'a small second picture in the opening mark goes'); }
+{ const c = P.clean(put(plain, 2, seg(0xee, 'SECRET words'))), adobe = put(plain, 2, seg(0xee, 'Adobe\0d\0\0\0\0\x01')); ok(!plainJpeg(put(plain, 2, seg(0xee, 'SECRET words'))) && !has(c.bytes, 'SECRET') && has(P.clean(adobe).bytes, 'Adobe') && plainJpeg(P.clean(adobe).bytes), 'the mark about colours stays only when it is just that'); }
 console.log(`${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

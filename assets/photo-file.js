@@ -28,14 +28,17 @@
       head.push({ m, at: i, end: i + 2 + len }); i += 2 + len;
     }
     // Inside the picture ff is followed by 00 or a restart mark; anything else
-    // is a real mark: another pass over the picture, or the end.
-    const from = i;
+    // is a real mark: another pass over the picture, or the end. A note can sit
+    // between two passes too, and is left out there as well.
+    const picture = []; let from = i;
     while (i < b.length - 1) {
       if (b[i] !== 0xff) { i++; continue; }
       const m = b[i + 1];
-      if (m === 0xd9) return { head, from, end: i + 2 };
+      if (m === 0xd9) { picture.push(b.subarray(from, i + 2)); return { head, picture }; }
       if (m === 0x00 || m === 0xff || (m >= 0xd0 && m <= 0xd7)) { i += m === 0xff ? 1 : 2; continue; }
-      i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+      const next = i + 2 + ((b[i + 2] << 8) | b[i + 3]);
+      if (!(DRAWS(m) || m === 0xda || m === 0xdc)) { picture.push(b.subarray(from, i)); from = next; }
+      i = next;
     }
     return null;                      // cut off: half a photo
   }
@@ -83,9 +86,11 @@
     const exif = s.head.find(h => h.m === 0xe1 && starts(b, h.at + 4, 'Exif\0\0'));
     if (exif) { try { about = notes(b, exif); } catch (e) { /* a broken note is no note */ } }
     // Kept: what the picture is drawn with, its colours (ICC), and the mark some
-    // programs leave about how colours are stored. Everything else goes.
-    const keep = s.head.filter(h => DRAWS(h.m) || h.m === 0xe0 || h.m === 0xee || (h.m === 0xe2 && starts(b, h.at + 4, 'ICC_PROFILE\0'))).filter(h => h.m !== 0xe0 || starts(b, h.at + 4, 'JFIF\0'));
-    const pieces = [new Uint8Array([0xff, 0xd8]), note(about), ...keep.map(h => b.subarray(h.at, h.end)), b.subarray(s.from, s.end)];
+    // programs leave about how colours are stored. The common opening mark
+    // (JFIF) is written again, since a small second picture can hide in it.
+    const jfif = s.head.find(h => h.m === 0xe0 && h.end - h.at >= 18 && starts(b, h.at + 4, 'JFIF\0'));
+    const keep = s.head.filter(h => DRAWS(h.m) || (h.m === 0xee && h.end - h.at === 16 && starts(b, h.at + 4, 'Adobe')) || (h.m === 0xe2 && starts(b, h.at + 4, 'ICC_PROFILE\0')));
+    const pieces = [new Uint8Array([0xff, 0xd8]), jfif ? new Uint8Array([0xff, 0xe0, 0, 16, ...b.subarray(jfif.at + 4, jfif.at + 16), 0, 0]) : new Uint8Array(0), note(about), ...keep.map(h => b.subarray(h.at, h.end)), ...s.picture];
     const out = new Uint8Array(pieces.reduce((n, p) => n + p.length, 0)); let at = 0;
     pieces.forEach(p => { out.set(p, at); at += p.length; });
     return { bytes: out, turn: about.turn, taken: about.taken };

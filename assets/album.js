@@ -8,10 +8,10 @@
   const A = window.BeachAccounts, D = window.BeachData, N = window.AlbumNet, Q = window.AlbumAdd, S = window.AlbumSave;
   if (!N) return;
   const $ = id => document.getElementById(id);
-  const trip = A.trips().find(t => D.tripId(t) === localStorage.getItem('beachplz_activeTrip')) || A.trips()[0];
+  let trip = A.trips().find(t => D.tripId(t) === localStorage.getItem('beachplz_activeTrip')) || A.trips()[0];
   if (!trip) return;
   let photos = [], info = { role: trip.role, me: trip.me }, mark = null, loaded = false, seen = false;
-  let who = '', picking = false, picked = new Set(), onSheet = null, viewing = null, back = null;
+  let shown = '', who = '', picking = false, picked = new Set(), onSheet = null, viewing = null, back = null;
 
   // ── Small tools ──────────────────────────────────────────────────────────
   function el(tag, props, ...kids) {
@@ -52,9 +52,9 @@
       else if (!loaded) take([]);
       dress();
       // Files of a deleted photo that were not confirmed gone: ask once more.
-      (out.erase || []).slice(0, 20).reduce((p, id) => p.then(() => N.call('DELETE', `/photo/${trip.id}/${id}`)).catch(() => {}), Promise.resolve());
+      (out.erase || []).slice(0, 20).reduce((p, file) => p.then(() => N.call('DELETE', `/left/${trip.id}/${file}`)).catch(() => {}), Promise.resolve());
     } catch (e) {
-      if (e instanceof A.Refused && e.why === 'not_on_trip') { location.replace('trips.html'); return; }
+      if (e instanceof A.Refused && e.why === 'not_on_trip') { await A.forgetAlbumOf([trip.id]); location.replace('trips.html'); return; }
       if (loaded) return;
       const kept = e instanceof A.Refused ? null : await N.lastList(trip.id);
       if (kept) { info = { role: kept.role, me: kept.me }; take(kept.photos); dress(); toast('No signal. Showing what this phone has.'); return; }
@@ -64,8 +64,17 @@
   function take(list) {
     photos = list; loaded = true;
     const ids = new Set(photos.map(p => p.id)); picked.forEach(id => { if (!ids.has(id)) picked.delete(id); });
-    paint();
+    paint(); newcomer();
     if (viewing && !ids.has(viewing)) closeOne(); else if (viewing) paintOne();
+  }
+  // Somebody joined after this phone last looked at the trip: fetch the names, once.
+  let asked = '';
+  async function newcomer() {
+    const miss = [...new Set(photos.map(p => p.who))].filter(k => !(trip.crew || []).some(c => c.key === k)).sort().join(); if (!miss || miss === asked) return;
+    asked = miss;
+    try { trip = (await A.refreshTrips()).find(t => t.id === trip.id) || trip; } catch (e) { asked = ''; return; }
+    if (!miss.split(',').some(k => trip.crew.some(c => c.key === k))) return;
+    document.querySelectorAll('.al-t').forEach(t => t.remove()); paint(); shown = ''; if (viewing) paintOne();
   }
 
   // ── The page ─────────────────────────────────────────────────────────────
@@ -140,46 +149,67 @@
   function pickFiles() { if (!canAdd()) return; if (info.full) { toast(words(new A.Refused('album_full'))); return; } $('files').click(); }
   window.albumAdd = pickFiles; $('addTop').onclick = pickFiles;
   $('files').onchange = () => { const f = [...$('files').files]; $('files').value = ''; if (!f.length) return; setPicking(false); addSheet(); Q.add(trip.id, f).catch(e => toast(words(e))); };
-  function addSheet() { if (onSheet !== 'add') { openSheet('add', el('div', { id: 'adding' })); } paintAdding(); }
+  // Built once and then kept up to date in place, so a tap or a screen reader
+  // never loses its spot because one more photo went through.
+  let adding = null;
+  function addSheet() {
+    if (onSheet !== 'add') {
+      const bar = el('i'), a = adding = { title: el('h2', { id: 'sheetTitle', class: 'al-sh' }), sub: el('p', { class: 'al-ss', role: 'status' }), bar, track: el('div', { class: 'al-track', role: 'progressbar', 'aria-valuemin': 0, 'aria-label': 'Photos added' }, bar), mini: el('div', { class: 'al-mini' }), notes: el('div'), told: '', tiles: new Map(),
+        hold: el('button', { type: 'button', class: 'al-big plain', onclick: () => (Q.paused ? Q.go() : Q.pause()) }), close: el('button', { type: 'button', class: 'al-big', onclick: () => { if (!Q.left) Q.forget(); closeSheet(); } }) };
+      openSheet('add', a.title, a.sub, a.track, a.mini, a.notes, el('div', { class: 'al-row' }, a.hold, a.close));
+    }
+    paintAdding();
+  }
   $('going').onclick = addSheet;
+  const only = l => l.filter((x, i) => l.indexOf(x) === i);
   function paintAdding() {
-    const all = Q.items.length, done = Q.items.filter(x => x.state === 'done').length, bad = Q.items.filter(x => x.state === 'failed'), left = Q.left, g = $('going');
-    const how = Q.paused ? 'Paused' : Q.waiting ? 'Waiting for signal' : 'Adding photos';
+    const all = Q.items.length, done = Q.items.filter(x => x.state === 'done').length, old = Q.items.filter(x => x.state === 'done' && x.new === false).length, bad = Q.items.filter(x => x.state === 'failed'), left = Q.left, g = $('going');
+    const early = left > 0 && !done && Q.items.every(x => /^(readying|failed)$/.test(x.state));
+    const how = Q.paused ? 'Paused' : Q.waiting ? 'Waiting for signal' : early ? 'Getting photos ready' : 'Adding photos';
     g.hidden = !left && !bad.length; g.textContent = left ? `${how}: ${left} to go` : `${count(bad.length)} not added. See why`;
-    const box = $('adding'); if (!box || onSheet !== 'add') return;
-    const why = new Map(); bad.forEach(x => why.set(x.why, (why.get(x.why) || 0) + 1));
-    const old = Q.items.filter(x => x.state === 'done' && x.new === false).length;
-    into(box, heading(left ? `Adding ${count(all)}` : bad.length && !done ? 'Not added' : 'All in the album', left ? (done ? `${done} ${done === 1 ? 'is' : 'are'} in the album, ${left} to go` : `${left} to go`) : `${count(done)} added${old ? `, ${old} already there` : ''}`),
-      el('div', { class: 'al-track', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': all, 'aria-valuenow': done + bad.length, 'aria-label': 'Photos added' }, el('i', { style: `width:${all ? Math.round((done + bad.length) / all * 100) : 0}%` })),
-      el('div', { class: 'al-mini' }, Q.items.slice(0, 200).map(x => el('span', { class: x.state }, x.url ? el('img', { src: x.url, alt: '' }) : null, x.state === 'done' ? el('span', { class: 'al-tick' }, icon('check')) : null))),
-      ...[...why].map(([w, n]) => note(`${count(n)} not added`, words(new A.Refused(w)))),
-      left ? (Q.waiting && !Q.paused ? note('Waiting for signal', 'Your photos are safe on this phone. They go on by themselves when it’s back.') : note('Lost signal? No problem.', 'It picks up where it stopped. Keep this page open until it’s done, because iPhones pause it when you leave.')) : null,
-      left ? note('Location is taken off', 'Your photos keep their date, so each one lands on the right day.', true) : null,
-      el('div', { class: 'al-row' }, left ? el('button', { type: 'button', class: 'al-big plain', onclick: () => (Q.paused ? Q.go() : Q.pause()) }, Q.paused ? 'Keep going' : 'Pause') : null, el('button', { type: 'button', class: `al-big${left ? ' plain' : ''}`, onclick: () => { if (!Q.left) Q.forget(); closeSheet(); } }, left ? 'Close' : 'Done')));
+    if (onSheet !== 'add' || !adding) return;
+    const a = adding, sum = [done - old ? `${done - old} added` : '', old ? `${old} already there` : '', bad.length ? `${bad.length} not added` : ''].filter(Boolean).join(', ');
+    const say = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+    say(a.title, left ? (early ? 'Getting your photos ready' : `Adding ${count(all)}`) : !bad.length ? 'All in the album' : done ? 'Some are in the album' : 'Not added');
+    say(a.sub, left ? (done ? `${done} ${done === 1 ? 'is' : 'are'} in the album, ${left} to go` : `${left} to go`) : sum);
+    a.track.setAttribute('aria-valuemax', all); a.track.setAttribute('aria-valuenow', done + bad.length); a.bar.style.width = `${all ? Math.round((done + bad.length) / all * 100) : 0}%`;
+    const its = Q.items.slice(0, 200); [...a.tiles].forEach(([x, t]) => { if (!its.includes(x)) { t.remove(); a.tiles.delete(x); } });
+    its.forEach(x => { let t = a.tiles.get(x); if (!t) { t = el('span'); a.tiles.set(x, t); a.mini.append(t); } const was = x.state + !!x.url; if (t.dataset.was === was) return; t.dataset.was = was; t.className = x.state; into(t, x.url ? el('img', { src: x.url, alt: '' }) : null, x.state === 'done' ? el('span', { class: 'al-tick' }, icon('check')) : null); });
+    const names = l => { const n = only(l.map(x => x.name).filter(Boolean)); return n.length ? ` ${n.length > 3 ? `${n.slice(0, 3).join(', ')} and ${n.length - 3} more` : n.join(', ')}.` : ''; };
+    const notes = only(bad.map(x => x.why)).map(w => { const l = bad.filter(x => x.why === w); return [`${count(l.length)} not added`, words(new A.Refused(w)) + names(l)]; });
+    if (left) {
+      if (!Q.safe) notes.push(Q.waiting && !Q.paused ? ['Waiting for signal', 'Keep this page open. This phone has no room to put the photos by, so they go on only while the page is here.'] : ['Keep this page open', 'If you close it now, you may have to pick some of these again.']);
+      else notes.push(Q.waiting && !Q.paused ? ['Waiting for signal', 'Your photos are safe on this phone. They go on when it’s back and this page is open.'] : ['Lost signal? No problem.', 'It picks up where it stopped. Keep this page open until it’s done, because iPhones pause it when you leave.']);
+      notes.push(['Location is taken off', 'Your photos keep their date, so each one lands on the right day.', true]);
+    }
+    if (a.told !== JSON.stringify(notes)) { a.told = JSON.stringify(notes); into(a.notes, notes.map(n => note(...n))); }
+    a.hold.hidden = !left; say(a.hold, Q.paused ? 'Keep going' : 'Pause'); say(a.close, left ? 'Close' : 'Done'); a.close.classList.toggle('plain', left > 0);
   }
   Q.onchange = paintAdding;
   let soon; Q.onadded = () => { clearTimeout(soon); soon = setTimeout(load, Q.left ? 4000 : 300); };
   window.beachBusy = () => !!(onSheet || viewing || picking || Q.left);
 
   // ── One photo ────────────────────────────────────────────────────────────
-  function openOne(id) { viewing = id; back = document.activeElement; $('one').hidden = false; still(); paintOne(); $('one').focus(); }
+  function openOne(id) { viewing = id; shown = ''; back = document.activeElement; $('one').hidden = false; still(); paintOne(); $('one').focus(); }
   function closeOne() { const id = viewing; viewing = null; $('one').hidden = true; $('one').replaceChildren(); still(); const t = document.querySelector(`.al-t[data-id="${CSS.escape(id)}"]`); if (t) t.focus(); }
   function step(n) { const l = visible(), i = l.findIndex(p => p.id === viewing), p = l[i + n]; if (p) { viewing = p.id; paintOne(); } }
   function paintOne() {
     const l = visible(), i = l.findIndex(p => p.id === viewing), p = l[i]; if (!p) { closeOne(); return; }
-    const img = el('img', { alt: `Photo${nameOf(p) ? ` from ${nameOf(p)}` : ''}` }), n = dayNumber(p.day), name = nameOf(p) || 'Someone who left', mayDelete = p.mine || runs();
+    // The list is asked for every minute. Nothing changed here, nothing moves.
+    const is = JSON.stringify([p, l[i - 1] && l[i - 1].id, l[i + 1] && l[i + 1].id, info.role, nameOf(p)]); if (is === shown) return; shown = is;
+    const img = el('img', { alt: `Photo${nameOf(p) ? ` from ${nameOf(p)}` : ''}` }), n = dayNumber(p.day), name = nameOf(p) || 'Someone who left', mayDelete = p.mine || runs(), canPut = info.role !== 'read_only';
     N.picture(trip.id, p, 't').then(u => { if (viewing === p.id && !img.src) img.src = u; }).catch(() => {});
     N.picture(trip.id, p, 'v').then(u => { if (viewing === p.id) img.src = u; }).catch(e => { if (viewing === p.id) toast(words(e)); });
     [l[i + 1], l[i - 1]].filter(Boolean).forEach(q => N.picture(trip.id, q, 'v').catch(() => {}));
     let x0 = null;
     const stage = el('div', { class: 'al-stage', ontouchstart: e => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, ontouchend: e => { if (x0 === null) return; const d = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(d) > 60 && !(window.visualViewport && visualViewport.scale > 1.05)) step(d < 0 ? 1 : -1); } }, img,
       i > 0 ? el('button', { type: 'button', class: 'al-nav prev', 'aria-label': 'Newer photo', onclick: () => step(-1) }, icon('left')) : null, i < l.length - 1 ? el('button', { type: 'button', class: 'al-nav next', 'aria-label': 'Older photo', onclick: () => step(1) }, icon('right')) : null);
-    const when = [n ? `Day ${n}` : '', clock(p)].filter(Boolean).join(', ');
+    const when = [n ? `Day ${n}` : '', clock(p) || 'no time in the photo, so the day is a guess'].filter(Boolean).join(', ');
     into($('one'), [
       el('div', { class: 'al-oh' }, el('button', { type: 'button', class: 'al-back', 'aria-label': 'Back to the album', onclick: closeOne }, icon('left')), el('b', {}, dayName(p.day))), stage,
       el('div', { class: 'al-by' }, dot(p), el('div', {}, el('b', {}, p.mine ? 'You added this' : `${name} added this`), when ? el('span', {}, when) : null)),
-      p.hidden ? note('Someone asked to take this down', p.mine && !runs() ? 'Only you and the Trip Admins can see it now. Delete it, or put it back.' : `Only ${p.mine ? 'you' : name} and the Trip Admins can see it now. Delete it, or put it back.`) : el('button', { type: 'button', class: 'al-big', onclick: () => sendSheet([p]) }, 'Save or send'),
-      p.hidden ? el('button', { type: 'button', class: 'al-big', onclick: () => put(p, 'album_restore', 'It’s back in the album.') }, 'Put it back') : null,
+      p.hidden ? note('Someone asked to take this down', `Only ${p.mine ? 'you' : name} and the Trip Admins can see it now. ${canPut ? 'Delete it, or put it back.' : 'You can delete it.'}`) : el('button', { type: 'button', class: 'al-big', onclick: () => sendSheet([p]) }, 'Save or send'),
+      p.hidden && canPut ? el('button', { type: 'button', class: 'al-big', onclick: () => put(p, 'album_restore', 'It’s back in the album.') }, 'Put it back') : null,
       mayDelete ? el('button', { type: 'button', class: 'al-big bad', onclick: () => ask(p) }, 'Delete photo') : null,
       !mayDelete && canAdd() ? el('button', { type: 'button', class: 'al-big bad', onclick: () => hide(p) }, 'Take this photo down') : null,
       !mayDelete && canAdd() ? el('p', { class: 'al-fine' }, `Anyone in the crew can tap this. It hides right away, and then ${name === 'Someone who left' ? 'a Trip Admin' : `${name} or a Trip Admin`} deletes it or puts it back.`) : null]);
@@ -203,46 +233,59 @@
     const row = (ic, h, t, main, fn) => el('button', { type: 'button', class: `al-way${main ? ' main' : ''}`, onclick: fn }, icon(ic), el('span', {}, el('b', {}, h), t));
     const toPhone = S.iphone && share;      // an iPhone saves to Photos from its share sheet
     openSheet('send', ...heading(`Send ${count(list.length)}`, `Full size, about ${size(bytes)}`),
-      !S.iphone || share ? row('down', 'Save to this phone', toPhone ? 'On an iPhone, tap Save Images next and they land in Photos.' : 'They go where your browser saves pictures.', true, () => inGroups(list, toPhone ? 'Save' : 'Download')) : null,
+      row('down', /iPhone|Android/.test(navigator.userAgent) ? 'Save to this phone' : 'Save to this device', toPhone ? `On an iPhone, tap Save Image${list.length > 1 ? 's' : ''} next and ${list.length > 1 ? 'they land' : 'it lands'} in Photos.` : S.iphone ? `${list.length > 1 ? 'They go' : 'It goes'} to your Files app.` : `${list.length > 1 ? 'They go' : 'It goes'} where your browser saves pictures.`, true, () => inGroups(list, toPhone ? 'Save' : 'Download')),
       share ? row('up', 'Send to another app', 'Google Photos, Drive, Messages, or any app on your phone that takes photos.', false, () => inGroups(list, 'Send')) : null,
-      list.length > 1 ? row('box', 'One big file', 'Every photo in one download. Best on a computer.', !share && S.iphone, () => bigFile(list)) : null,
+      list.length > 1 ? row('box', 'One big file', 'Every photo in one download. Best on a computer.', false, () => bigFile(list)) : null,
       many && share ? note('Lots of photos go in groups', 'Phones only take so many at once. You’ll tap once for each group, and it keeps count for you.') : null,
       el('button', { type: 'button', class: 'al-big plain', onclick: closeSheet }, 'Cancel'));
   }
   async function inGroups(list, verb) {
-    const groups = S.shareGroups(list), stop = new AbortController(); let sent = 0;
+    const groups = S.shareGroups(list), stop = new AbortController(); let sent = 0, past = 0, lost = 0;
     openSheet('group', el('div', { id: 'group' })); onClose = () => stop.abort();
     const box = $('group'), of = i => (groups.length > 1 ? `Group ${i + 1} of ${groups.length}` : count(list.length));
-    const show = (i, h, s, ...kids) => { if (!stop.signal.aborted) into(box, heading(h, s), el('div', { class: 'al-track' }, el('i', { style: `width:${Math.round(sent / list.length * 100)}%` })), kids); };
+    const show = (i, h, s, ...kids) => { if (!stop.signal.aborted) into(box, heading(h, s), el('div', { class: 'al-track' }, el('i', { style: `width:${Math.round((sent + past + lost) / list.length * 100)}%` })), kids); };
     const quit = el('button', { type: 'button', class: 'al-big plain', onclick: closeSheet }, 'Stop here');
     for (let i = 0; i < groups.length; i++) {
       const g = groups[i], where = el('p', { class: 'al-say', role: 'status' }, `Getting ${count(g.length)}…`);
       show(i, of(i), sent ? `${sent} of ${list.length} done` : null, where, quit);
-      let files;
+      let files; const have = new Map();
       while (!files) {
-        try { files = await S.bring(trip.id, g, nameOf, n => { where.textContent = `Getting ${count(g.length)}: ${n} here`; }, stop.signal); }
-        catch (e) { if (stop.signal.aborted) return; await new Promise(go => show(i, of(i), words(e), el('button', { type: 'button', class: 'al-big', onclick: go }, 'Try again'), quit)); show(i, of(i), null, where, quit); }
+        try { files = await S.bring(trip.id, g, nameOf, n => { where.textContent = n ? `Getting ${count(g.length)}: ${n} here` : `Getting ${count(g.length)}…`; }, stop.signal, have); }
+        catch (e) { if (stop.signal.aborted) return; await new Promise(go => show(i, of(i), words(e), have.size ? el('p', { class: 'al-say' }, `${have.size} of ${g.length} are here already.`) : null, el('button', { type: 'button', class: 'al-big', onclick: go }, 'Try again'), quit)); show(i, of(i), null, where, quit); }
       }
       if (stop.signal.aborted) return;
-      if (!files.length) { sent += g.length; continue; }
-      if (verb === 'Download') { await S.download(files); sent += g.length; continue; }
+      lost += g.length - files.length;
+      if (!files.length) continue;
+      if (verb === 'Download') { await S.download(files); sent += files.length; continue; }
       await new Promise(next => { const say = el('p', { class: 'al-say', role: 'status' });
         const go = el('button', { type: 'button', class: 'al-big', onclick: async () => { go.disabled = true; say.textContent = '';
-          try { if (await S.share(files)) { sent += g.length; next(); return; } say.textContent = 'Nothing was sent. Tap to open it again.'; }
-          catch (e) { say.textContent = 'Your phone wouldn’t open its share sheet. Tap to try again, or use One big file.'; }
+          try { if (await S.share(files)) { sent += files.length; next(); return; } say.textContent = 'Nothing was sent. Tap to open it again.'; }
+          catch (e) { say.textContent = `Your phone wouldn’t open its share sheet. Tap to try again${list.length > 1 ? ', or use One big file' : ''}.`; }
           go.disabled = false; } }, `${verb} ${groups.length > 1 && files.length === 10 ? 'these 10' : files.length === 1 ? 'this photo' : `these ${files.length}`}`);
         show(i, of(i), `${count(files.length)} ready`, verb === 'Save' ? note('In the next window', files.length > 1 ? 'Tap Save Images. They land in your Photos app.' : 'Tap Save Image. It lands in your Photos app.') : null, say, go,
-          groups.length > 1 ? el('button', { type: 'button', class: 'al-big plain', onclick: () => { sent += g.length; next(); } }, 'Skip this group') : null, quit); go.focus(); });
+          groups.length > 1 ? el('button', { type: 'button', class: 'al-big plain', onclick: () => { past += files.length; next(); } }, 'Skip this group') : null, quit); go.focus(); });
       if (stop.signal.aborted) return;
     }
-    show(0, 'That’s everything', verb === 'Download' ? 'Look in your downloads.' : null, el('button', { type: 'button', class: 'al-big', onclick: () => { closeSheet(); if (picking) setPicking(false); } }, 'Done'));
+    const rest = [past ? `${past} skipped` : '', lost ? `${lost} not in the album any more` : ''].filter(Boolean).join(', ');
+    show(0, past || lost ? `${sent} of ${list.length} done` : 'That’s everything', [rest && `${rest}.`, verb === 'Download' && sent ? 'Look in your downloads.' : ''].filter(Boolean).join(' ') || null, el('button', { type: 'button', class: 'al-big', onclick: () => { closeSheet(); if (picking) setPicking(false); } }, 'Done'));
   }
   function bigFile(list) {
-    const parts = S.zipParts(list), say = el('p', { class: 'al-say', role: 'status' }), name = i => `${trip.name} photos${parts.length > 1 ? ` part ${i + 1}` : ''}`;
+    const parts = S.zipParts(list), say = el('p', { class: 'al-say', role: 'status' }), stop = new AbortController(), name = i => `${D.clean(trip.name)} photos${parts.length > 1 ? ` part ${i + 1}` : ''}`;
+    const buttons = parts.map((p, i) => { const have = new Map(), label = parts.length > 1 ? `Download part ${i + 1}, ${count(p.length)}` : 'Download';
+      return el('button', { type: 'button', class: 'al-big', onclick: async e => {
+        const b = e.currentTarget; buttons.forEach(x => { x.disabled = true; }); say.textContent = 'Starting…';
+        try {
+          const n = await S.zip(trip.id, p, nameOf, name(i), k => { say.textContent = `Putting it together: ${k} of ${p.length}. Keep this page open.`; }, stop.signal, have);
+          if (stop.signal.aborted) return;
+          say.textContent = n === null ? 'Nothing was saved. Tap to try again.' : `${parts.length > 1 ? `Part ${i + 1} is` : 'It’s'} saved, with ${count(n)} in it.`; if (n !== null) b.textContent = `${label} again`;
+        } catch (x) { if (stop.signal.aborted) return; say.textContent = x instanceof A.Refused || x instanceof TypeError ? words(x) : 'There wasn’t room to put it together. Pick fewer photos and try again.'; }
+        buttons.forEach(x => { x.disabled = false; });
+      } }, label); });
     openSheet('zip', ...heading(parts.length > 1 ? `${parts.length} big files` : 'One big file', `${count(list.length)}, about ${size(list.reduce((n, p) => n + p.bytes, 0))}`),
       S.iphone ? note('On an iPhone', 'It lands in the Files app, not in Photos. Save to this phone is the one for Photos.') : null,
-      ...parts.map((p, i) => el('button', { type: 'button', class: 'al-big', onclick: async e => { const b = e.currentTarget; b.disabled = true; say.textContent = 'Starting…'; try { await S.zip(trip.id, p, name(i)); say.textContent = 'It’s downloading. If nothing happens in a minute, tap again.'; } catch (x) { say.textContent = words(x); } b.disabled = false; } }, parts.length > 1 ? `Download part ${i + 1}` : 'Download')),
-      say, el('button', { type: 'button', class: 'al-big plain', onclick: closeSheet }, 'Done'));
+      parts.length > 1 ? note('One at a time', 'Each part is a file of its own. Wait for one to finish before you tap the next.') : null,
+      ...buttons, say, el('button', { type: 'button', class: 'al-big plain', onclick: closeSheet }, 'Done'));
+    onClose = () => stop.abort();
   }
 
   // ── Start ────────────────────────────────────────────────────────────────
@@ -252,5 +295,9 @@
   setInterval(() => { if (document.visibilityState === 'visible' && !opening) load(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && seen) load(); });
   addEventListener('online', () => load());
+  // Signed out, or somebody else signed in, in another tab or before this page
+  // was brought back: nothing of the one before may stay on the screen.
+  const me = A.uid(), same = () => { if (A.uid() !== me) { document.body.hidden = true; location.reload(); } };
+  addEventListener('pageshow', e => { if (e.persisted) same(); }); addEventListener('storage', e => { if (e.key === 'bp-auth' || e.key === null) same(); });
   window.albumPage = { load, photos: () => photos };
 })();
