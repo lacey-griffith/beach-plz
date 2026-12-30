@@ -30,6 +30,8 @@ jobs:
       # The merge that stops one person's save undoing another's. Plain node,
       # nothing to install.
       - run: node tools/merge3.test.mjs
+      # Local ideas for a new trip, with both look-ups stood in for.
+      - run: node tools/localideas.test.mjs
 
   pages:
     name: Page assets

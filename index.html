@@ -71,6 +71,8 @@
 <script src="assets/tripmap.js"></script>
 <link rel="stylesheet" href="assets/tripmap.css">
 <script src="assets/calviews.js"></script>
+<script src="assets/localideas.js"></script>
+<link rel="stylesheet" href="assets/localideas.css">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -1095,7 +1097,8 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       </div>
       <div class="edit-field">
         <label class="edit-lbl">Destination</label>
-        <input class="edit-inp" id="ntLocation" placeholder="e.g. Galveston, TX">
+        <input class="edit-inp" id="ntLocation" placeholder="e.g. Galveston, TX" aria-describedby="ntLocationTip">
+        <p class="local-tip" id="ntLocationTip">Name the town, and local spots near it are added to your ideas. Two stops? Put &amp; between them.</p>
       </div>
       <div class="edit-field">
         <label class="edit-lbl">Accommodation (optional)</label>
@@ -1349,6 +1352,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
         <div class="ftab" data-f="custom">Custom</div>
         <div class="ftab" data-f="hidden" title="Removed activities">Hidden</div>
       </div>
+      <div class="local-strip" data-local hidden></div>
       <div id="acList"></div>
     </div>
   </div>
@@ -1377,6 +1381,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       <button type="button" id="ideasTabAll" aria-pressed="true" onclick="showStarredIdeas(false)">All</button>
       <button type="button" id="ideasTabStarred" aria-pressed="false" onclick="showStarredIdeas(true)">Starred</button>
     </div>
+    <div class="local-strip" data-local hidden></div>
     <div id="ideasBelowList"></div>
     <button type="button" class="ideas-below-more" id="ideasBelowMore" hidden></button>
   </section>
@@ -1947,6 +1952,10 @@ let state = {
   // two people starring at once never undo each other.
   // { [actId]: { [personId]: true } }
   starred: {},
+  // Set on trips made since local ideas came in, and on no other, so an older
+  // trip is never added to. { on, done: the town(s) already looked up, towns,
+  // near + of: towns given in answer to "which town?", and for which destination }
+  localIdeas: null,
   takeWith: {}, // { [dayId]: [{id, text, done}] } — what to grab before heading out that day
 };
 let ui = {
@@ -2390,13 +2399,14 @@ let _unsaved = false;      // a change has not reached the server yet
 let _writeGen = 0;         // counts our completed writes; a read begun before one is stale
 let _renderPending = false;
 
-const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred'];
+const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas'];
 function plannerFields() {
-  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved, starred: state.starred };
+  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved, starred: state.starred,
+    ...(state.localIdeas ? { localIdeas: state.localIdeas } : {}) };
 }
 function setPlannerFields(f) {
   // `trip` is not here on purpose: it is read from this device's trip list.
-  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred']
+  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas']
     .forEach(k => { if (f[k] !== undefined) state[k] = f[k]; });
 }
 function withoutPlannerKeys(rec) {
@@ -2714,6 +2724,7 @@ function applyRecordToState(record) {
   if (record.shelved && typeof record.shelved === 'object' && !Array.isArray(record.shelved)) state.shelved = record.shelved;
   if (record.starred && typeof record.starred === 'object' && !Array.isArray(record.starred)) state.starred = record.starred;
   if (record.ratings && typeof record.ratings === 'object') state.ratings = record.ratings;
+  if (record.localIdeas && typeof record.localIdeas === 'object' && !Array.isArray(record.localIdeas)) state.localIdeas = record.localIdeas;
   if (record.dayNotes) {
     // Don't blow away what someone is typing right now: the poll runs every
     // 20s and would otherwise yank the textarea out from under them.
@@ -2823,6 +2834,7 @@ function takeRemote(record, sha) {
   maybeShowLoginGate();
   // A save already running sends the state as it is now, repairs included.
   if ((needsSave || (first && tripDirty())) && !_savePromise) saveBin();
+  maybeFindLocal();
 }
 
 async function loadBin() {
@@ -3264,11 +3276,11 @@ function buildActCard(a, forSheet = false, opts = {}) {
   div.className = `ac${a.isCustom ? ' custom-card' : ''}${used ? ' used' : ''}`;
   div.dataset.idea = a.id;
   const mine = isStarredByMe(a.id);
-  const cp = a.cost === 0 ? `<span class="pill pf">Free</span>` : `<span class="pill pc">~$${a.cost}/p</span>`;
+  const cp = priceUnknown(null, a) ? '' : a.cost === 0 ? `<span class="pill pf">Free</span>` : `<span class="pill pc">~$${a.cost}/p</span>`;
   const closedText = closed
     ? `<div class="ac-closed">⚠ Closed ${DAYS.find(d=>d.id===ui.curDay)?.name}</div>`
     : a.cl?.length ? `<div class="ac-closed">⚠ Closed: ${closedDayNames(a.cl)}</div>` : '';
-  const badge = a.isCustom ? `<span class="pill" style="background:var(--mint-l);color:var(--ocean-d)">${personName(a.createdBy)}</span>` : '';
+  const badge = a.local ? `<span class="pill pk">${escHtml(a.local)}</span>` : a.isCustom ? `<span class="pill" style="background:var(--mint-l);color:var(--ocean-d)">${personName(a.createdBy)}</span>` : '';
   div.innerHTML = `
     <button type="button" class="ac-star" aria-pressed="${mine}" aria-label="${escAttr(`Star ${name}`)}">${starIconHtml(mine)}</button>
     <div class="ac-left">
@@ -3350,6 +3362,7 @@ function syncIdeasDay() {
 
 function renderSidebar() {
   renderIdeasBelow();
+  renderLocalStrip();
   const list = document.getElementById('acList');
   const sheetList = document.getElementById('sheetAcList');
   if (ui.curFilter === 'hidden') {
@@ -3396,6 +3409,118 @@ function renderSidebar() {
     }
   }
 }
+
+// ── LOCAL IDEAS FOR A NEW TRIP (assets/localideas.js) ───────────────
+// Goes by the trip's destination, so it works before anywhere is booked. Runs
+// by itself once per destination, on whichever phone opens the trip first. The
+// ideas carry the map's own ids, so two phones doing it at once add them once.
+const LOCAL_FAIL_KEY = `beachplz_localFail:${DATA_PATH}`;
+const _local = { busy: false, ask: null, open: false };
+function localNear() {
+  const l = state.localIdeas || {}, place = String(_activeTrip.location || '').trim();
+  // Towns given in answer to "which town?" hold for the destination they were
+  // given for. A new destination in Trip Settings starts over.
+  return l.near && BeachLocal.nearKey(l.of) === BeachLocal.nearKey(place) ? l.near : place;
+}
+const localActs = () => state.customActs.filter(a => a && a.local);
+// Somebody wants it: it is on a day, was on one, or is starred.
+const localWanted = a => daysWithAct(a.id).length > 0 || starredBy(a.id).length > 0 || shelfSetsIn(state.shelved, a.id).length > 0;
+function maybeFindLocal() {
+  const l = state.localIdeas;
+  if (!l || !l.on || _local.busy || !_snap) return;
+  if (l.done && l.done === BeachLocal.nearKey(localNear())) {
+    // Another phone got through where this one did not.
+    if (_local.ask && !_local.ask.byHand) { _local.ask = null; renderLocalStrip(); }
+    return;
+  }
+  if (_local.ask) return;
+  findLocal(localNear(), false);
+}
+async function findLocal(text, byHand) {
+  const key = BeachLocal.nearKey(text), of = String(_activeTrip.location || '').trim();
+  let failed = 0;
+  try { failed = Number(localStorage.getItem(LOCAL_FAIL_KEY)) || 0; } catch {}
+  if (!BeachLocal.mayTry(failed, byHand)) {
+    if (byHand) toast('Give it a minute, then try again.', 'w', 4000);
+    _local.ask = { ask: 'busy', byHand };
+    renderLocalStrip();
+    return;
+  }
+  _local.busy = true; _local.ask = null; _local.open = false; _local.text = text;
+  renderLocalStrip();
+  const got = await BeachLocal.find(text, { private: byHand ? null : isStayAddress });
+  _local.busy = false;
+  try { if (got.busy) localStorage.setItem(LOCAL_FAIL_KEY, String(Date.now())); else localStorage.removeItem(LOCAL_FAIL_KEY); } catch {}
+  if (!got.acts) { _local.ask = { ask: got.ask || 'busy', name: got.name || '', byHand }; renderLocalStrip(); return; }
+  // Another phone may have finished the same town while this one was asking.
+  if (!byHand && state.localIdeas && state.localIdeas.done === key) { renderLocalStrip(); return; }
+  // Spots for a town the trip no longer goes to make way, unless wanted.
+  const fresh = new Set(got.acts.map(a => a.id));
+  state.customActs = state.customActs.filter(a => !a || !a.local || fresh.has(a.id) || localWanted(a));
+  const have = new Set(state.customActs.map(a => a.id));
+  state.customActs.push(...got.acts.filter(a => !have.has(a.id)));
+  state.localIdeas = { on: true, done: key, towns: got.towns, ...(key !== BeachLocal.nearKey(of) ? { near: text, of } : {}) };
+  renderAll();
+  saveBin();
+  if (got.acts.length) toast(`${got.acts.length} local spots near ${got.towns.join(' and ')} are in your ideas`, 's', 4000);
+}
+function removeUnusedLocal() {
+  const gone = localActs().filter(a => !localWanted(a));
+  if (!gone.length) { toast('Every local spot left is starred or on a day.', 's', 3500); return; }
+  const was = state.customActs.slice(), ids = new Set(gone.map(a => a.id));
+  state.customActs = state.customActs.filter(a => !ids.has(a.id));
+  renderAll();
+  saveBin();
+  toast(`${gone.length} local spot${gone.length === 1 ? '' : 's'} removed`, 'w', 8000, { label: 'Undo', fn: () => {
+    const now = new Set(state.customActs.map(a => a.id));
+    state.customActs = was.filter(a => ids.has(a.id) && !now.has(a.id)).concat(state.customActs);
+    renderAll();
+    saveBin();
+  } });
+}
+function localStripHtml() {
+  const l = state.localIdeas, ask = _local.ask;
+  if (!l || !l.on) return '';
+  if (_local.busy) return `<p role="status">Finding local spots near <b>${escHtml(_local.text)}</b>…</p>`;
+  const box = (words, val = '') => `<p>${words}</p><form class="local-ask"><input type="text" name="town" aria-label="Town" autocomplete="off" placeholder="e.g. Hilo, HI" value="${escAttr(val)}"><button type="submit">Find</button></form><p class="local-tip">Two stops? Put &amp; between them.</p>`;
+  if (ask && ask.ask === 'busy') return '<p>The free map look-up didn’t answer, so local spots aren’t in yet.</p><button type="button" class="local-go" data-do="again">Try again</button>';
+  if (ask) return box({
+    none: 'Which town are you visiting? Local spots near it are added here.',
+    big: `<b>${escHtml(ask.name)}</b> covers a lot of ground. Which town will you be near?`,
+    lost: `<b>${escHtml(ask.name)}</b> isn’t on the map. Which town is it near?`,
+    street: 'That reads like a street address, so it wasn’t looked up. Which town is it in?',
+  }[ask.ask] || 'Which town will you be near?');
+  if (!l.done) return '';
+  if (_local.open) return box('Which town should local spots be near?', localNear());
+  const n = localActs().length, towns = escHtml((l.towns || []).join(' and ') || localNear());
+  return `<p>${n ? `<b>${n} local spot${n === 1 ? '' : 's'}</b> near ${towns}` : `No local spots listed near ${towns}`}</p>
+    <div class="local-row"><button type="button" class="local-link" data-do="town">Change town</button>${n ? '<button type="button" class="local-link" data-do="clear">Remove unused</button>' : ''}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>`;
+}
+function renderLocalStrip() {
+  const html = localStripHtml();
+  document.querySelectorAll('[data-local]').forEach(el => {
+    if (el._was === html) return;   // rebuilding would take the box out from under someone typing
+    el._was = html;
+    el.innerHTML = html;
+    el.hidden = !html;
+  });
+}
+document.querySelectorAll('[data-local]').forEach(el => {
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-do]');
+    if (!b) return;
+    if (b.dataset.do === 'again') findLocal(localNear(), true);
+    if (b.dataset.do === 'clear') removeUnusedLocal();
+    if (b.dataset.do === 'town') { _local.open = true; renderLocalStrip(); el.querySelector('input')?.focus(); }
+  });
+  el.addEventListener('submit', e => {
+    e.preventDefault();
+    const text = e.target.querySelector('input').value.trim();
+    if (!text) return;
+    if (state.localIdeas.done === BeachLocal.nearKey(text)) { _local.open = false; renderLocalStrip(); return; }
+    findLocal(text, true);
+  });
+});
 
 // ── ACTIVITY PICKER ───────────────────────────────────────────────
 function pickActivity(actId) {
@@ -3597,6 +3722,9 @@ function moveToIdeasFromDetail(dayId, slot) {
   closeDetailModal();
   removeAct(dayId, slot, entry.span, actId);
 }
+// Nobody has looked up what a local spot costs, so it does not say Free until
+// somebody has saved a cost for it, 0 included.
+function priceUnknown(entry, act) { return !!(act && act.local) && !act.cost && !(entry && entry.override && entry.override.cost !== undefined); }
 // Which days an idea is on, for the ideas list.
 function daysWithAct(actId) {
   return DAYS.filter(d => Object.values(state.placed[d.id] || {}).some(e => e && e.isStart && e.actId === actId));
@@ -4214,7 +4342,7 @@ function renderCardCalendar(grid) {
         ${doneBtnHtml('cc-done', entry, eff.name)}
         <div class="cc-rail" style="background:${ownerBg(att)}"></div>
         <div class="cc-time"><div class="h">${timeParts ? timeParts[1] : slotToTime(s)}</div><div class="m">${timeParts ? timeParts[2].toUpperCase() : ''}</div></div>
-        <div class="cc-body"><div class="nm">${eff.name}</div><div class="mt">${durLabel(entry.span)} · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}${isDrivingThere(entry, a) ? ' · <span class="cc-maps">Maps ↗</span>' : ''}</div></div>
+        <div class="cc-body"><div class="nm">${eff.name}</div><div class="mt">${durLabel(entry.span)}${priceUnknown(entry, a) ? '' : ` · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}`}${isDrivingThere(entry, a) ? ' · <span class="cc-maps">Maps ↗</span>' : ''}</div></div>
         <div class="cc-who" title="Tap to change who's going">
           ${avatarsHtml}
         </div>
@@ -4368,7 +4496,7 @@ function renderCalendar() {
           pa.innerHTML = `
             <div class="pa-name">${eff.name}</div>
             ${isTiny ? '' : `<div class="pa-dur">${durLabel(entry.span)}</div>
-            <div class="pa-meta">${slotToTime(s)} · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}</div>`}
+            <div class="pa-meta">${slotToTime(s)}${priceUnknown(entry, a) ? '' : ` · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}`}</div>`}
             <div class="pa-menu-btn" title="Options">⋯</div>
             <div class="pa-avatars">${att.map(id => `<span class="av-dot" style="background:${personColor(id)}">${personInitial(id)}</span>`).join('')}</div>
             <div class="pa-resize" title="Drag to resize"></div>
@@ -5744,7 +5872,7 @@ function openDetailModal(dayId, slot, entry, act) {
       <div class="dm-badge owner" style="background:${ownerBg(att)};color:#fff">${ownerLbl}</div>
       <div class="dm-badge">${day ? `${day.name}, ${day.date}` : ''} · ${slotToTime(slot)}</div>
       <div class="dm-badge">${durLabel(entry.span)}</div>
-      <div class="dm-badge" id="dmCostBadge">${eff.cost === 0 ? 'Free' : `$${eff.cost}/person`}</div>
+      ${priceUnknown(entry, act) ? '' : `<div class="dm-badge" id="dmCostBadge">${eff.cost === 0 ? 'Free' : `$${eff.cost}/person`}</div>`}
     </div>
   `;
   if (isClosedToday) html += `<div class="dm-closed-note">⚠️ Heads up — this is normally closed on ${day ? day.name : 'this day'}.</div>`;
@@ -6428,6 +6556,7 @@ async function submitNewTrip() {
       }])),
       masterChecklist: [],
       enrichment: {},
+      localIdeas: { on: true },
       trip: { name, emoji: '\uD83C\uDF0A', theme: ntSelectedTheme, location, address,
               startDate: startStr, endDate: endStr, crew, days },
     };
