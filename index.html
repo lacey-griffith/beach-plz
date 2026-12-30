@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>beach-plz</title>
 <script>
@@ -89,6 +89,7 @@
 <script src="assets/places.js"></script>
 <script src="assets/tripmap.js"></script>
 <link rel="stylesheet" href="assets/tripmap.css">
+<script src="assets/calviews.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -229,6 +230,19 @@ body {
 .ac-rate-score .pr-own { font-weight: 600; color: var(--muted); }
 .ac-rate-n { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
 .ac-rate-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--sand-d); color: var(--muted); font-size: 11px; line-height: 1.35; }
+/* A star of your own on an idea. Pink and in a ring, with names in words, so it
+   is never taken for the gold review score. */
+.ac-star { width: 34px; height: 34px; padding: 0; border-radius: 999px; background: #fffdf7; color: #964261; border: 1.5px solid var(--sand-d); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
+.ac-star[aria-pressed="true"] { background: #f8e6ec; border-color: #c96f8a; }
+.ac-star:focus-visible, .ideas-tabs button:focus-visible { outline: 3px solid var(--ocean-d); outline-offset: 2px; }
+.pst { background: #f8e6ec; color: #964261; white-space: normal; }
+/* In the narrow side list the star sits beside the name, so the rest of the card keeps its width. */
+.sidebar .ac { position: relative; }
+.sidebar .ac-star { position: absolute; left: 7px; top: 7px; width: 28px; height: 28px; border-color: transparent; background: none; }
+.sidebar .ac-star + .ac-left .ac-name { padding-left: 24px; }
+.ideas-tabs { display: flex; gap: 4px; margin: 0 0 10px; padding: 4px; border-radius: 18px; background: var(--btn-white); box-shadow: 0 3px 9px rgba(15,90,106,.16); }
+.ideas-tabs button { flex: 1; min-height: 44px; border: 0; border-radius: 14px; background: none; cursor: pointer; font-family: inherit; font-size: 15px; font-weight: 800; color: var(--ocean-d); -webkit-tap-highlight-color: transparent; }
+.ideas-tabs button[aria-pressed="true"] { background: var(--ocean); color: #fff; }
 .ac-add { width: 34px; height: 34px; border-radius: 999px; background: var(--teal); color: #fff; border: none; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: background .12s; }
 .ac-add:hover { background: var(--teal-hover); }
 .hidden-ideas { margin-top: 12px; }
@@ -282,7 +296,6 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 /* ── MOBILE CARD-COLUMN CALENDAR ── */
 .cc-wrap { display: flex; gap: 10px; overflow-x: auto; padding: 10px 10px 90px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
 .cc-col { flex-shrink: 0; width: 72vw; max-width: 230px; scroll-snap-align: start; }
-.cc-wrap-day .cc-col { width: 100%; max-width: unset; }
 .cc-col-hdr { text-align: center; padding: 7px 4px; border-radius: 14px 18px 10px 10px / 16px 12px 10px 10px; background: linear-gradient(160deg, var(--ocean-l), var(--ocean)); color: #fff; position: sticky; top: 0; z-index: 5; box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
 .cc-col-hdr .dn { font-size: 12px; font-weight: 800; }
 .cc-col-hdr .dd { font-size: 8.5px; opacity: .85; }
@@ -914,6 +927,9 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   .ideas-below .ac-del { display: none; }
   /* On the left, clear of the floating + at the right edge of the screen. */
   .ideas-below .ac-add { width: 44px; height: 44px; font-size: 22px; order: -1; margin-right: 12px; }
+  .ideas-below .ac-star, .sheet .ac-star { width: 44px; height: 44px; order: 1; }
+  .sheet .ac-star { order: 0; }
+  .sheet .ac { gap: 6px; }
   .checklist-outer { margin-top: 8px; }
   .drag-hint { display: none; }
   .hdr { padding: 7px 12px; gap: 6px; }
@@ -1017,7 +1033,8 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .hdr-logo-tile img { width: 36px; height: 36px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.22)); }
 
 </style>
-
+<link rel="stylesheet" href="assets/phone.css">
+<link rel="stylesheet" href="assets/calviews.css">
 </head>
 <body>
 
@@ -1347,6 +1364,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       <div class="ideas-side-hdr"><h2>Activities</h2><button type="button" class="map-btn" onclick="BeachMap.open()" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button></div>
       <div class="ftabs" id="ftabs">
         <div class="ftab on" data-f="all">All</div>
+        <div class="ftab" data-f="starred">Starred</div>
         <div class="ftab" data-f="custom">Custom</div>
         <div class="ftab" data-f="hidden" title="Removed activities">Hidden</div>
       </div>
@@ -1354,7 +1372,11 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     </div>
   </div>
 
-  <!-- CALENDAR -->
+  <!-- CALENDAR. On a phone this bar picks how it is shown (assets/calviews.js) -->
+  <div class="cv-bar" role="group" aria-label="Calendar view">
+    <button type="button" data-view="day" aria-pressed="true" onclick="BeachViews.set('day', true)">Day</button>
+    <button type="button" data-view="trip" aria-pressed="false" onclick="BeachViews.set('trip', true)">Trip</button>
+  </div>
   <div class="cal-carousel-wrap">
     <button class="carousel-arrow carousel-arrow-l" id="calPrevBtn" onclick="navDay(-1)" aria-label="Previous day">‹</button>
     <div class="cal-wrap">
@@ -1369,6 +1391,10 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       <h3 id="ideasBelowTitle">Ideas</h3>
       <span class="ideas-below-day" id="ideasBelowDay"></span>
       <button type="button" class="map-btn" onclick="BeachMap.open()" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button>
+    </div>
+    <div class="ideas-tabs" role="group" aria-label="Which ideas to show">
+      <button type="button" id="ideasTabAll" aria-pressed="true" onclick="showStarredIdeas(false)">All</button>
+      <button type="button" id="ideasTabStarred" aria-pressed="false" onclick="showStarredIdeas(true)">Starred</button>
     </div>
     <div id="ideasBelowList"></div>
     <button type="button" class="ideas-below-more" id="ideasBelowMore" hidden></button>
@@ -1935,6 +1961,11 @@ let state = {
   // list, so putting it on a day again brings its settings with it.
   // { [actId]: { span, who, attendees, from, fromSlot, ...meal/drive/override } }
   shelved: {},
+  // Who has starred which idea. Kept apart from the idea and its days, so it
+  // stays when the idea goes on a day and comes back. One entry per person, so
+  // two people starring at once never undo each other.
+  // { [actId]: { [personId]: true } }
+  starred: {},
   takeWith: {}, // { [dayId]: [{id, text, done}] } — what to grab before heading out that day
 };
 let ui = {
@@ -1942,7 +1973,7 @@ let ui = {
   curFilter: 'all',
   currentWho: TripKeys.get('who', _activeTrip.id) || null,
   visibleIds: null, // null = "everyone" until people load; then a Set of ids
-  calView: TripKeys.get('calView', _activeTrip.id) || 'all',
+  calView: BeachViews.start(_activeTrip.id), // 'day' or 'trip', on phones (assets/calviews.js)
   pendingAct: null,
   lastEtag: null,
   pollTimer: null,
@@ -2378,13 +2409,13 @@ let _unsaved = false;      // a change has not reached the server yet
 let _writeGen = 0;         // counts our completed writes; a read begun before one is stale
 let _renderPending = false;
 
-const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved'];
+const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred'];
 function plannerFields() {
-  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved };
+  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved, starred: state.starred };
 }
 function setPlannerFields(f) {
   // `trip` is not here on purpose: it is read from this device's trip list.
-  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved']
+  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred']
     .forEach(k => { if (f[k] !== undefined) state[k] = f[k]; });
 }
 function withoutPlannerKeys(rec) {
@@ -2700,6 +2731,7 @@ function applyRecordToState(record) {
   if (record.masterChecklist) state.masterChecklist = migrateBuyThere(record.masterChecklist);
   if (record.takeWith) state.takeWith = record.takeWith;
   if (record.shelved && typeof record.shelved === 'object' && !Array.isArray(record.shelved)) state.shelved = record.shelved;
+  if (record.starred && typeof record.starred === 'object' && !Array.isArray(record.starred)) state.starred = record.starred;
   if (record.ratings && typeof record.ratings === 'object') state.ratings = record.ratings;
   if (record.dayNotes) {
     // Don't blow away what someone is typing right now: the poll runs every
@@ -3048,13 +3080,6 @@ function maybeShowLoginGate() {
   document.getElementById('loginGate').style.display = 'flex';
 }
 
-function setCalView(view) {
-  ui.calView = view;
-  TripKeys.set('calView', view, _activeTrip.id);
-  const el = document.getElementById('mCalView'); if (el) el.checked = view === 'all';
-  renderCalendar();
-}
-
 // ── COUNTDOWN ─────────────────────────────────────────────────────
 let _cdTimer = null;
 function startCountdown() {
@@ -3178,6 +3203,75 @@ function ratingDetailHtml(actId) {
   return `<div class="ac-rate" hidden>${rows}<div class="ac-rate-foot">${how}${checked ? `Checked ${checked}.` : ''}</div></div>`;
 }
 
+// ── STARRING AN IDEA ──────────────────────────────────────────────
+// Everyone has their own star and sees who else starred what. A star is on or
+// off for one person only: nobody can take off somebody else's.
+function starredBy(actId) {
+  const by = state.starred && state.starred[actId];
+  if (!by || typeof by !== 'object') return [];
+  const ids = state.people.map(p => p.id).filter(id => by[id] === true);
+  return ids.includes(ui.currentWho) ? [ui.currentWho, ...ids.filter(id => id !== ui.currentWho)] : ids;
+}
+function isStarredByMe(actId) { return !!ui.currentWho && starredBy(actId)[0] === ui.currentWho; }
+function starredByText(actId) {
+  const names = starredBy(actId).map(id => (id === ui.currentWho ? 'you' : personName(id)));
+  if (!names.length) return '';
+  if (names.length > 3) return `Starred by ${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  return `Starred by ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}`;
+}
+function starIconHtml(on) {
+  return `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.4l2.65 5.4 5.95.85-4.3 4.2 1 5.9L12 16.95l-5.3 2.8 1-5.9-4.3-4.2 5.95-.85z"/></svg>`;
+}
+// Your own star already shows it, so the words are for when others did too.
+function starPillHtml(actId) {
+  return starredBy(actId).some(id => id !== ui.currentWho) ? `<span class="pill pst">${escHtml(starredByText(actId))}</span>` : '';
+}
+function setStar(actId, on) {
+  if (!getAct(actId)) return;
+  // A star belongs to someone, so the app has to know who is holding the phone.
+  if (!personById(ui.currentWho)) {
+    BeachMap.close();
+    renderLoginGate();
+    document.getElementById('loginGate').style.display = 'flex';
+    return;
+  }
+  if (!state.starred || typeof state.starred !== 'object' || Array.isArray(state.starred)) state.starred = {};
+  // The idea's entry stays when its last star goes: removing it would read as a
+  // deletion, and lose out to somebody else's star saved at the same moment.
+  const by = { ...(state.starred[actId] || {}) };
+  if (on) by[ui.currentWho] = true; else delete by[ui.currentWho];
+  state.starred[actId] = by;
+  paintStar(actId);
+  BeachMap.refresh();
+  saveBin();
+}
+// Changes the star where it is. Redrawing the list would sort the idea to the
+// top at once, out from under the finger; it moves there the next time.
+function paintStar(actId) {
+  document.querySelectorAll('.ac').forEach(card => {
+    if (card.dataset.idea !== actId) return;
+    const b = card.querySelector('.ac-star'), on = isStarredByMe(actId);
+    if (b) { b.setAttribute('aria-pressed', String(on)); b.innerHTML = starIconHtml(on); }
+    card.querySelector('.pst')?.remove();
+    card.querySelector('.ac-meta')?.insertAdjacentHTML('beforeend', starPillHtml(actId));
+  });
+  syncIdeasTabs();
+}
+// Starred ideas still waiting for a day come first, most stars at the top.
+function starRank(a) { return daysWithAct(a.id).length ? 0 : starredBy(a.id).length; }
+function starredFirst(acts) {
+  return acts.map((a, i) => ({ a, i, n: starRank(a) })).sort((x, y) => y.n - x.n || x.i - y.i).map(x => x.a);
+}
+function showStarredIdeas(on) { ui.starredOnly = on; renderIdeasBelow(); }
+function syncIdeasTabs() {
+  const acts = allActs(), all = document.getElementById('ideasTabAll'), starred = document.getElementById('ideasTabStarred');
+  if (!all || !starred) return;
+  all.textContent = `All ${acts.length}`;
+  starred.textContent = `Starred ${acts.filter(a => starredBy(a.id).length).length}`;
+  all.setAttribute('aria-pressed', String(!ui.starredOnly));
+  starred.setAttribute('aria-pressed', String(!!ui.starredOnly));
+}
+
 function buildActCard(a, forSheet = false, opts = {}) {
   const used = isUsed(a.id);
   const closed = isClosed(a.id, ui.curDay);
@@ -3187,21 +3281,27 @@ function buildActCard(a, forSheet = false, opts = {}) {
   const dur = kept && Number(kept.span) >= 1 ? Math.round(Number(kept.span)) : a.dur;
   const div = document.createElement('div');
   div.className = `ac${a.isCustom ? ' custom-card' : ''}${used ? ' used' : ''}`;
+  div.dataset.idea = a.id;
+  const mine = isStarredByMe(a.id);
   const cp = a.cost === 0 ? `<span class="pill pf">Free</span>` : `<span class="pill pc">~$${a.cost}/p</span>`;
   const closedText = closed
     ? `<div class="ac-closed">⚠ Closed ${DAYS.find(d=>d.id===ui.curDay)?.name}</div>`
     : a.cl?.length ? `<div class="ac-closed">⚠ Closed: ${closedDayNames(a.cl)}</div>` : '';
   const badge = a.isCustom ? `<span class="pill" style="background:var(--mint-l);color:var(--ocean-d)">${personName(a.createdBy)}</span>` : '';
   div.innerHTML = `
+    <button type="button" class="ac-star" aria-pressed="${mine}" aria-label="${escAttr(`Star ${name}`)}">${starIconHtml(mine)}</button>
     <div class="ac-left">
       <div class="ac-name">${name}</div>
-      <div class="ac-meta">${cp}<span class="pill pt">~${dur*30}min</span>${ratingPillHtml(a.id)}${badge}${ideaStatusHtml(a.id)}</div>
+      <div class="ac-meta">${cp}<span class="pill pt">~${dur*30}min</span>${ratingPillHtml(a.id)}${badge}${ideaStatusHtml(a.id)}${starPillHtml(a.id)}</div>
       ${closedText}
       ${ratingDetailHtml(a.id)}
     </div>
     ${!used && !closed ? `<button class="ac-add" data-aid="${a.id}" title="Add — or drag onto the calendar">＋</button>` : ''}
     <button class="ac-del" data-del="${a.id}" title="${a.isCustom ? 'Delete' : 'Remove from list'}">✕</button>
   `;
+  const star = div.querySelector('.ac-star');
+  star.addEventListener('click', e => { e.stopPropagation(); setStar(a.id, !isStarredByMe(a.id)); });
+  star.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });   // a tap, not the start of a drag
   // The star rating opens each site's own score, inside the card.
   const ratePill = div.querySelector('.pr'), rateBox = div.querySelector('.ac-rate');
   if (ratePill && rateBox) {
@@ -3238,23 +3338,27 @@ function buildActCard(a, forSheet = false, opts = {}) {
 
 // The ideas list under the calendar on phones. Same cards as behind +. Ideas
 // that are not on any day come first, the family's own before the built-in
-// ones, because those are the ones still to be decided. It starts short.
+// ones, because those are the ones still to be decided, and starred ones lead.
+// It starts short.
 const IDEAS_BELOW_SHORT = 5;
 function renderIdeasBelow() {
   const list = document.getElementById('ideasBelowList');
   if (!list) return;
   const acts = allActs();
   const rank = a => (daysWithAct(a.id).length ? 2 : a.isCustom ? 0 : 1);
-  const ordered = acts.map((a, i) => ({ a, i, r: rank(a) })).sort((x, y) => x.r - y.r || x.i - y.i).map(x => x.a);
-  const shown = ui.ideasBelowAll ? ordered : ordered.slice(0, IDEAS_BELOW_SHORT);
+  const ordered = acts.map((a, i) => ({ a, i, r: rank(a) })).sort((x, y) => starRank(y.a) - starRank(x.a) || x.r - y.r || x.i - y.i).map(x => x.a);
+  const starred = ordered.filter(a => starredBy(a.id).length);
+  const shown = ui.starredOnly ? starred : ui.ideasBelowAll ? ordered : ordered.slice(0, IDEAS_BELOW_SHORT);
   list.innerHTML = '';
   if (!ordered.length) list.innerHTML = '<div style="padding:14px 4px;color:var(--muted);font-size:13px">No ideas yet. Tap + to add one.</div>';
+  else if (!shown.length) list.innerHTML = '<div class="ac" style="cursor:default"><div class="ac-left">Nothing is starred yet. Tap the star on any idea, and everyone on the trip will see it here.</div></div>';
   shown.forEach(a => list.appendChild(buildActCard(a, true, { touchDrag: false })));
   const more = document.getElementById('ideasBelowMore');
-  more.hidden = ordered.length <= IDEAS_BELOW_SHORT;
+  more.hidden = !!ui.starredOnly || ordered.length <= IDEAS_BELOW_SHORT;
   more.textContent = ui.ideasBelowAll ? 'Show fewer' : `Show all ${ordered.length} ideas`;
   more.setAttribute('aria-expanded', String(!!ui.ideasBelowAll));
   more.onclick = () => { ui.ideasBelowAll = !ui.ideasBelowAll; renderIdeasBelow(); };
+  syncIdeasTabs();
   syncIdeasDay();
 }
 function syncIdeasDay() {
@@ -3284,9 +3388,10 @@ function renderSidebar() {
     if (sheetList) { sheetList.innerHTML = ''; hidden.length ? hidden.forEach(a => sheetList.appendChild(build(a))) : sheetList.innerHTML = empty; }
     return;
   }
-  const acts = ui.curFilter === 'all' ? allActs()
+  const acts = starredFirst(ui.curFilter === 'all' ? allActs()
+    : ui.curFilter === 'starred' ? allActs().filter(a => starredBy(a.id).length)
     : ui.curFilter === 'custom' ? state.customActs
-    : allActs().filter(a => a.type === ui.curFilter);
+    : allActs().filter(a => a.type === ui.curFilter));
   const empty = '<div style="text-align:center;padding:20px;color:var(--muted);font-size:11px">No activities here</div>';
   if (list) { list.innerHTML = ''; acts.length ? acts.forEach(a => list.appendChild(buildActCard(a))) : list.innerHTML = empty; }
   if (sheetList) {
@@ -3647,7 +3752,8 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
   // Who list hangs below them. They used to be stacked 44px apart whatever
   // their size, so the list of names (far taller than a jelly) covered the
   // other two: Time's label vanished behind it and Remove floated on top of
-  // the names. The list is also kept inside the screen's right and bottom edges.
+  // the names. The list is also kept inside the screen's right edge, and goes
+  // above the other two when there is no room for it below them.
   const topLeft = Math.min(rect.right - 6, maxLeft) - HW;
   const topY = Math.max(6, rect.top - 6 - HH);
   const whoEl = jellyEls[1];
@@ -3655,7 +3761,8 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
   const whoW = whoCap ? whoCap.offsetWidth : 92;
   const whoH = whoEl.scrollHeight || 150;
   const whoLeft = Math.min(Math.min(rect.right + 16, maxLeft), window.innerWidth - 8 - whoW / 2) - HW;
-  const whoTop = Math.max(6, Math.min(topY + 76, window.innerHeight - 12 - whoH));
+  const whoBelow = topY + 76;
+  const whoTop = whoBelow + whoH <= window.innerHeight - 12 ? whoBelow : Math.max(6, topY - whoH - 10);
   const targets = [
     { left: topLeft, top: topY },
     { left: whoLeft, top: whoTop },
@@ -4032,9 +4139,12 @@ const ray = (deg, from, to) => {
 };
 const rays = (start, a, b) => [0, 1, 2, 3, 4, 5, 6, 7].map(i => ray(start + i * 45, 4, i % 2 ? a : b)).join('');
 const SPARKLER = `<svg viewBox="0 0 40 62"><path class="sp-stick" d="M20 20V60"/><path class="sp-a" d="${rays(0, 12, 17)}"/><path class="sp-b" d="${rays(22.5, 10, 14)}"/><path class="sp-c" d="${[12, 80, 150, 200, 255, 320].map(d => ray(d, 18, 18.1)).join('')}"/><circle class="sp-core" cx="20" cy="20" r="3"/></svg>`;
-function dayWishHtml(dayIndex) {
+function dayWish(dayIndex) {
   const iso = dayIso(dayIndex);
-  const w = iso && DAY_WISHES.find(x => x.trip === DATA_PATH && x.date === iso);
+  return (iso && DAY_WISHES.find(x => x.trip === DATA_PATH && x.date === iso)) || null;
+}
+function dayWishHtml(dayIndex) {
+  const w = dayWish(dayIndex);
   return w ? `<div class="day-wish">${escHtml(w.text)}</div>`
     + (w.sparklers ? `<div class="day-sparklers" aria-hidden="true">${SPARKLER}${SPARKLER}</div>`
                    : `<div class="day-confetti" aria-hidden="true">${CONFETTI}</div>`) : '';
@@ -4045,11 +4155,8 @@ function renderCardCalendar(grid) {
   grid.style.minWidth = 'unset';
   const wrap = document.createElement('div');
   wrap.className = 'cc-wrap';
-  const isDayView = ui.calView === 'day';
-  if (isDayView) wrap.classList.add('cc-wrap-day');
-  const colsToRender = isDayView ? [DAYS.find(d => d.id === ui.curDay) || DAYS[0]] : DAYS;
 
-  colsToRender.forEach(day => {
+  DAYS.forEach(day => {
     const col = document.createElement('div');
     col.className = 'cc-col';
     col.dataset.dayId = day.id;
@@ -4060,8 +4167,14 @@ function renderCardCalendar(grid) {
     // is the jump control, a native list so it works the same on every phone.
     const dayIdx = DAYS.indexOf(day);
     const wx = wxLineFor(dayIdx, dayIdx === 0 || dayIdx === DAYS.length - 1);
-    hdr.innerHTML = `<div class="dn">${day.name}<span class="dn-caret" aria-hidden="true"> ▾</span></div><div class="dd">${day.date} · ${day.label}</div>${wx ? `<div class="dw">${wx}</div>` : ''}${dayWishHtml(dayIdx)}
-      <select class="cc-day-jump" aria-label="Jump to another day">${DAYS.map(d => `<option value="${d.id}"${d.id === day.id ? ' selected' : ''}>${d.name}, ${d.date}</option>`).join('')}</select>`;
+    hdr.innerHTML = `<div class="dn">${BeachViews.when(dayIdx) === 'today' ? 'Today, ' : ''}${day.name}<span class="dn-caret" aria-hidden="true"> ▾</span></div><div class="dd">${day.date} · ${day.label}</div>${wx ? `<div class="dw">${wx}</div>` : ''}${dayWishHtml(dayIdx)}
+      <select class="cc-day-jump" aria-label="Jump to another day">${DAYS.map(d => `<option value="${d.id}"${d.id === day.id ? ' selected' : ''}>${d.name}, ${d.date}</option>`).join('')}</select>
+      ${dayIdx > 0 ? '<button type="button" class="cc-nav cc-nav-l" aria-label="Day before">‹</button>' : ''}
+      ${dayIdx < DAYS.length - 1 ? '<button type="button" class="cc-nav cc-nav-r" aria-label="Day after">›</button>' : ''}`;
+    [['.cc-nav-l', -1], ['.cc-nav-r', 1]].forEach(([sel, step]) => {
+      const b = hdr.querySelector(sel);
+      if (b) b.addEventListener('click', () => { ui.curDay = DAYS[dayIdx + step].id; renderAll(); });
+    });
     hdr.querySelector('.cc-day-jump').addEventListener('change', e => { ui.curDay = e.target.value; renderAll(); syncFab(); });
     col.appendChild(hdr);
 
@@ -4173,21 +4286,20 @@ function renderCardCalendar(grid) {
   // lines and the rest had to be scrolled inside the box.
   regrowAllNotes();
 
-  if (!isDayView) {
-    let scrollTimer = null;
-    wrap.addEventListener('scroll', () => {
-      clearTimeout(scrollTimer);
-      scrollTimer = setTimeout(() => {
-        const closest = findCenteredDay(wrap, '.cc-col');
-        if (closest && closest !== ui.curDay) {
-          ui.curDay = closest;
-          highlightDayTab(closest); updateCarouselArrows(); renderIdeasBelow(); syncFab();
-          const dinnerEl = document.getElementById('dinnerSection');
-          if (dinnerEl) scrollCarouselToDay(dinnerEl, closest, '.dinner-card');
-        }
-      }, 120);
-    }, { passive: true });
-  }
+  let scrollTimer = null;
+  wrap.addEventListener('scroll', () => {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      if (!wrap.isConnected) return;   // redrawn or switched to Trip since: nothing here is on screen
+      const closest = findCenteredDay(wrap, '.cc-col');
+      if (closest && closest !== ui.curDay) {
+        ui.curDay = closest;
+        highlightDayTab(closest); updateCarouselArrows(); renderIdeasBelow(); syncFab();
+        const dinnerEl = document.getElementById('dinnerSection');
+        if (dinnerEl) scrollCarouselToDay(dinnerEl, closest, '.dinner-card');
+      }
+    }, 120);
+  }, { passive: true });
 }
 
 function renderCalendar() {
@@ -4195,18 +4307,15 @@ function renderCalendar() {
   if (!grid) return;
   const wrapEl = grid.closest('.cal-wrap');
   const savedTop = wrapEl ? wrapEl.scrollTop : 0;
-  const innerScroll = grid.querySelector('.cc-wrap');
-  const savedLeft = innerScroll ? innerScroll.scrollLeft : (wrapEl ? wrapEl.scrollLeft : 0);
+  const savedLeft = wrapEl ? wrapEl.scrollLeft : 0;
   grid.innerHTML = '';
   const desktop = isDesktop();
+  BeachViews.syncBar();
 
   if (!desktop) {
+    if (BeachViews.isTrip()) { BeachViews.drawTrip(grid); return; }
     renderCardCalendar(grid);
-    const newWrap = grid.querySelector('.cc-wrap');
-    if (newWrap) {
-      if (ui.calView === 'all') scrollCarouselToDay(newWrap, ui.curDay, '.cc-col');
-      else newWrap.scrollLeft = savedLeft;
-    }
+    scrollCarouselToDay(grid.querySelector('.cc-wrap'), ui.curDay, '.cc-col');
     return;
   }
 
@@ -5438,15 +5547,9 @@ function scrollCarouselToDay(container, dayId, itemSelector) {
   if (item) container.scrollLeft = item.offsetLeft - container.offsetLeft;
 }
 // When one carousel (dinner or calendar) settles on a new day via swipe, bring
-// the other one to match — scroll it if it's already showing all days, or
-// just re-render it if it's in single-day mode.
+// the other one to match. The trip list has no day to scroll to.
 function syncCalendarToDay(dayId) {
-  const ccWrap = document.querySelector('#calGrid .cc-wrap');
-  if (ccWrap && ui.calView === 'all') {
-    scrollCarouselToDay(ccWrap, dayId, '.cc-col');
-  } else if (ui.calView === 'day') {
-    renderCalendar();
-  }
+  scrollCarouselToDay(document.querySelector('#calGrid .cc-wrap'), dayId, '.cc-col');
 }
 
 // ── THE MAP (assets/tripmap.js) ─────────────────────────────────────
@@ -5470,6 +5573,7 @@ function mapItems() {
       // a cost of 0 is what an idea has when nobody has entered a price.
       note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url,
       takes: durLabel(kept && Number(kept.span) >= 1 ? Math.round(Number(kept.span)) : a.dur), closed: closedDayNames(a.cl),
+      starredBy: starredByText(a.id), starredByMe: isStarredByMe(a.id),   // the crew's own stars
       stars: stars && { avg: stars.avg.toFixed(1), total: stars.total, sites: stars.sites.length } };
   });
 }
@@ -5498,6 +5602,8 @@ BeachMap.setup({
   days: () => DAYS.map(d => ({ id: d.id, name: d.name, date: d.date })),
   today: () => (DAYS.some(d => d.id === ui.curDay) ? ui.curDay : defaultDayId()),
   dayPlan: mapDayPlan,
+  star: setStar,
+  starIcon: starIconHtml,
   // placeAct makes its own checks and says what went wrong. True only when the
   // idea really is on the day.
   addToDay: (actId, dayId, slot) => {
@@ -6221,6 +6327,7 @@ function completeLogin(who) {
   setWho(who);
   TripKeys.set('onboarded', 'true', _activeTrip.id);
   document.getElementById('loginGate').style.display = 'none';
+  renderSidebar();   // which stars are filled depends on who this is
 }
 
 // ── TRIPS HOME SCREEN ─────────────────────────────────────────────
@@ -6730,5 +6837,6 @@ loadBin()
   .then(() => { BeachRefresh.loaded(!!_snap); startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
   .catch(() => { setSyncState('err'); renderAll(); });
 </script>
+<script src="assets/phone.js"></script>
 </body>
 </html>

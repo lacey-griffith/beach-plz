@@ -1,0 +1,280 @@
+/* assets/phone.css: how the planner, Lists and Crew pages sit on a phone.
+
+   Loaded after each page's own styles and only for narrow screens; the wide
+   layout is untouched. assets/phone.js draws the bottom bar and the two rows
+   that open the stay and safety cards, and adds `has-bar` to <body>. Rules
+   that hide something the bar replaces hang off that class, so if the script
+   ever fails to load the old buttons are still there. */
+
+.bar, .fold-row { display: none; }
+
+@media screen and (max-width: 767px) {
+  :root {
+    --bar-h: 58px;
+    --bar-space: calc(var(--bar-h) + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* ── BOTTOM BAR ── under every sheet, dialog and menu (those start at 90) */
+  .bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    height: var(--bar-space); padding: 0 6px env(safe-area-inset-bottom, 0px);
+    background: var(--white, #fff); border-top: 1px solid var(--border, #ece2ca);
+    box-shadow: 0 -6px 20px rgba(16,58,70,.16);
+  }
+  .bar-item {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-width: 0; height: var(--bar-h); padding: 0; border: 0; background: none; cursor: pointer;
+    font: inherit; font-size: 12px; font-weight: 800; line-height: 1.2; text-decoration: none;
+    color: var(--muted, #5c6b66); -webkit-tap-highlight-color: transparent;
+  }
+  .bar-item svg { display: block; width: 24px; height: 24px; }
+  .bar-item[aria-current="page"] { color: var(--ocean-d, #0b5f5f); }
+  .bar-item[aria-current="page"] .bar-ico { background: var(--mint-l, #e2f3e8); }
+  .bar-ico { display: flex; align-items: center; justify-content: center; width: 48px; height: 30px; border-radius: 15px; }
+  .bar-add { color: var(--ocean-d, #0b5f5f); }
+  .bar-add .bar-ico { background: var(--teal, #0e7a6d); color: #fff; }
+  .bar-item:active .bar-ico { opacity: .7; }
+  .bar-item:focus-visible { outline: 2px solid var(--ocean-d, #0b5f5f); outline-offset: -3px; border-radius: 10px; }
+
+  /* The end of every page, and anything pinned to the bottom, clears the bar. */
+  body.has-bar { padding-bottom: calc(var(--bar-space) + 24px); }
+  .has-bar .unsaved-bar { right: 12px; bottom: calc(var(--bar-space) + 10px); }
+  .has-bar #saveStatus { bottom: calc(var(--bar-space) + 10px); }
+
+  /* What the bar replaces. */
+  .has-bar .fab, .has-bar #listsLink, .has-bar #profileLink { display: none; }
+  .has-bar .page-nav { display: none !important; }   /* Lists sets its own on the element */
+  .has-bar .page { padding-bottom: 8px; }
+  .has-bar .page-nav + .wrap { padding-top: 6px; }
+
+  /* Sheets now reach the bottom edge of the screen, so they keep their last
+     button clear of the iPhone's home line themselves. */
+  .sheet-body { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .tpicker-card { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+
+  /* ── TODAY FIRST ── */
+  .legend-row { display: none; }        /* its only words are for a mouse */
+  .who-bar { padding: 0 14px; }
+  .trip-content-wrap { padding-top: 10px; }
+  .has-bar .info-banners { margin: 0; gap: 8px; }
+  .has-bar .cal-carousel-wrap { margin-top: 10px; }
+  .fold-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fold-btn {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    min-height: 44px; padding: 0 12px; border-radius: 14px; cursor: pointer;
+    font: inherit; font-size: 13.5px; font-weight: 800; text-align: left; white-space: nowrap;
+  }
+  .fold-stay { border: 0; background: linear-gradient(120deg, var(--ocean-d), var(--ocean)); color: #fff; }
+  .fold-safety { border: 1px solid var(--safety-border); background: var(--safety-bg); color: var(--coral-d); }
+  .fold-btn svg { flex: none; width: 14px; height: 14px; transition: transform .15s; }
+  .fold-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .fold-btn:focus-visible { outline: 2px solid var(--ocean-d); outline-offset: 2px; }
+  .has-bar .info-banner:not(.open) { display: none; }
+
+  /* ── THUMB-SIZED BUTTONS: 44px, or as near as the row allows ──
+     Where the look should stay small, only the part that takes the tap grows. */
+  .trips-toggle-btn { min-width: 44px; min-height: 44px; justify-content: center; padding: 0 12px; font-size: 11px; }
+  .who-bar .filter-toggle-btn { position: relative; margin: 9px 0; }
+  .who-bar .filter-toggle-btn::after { content: ''; position: absolute; inset: -10px -6px; }
+  .trips-close-btn { width: 44px; height: 44px; }
+
+  /* Stay and safety cards */
+  .has-bar #condoCard .cb-kicker { display: none; }   /* the row that opens the card says it */
+  .cb-copy { min-height: 44px; min-width: 44px; justify-content: center; padding: 0 12px; }
+  /* The rows stand 12px apart, and each button's tap area fills the gap, so the
+     card stays short and a tap still has 44px to land in. */
+  .st-line { row-gap: 12px; }
+  .st-line + .st-line, .st-head + .st-addr { margin-top: 12px; }
+  .st-btn { width: 40px; }
+  .st-btn::before { top: -6px; bottom: -6px; }
+  .st-copy { width: 34px; }
+  .st-head + .st-addr .st-copy { height: 32px; }
+  .sb-call { min-height: 44px; align-items: center; }
+
+  /* A stop on the day card. The ⋯ takes taps over the card's whole top-right
+     corner. It covers the faces there, which open the very same menu. */
+  .cc-card { padding-right: 22px; }
+  .cc-menu-btn {
+    top: 0; right: 0; width: 44px; height: 44px; padding: 3px 4px 19px 18px; border-radius: 0;
+    background: radial-gradient(circle at 29px 14px, rgba(15,90,106,.14) 10.5px, transparent 11px);
+  }
+  .cc-menu-btn:active { background: radial-gradient(circle at 29px 14px, rgba(15,90,106,.3) 10.5px, transparent 11px); }
+  .cc-drag-handle { align-self: stretch; justify-content: center; margin: -8px 0 -8px -9px; padding: 0 6px 0 11px; }
+  .cc-done { width: 44px; margin-left: -8px; margin-right: -9px; }
+  .cc-empty.tappable { min-height: 44px; display: flex; align-items: center; justify-content: center; }
+  /* Two columns: seven names at this height in one would fill the screen. */
+  .jelly-cap.people { max-width: 230px; }
+  .jelly-people-list { display: grid; grid-template-columns: repeat(2, minmax(88px, 1fr)); max-height: 188px; }
+  .jelly-person-row { min-height: 44px; padding: 0 8px; font-size: 13px; }
+
+  /* Lists inside the day card */
+  .tw-check { min-height: 44px; }
+  .tw-x { width: 44px; height: 44px; }
+  .dinner-add-input, .dinner-add-select { height: 44px; }
+  .dinner-add-btn { width: 44px; height: 44px; }
+  .meal-item { min-height: 44px; padding: 0; gap: 0; }
+  .meal-item-x { width: 44px; height: 44px; margin-left: -12px; font-size: 13px; opacity: .7; }
+
+  /* Ideas and the + sheet */
+  .pr::after { inset: -12px -6px; }
+  .ideas-below-more { min-height: 44px; }
+  .sheet .add-btn { min-height: 44px; font-size: 13px; }
+  .sheet .ac-add, .sheet .ac-del { width: 44px; height: 44px; }
+  .sh-close { width: 44px; height: 44px; }
+  .tp-cancel { min-height: 44px; }
+  .tp-day-pill, .tp-slot { min-height: 44px; display: flex; align-items: center; justify-content: center; }
+
+  /* Dialogs */
+  .dm-close { width: 44px; height: 44px; margin: -8px -8px 0 0; }
+  .dm-meal, .dm-btn, .enrich-btn, .edit-inp, .mbtn, .len-chip,
+  .mfield input, .mfield select { min-height: 44px; }
+  a.dm-btn { display: flex; align-items: center; justify-content: center; }
+  .ts-device summary { min-height: 44px; padding: 13px 0; }
+  #filterPopover label { min-height: 44px; }
+  #filterPopover label input { width: 20px; height: 20px; }
+  #filterPopover > div + div { max-height: 45vh !important; }   /* the size is written on the element */
+  #filterAddPerson { min-height: 44px; }
+  .toast-action, .unsaved-bar button { min-height: 44px; }
+
+  /* Shared checklist at the foot of the planner. Three buttons share a row, so
+     they are 44 tall and 36 wide, which leaves the item room to be read. */
+  .checklist-item { padding: 0 2px 0 6px; gap: 4px; }
+  .checklist-item input[type=checkbox] { width: 22px; height: 22px; }
+  .checklist-item label { display: flex; align-items: center; min-height: 44px; padding-left: 5px; }
+  .checklist-item .item-del, .checklist-item .item-dup, .checklist-item .item-edit { width: 36px; height: 44px; border-radius: 8px; font-size: 14px; opacity: .65; }
+  .checklist-add-row input { min-height: 44px; }
+  .checklist-add-row button { width: 44px; height: 44px; }
+
+  /* Lists page */
+  .btn-print, .btn-clear { min-height: 44px; }
+  .list-section > h3 { min-height: 44px; }
+  .check-item { padding: 0; gap: 4px; align-items: center; }
+  .check-item label { min-height: 44px; padding: 11px 0 11px 5px; }
+  .check-item .item-del, .check-item .item-edit, .check-item .item-dup { width: 36px; height: 44px; border-radius: 8px; opacity: .65; }
+  .personal-add-row input { min-height: 44px; }
+  .personal-add-row button { width: 44px; min-height: 44px; }
+  .ptool, .fl-field input, .fl-pick button { min-height: 44px; }
+  .fl-link { min-height: 44px; }
+  .fl-check { min-height: 44px; margin-bottom: 4px; }
+  #saveStatus button { min-height: 44px; padding: 0 14px; }
+
+  /* Crew page */
+  .lock-btn, .crew-acts a { min-height: 44px; }
+
+  /* ── TEXT YOU CAN READ AT ARM'S LENGTH ──
+     Nothing under 12px, and what people came to read (a stop, a list item, a
+     note) at 15 or 16. Labels sit at 12 to 13. */
+  .trips-toggle-btn { font-size: 13px; letter-spacing: 0; }
+  .hdr h1 { font-size: 18px; line-height: 1.15; }
+  .hdr-logo-tile { width: 40px; height: 40px; }
+  .hdr-logo-tile img { width: 32px; height: 32px; }
+  .cd-label, .cd-sub { font-size: 12px; }
+  .filter-toggle-btn { font-size: 13px; }
+  .clocks { padding: 4px 0; }
+  .clock { font-size: 13px; padding: 4px 7px; gap: 3px; }
+  .clock-city { font-size: 12px; letter-spacing: 0; text-transform: none; }
+
+  /* The day's heading */
+  .cc-col-hdr .dn { font-size: 18px; line-height: 1.2; }
+  .cc-col-hdr .dn-caret { font-size: 13px; }
+  .cc-col-hdr .dd, .cc-col-hdr .dw { font-size: 13px; opacity: 1; }
+  .day-wish { font-size: 17px; }
+
+  /* A stop. The faces move to a line of their own under the name: beside it,
+     seven of them left a name this size about six letters to a line. */
+  .cc-card { display: grid; grid-template-columns: 24px 27px 4px 44px minmax(0, 1fr); column-gap: 7px; row-gap: 5px; padding-right: 14px; }
+  .cc-card::before { display: none; }   /* a white shine that, on a card this tall, lies over the time and the name */
+  .cc-drag-handle { grid-column: 1; grid-row: 1 / 3; }
+  .cc-done { grid-column: 2; grid-row: 1 / 3; }
+  .cc-rail { grid-column: 3; grid-row: 1 / 3; }
+  .cc-time { grid-column: 4; grid-row: 1; width: auto; }
+  .cc-body { grid-column: 5; grid-row: 1; padding-right: 22px; }
+  .cc-who { grid-column: 5; grid-row: 2; justify-self: start; }
+  a.cc-flight { padding-left: 9px; }
+  .cc-flight .cc-who { max-width: none; flex-wrap: nowrap; }
+  .cc-time .h { font-size: 15px; }
+  .cc-time .m { font-size: 12px; }
+  .cc-body .nm { font-size: 16px; }
+  .cc-body .mt { font-size: 13px; margin-top: 2px; }
+  .cc-who .av { width: 24px; height: 24px; font-size: 12px; margin-left: -4px; }
+  .cc-empty { font-size: 14px; }
+  .jelly-lbl { font-size: 12px; white-space: nowrap; }
+
+  /* Take with, notes, meals */
+  .day-note-lbl { font-size: 12px; }
+  .tw-check, .meal-item { font-size: 16px; }
+  .meal-slot-label { font-size: 15px; }
+  .dinner-plan { font-size: 14px; }
+
+  /* Ideas, the + sheet, the time picker */
+  .ac-name { font-size: 16px; }
+  .ac-closed, .pill, .ac-rate-n, .ac-rate-foot { font-size: 12px; }
+  .ac-rate, .ideas-below-day { font-size: 13px; }
+  .pt, .pr { font-size: 13px; }
+  #checklistHidden { font-size: 13px !important; }
+  .tpicker-card .tp-sub { font-size: 13px; }
+  .tp-day-pill, .tp-slot { font-size: 14px; }
+
+  /* Dialogs */
+  .dm-badge { font-size: 13px; }
+  .dm-section .val { font-size: 16px; }
+  .dm-section .lbl, .edit-lbl, .mfield label, #acctModal label, .dm-closed-note { font-size: 12px !important; }   /* one is sized on the element */
+  .dm-hint, .ts-help, .ts-state, .ts-device summary, .enrich-row, .enrich-snippet { font-size: 13px; }
+  .dm-meal, .dm-btn, .mbtn, .tp-cancel { font-size: 15px; }
+  #filterPopover > div:first-child { font-size: 13px !important; }
+  #filterPopover label, #filterAddPerson { font-size: 15px !important; }
+  .acct-custom-row, .login-note, .login-card .login-check, .trip-card-meta { font-size: 13px; }
+  .trip-card-crew, .trip-card-status, .theme-pick-card .tp-soon { font-size: 12px; }
+  .toast, .unsaved-bar { font-size: 14px; }
+
+  /* Stay and safety */
+  .cb-kicker { font-size: 12px; letter-spacing: .02em; }
+  .cb-copy, .st-btn { font-size: 13px; }
+  .st-grow { font-size: 16px; }
+  .sb-title { font-size: 17px; }
+  .sb-flags { flex-wrap: wrap; justify-content: center; gap: 6px 14px; }
+  .sb-flag { font-size: 13px; }
+  .sb-call { flex-wrap: wrap; gap: 0 8px; }
+  .sb-call-k { font-size: 15px; }
+  .sb-call-v { font-size: 13px; }
+
+  /* Shared checklist, and the Lists page */
+  .checklist-item label, .check-item label { font-size: 16px; }
+  .checklist-section-hdr, .checklist-parent-hdr, .checklist-empty-hint,
+  .mc-section-hdr, .mc-parent-hdr, .check-item label .note, .tip { font-size: 12px; }
+  .list-card-header h2 { font-size: 17px; }
+  .list-card-header .ch-count, .list-section > h3, .personal-sub { font-size: 13px; letter-spacing: .03em; }
+  .personal-empty, .locked-line, .sync-note, .print-note, .pp-hint, .pp-count { font-size: 13px; }
+  .page-header h1 span { font-size: 12px; }
+  .page-header .trip-info, .page-header .trip-info strong { font-size: 13px; }
+  .btn-clear, .btn-back, .btn-print { font-size: 13px; }
+  .ptool, #saveStatus button { font-size: 14px; }
+  .fl-times { font-size: 15px; }
+  .fl-times b, .fl-times em, .fl-who-lbl, .fl-field > span { font-size: 12px; }
+  .fl-hint, .fl-err, .fl-note, .fl-you, .fl-link { font-size: 13px; }
+
+  /* Crew page */
+  .stat-l, .badge-role { font-size: 12px; letter-spacing: .02em; }
+  h2.sec, .badge-meta, .note, .mark, .who-sub, .lock-note { font-size: 13px; }
+  .crew-name { font-size: 16px; }
+  .crew-num, .crew-acts a, .lock-btn { font-size: 14px; }
+}
+
+/* Pinch to zoom is open on these pages. An iPhone jumps in by itself when a box
+   with smaller text than this is tapped, sideways and on a tablet too. */
+@media screen and (max-width: 767px), screen and (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=color]), select, textarea { font-size: 16px !important; }
+}
+@media screen and (max-width: 767px) {
+  .dinner-add-select, .cc-meals .dinner-add-select { max-width: 126px; padding: 0 6px; }
+  .day-note { line-height: 1.4; }
+}
+
+/* The pages now draw to the edges of the glass, which is what tells them how
+   big the home line is. Turned sideways, that would run them under the notch. */
+body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+@media screen and (max-width: 359px) {
+  .who-row2 { flex-wrap: wrap; gap: 0 8px; }
+  .cc-who .av { margin-left: -9px; }
+}

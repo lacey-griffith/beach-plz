@@ -53,11 +53,12 @@
     if (busy()) { setTimeout(reloadWhenFree, RETRY_MS); return; }
     // One reload per published version, whatever the cache then hands back.
     try { sessionStorage.setItem(DONE_KEY, String(wanted)); } catch (e) { wanted = null; return; }
-    // Fetch the page and its scripts past the cache first, so the reload that
+    // Fetch the page, its scripts and its styles past the cache first, so the reload that
     // follows gets the new copies rather than the ones it already has.
     var urls = [location.href];
-    document.querySelectorAll('script[src]').forEach(function (s) {
-      if (s.src && s.src.indexOf(location.origin) === 0) urls.push(s.src);
+    document.querySelectorAll('script[src], link[rel="stylesheet"][href]').forEach(function (s) {
+      var u = s.src || s.href;
+      if (u && u.indexOf(location.origin) === 0) urls.push(u);
     });
     Promise.all(urls.map(function (u) {
       return fetch(u, { cache: 'reload' }).catch(function () {});
