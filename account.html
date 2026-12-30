@@ -129,7 +129,9 @@ function joinForm() {
   show(tripLine(), el('p', { class: 'quiet' }, 'Make your sign-in once, and you’re in. You’ll stay signed in on this phone.'),
     form(async v => {
       whoOk();
-      await auth(a => a.signUp({ email: v.email, password: v.password, options: { data: { invite: INVITE, name: invite.person ? invite.person.name : pickName || pickKey } } }));
+      const made = await auth(a => a.signUp({ email: v.email, password: v.password, options: { data: { invite: INVITE, name: invite.person ? invite.person.name : pickName || pickKey } } }));
+      // Only when the project still asks for a confirmed email (supabase/README.md).
+      if (!made.session) throw trouble('New sign-ins aren’t switched on all the way yet. Ask whoever runs your trips to turn off “Confirm email”.');
       const r = await redeem();
       history.replaceState(null, '', location.pathname);
       A.openAfter(r.slug); await leave('index.html');

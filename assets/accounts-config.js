@@ -9,4 +9,4 @@
 //
 // With url and key filled in and `on` still false, one phone can try it by
 // opening the app once with ?accounts=try, and go back with ?accounts=stop.
-window.BEACH_ACCOUNTS = { on: false, url: '', key: '' };
+window.BEACH_ACCOUNTS = { on: false, url: 'https://qlfewdeokwzotqiqozud.supabase.co', key: 'sb_publishable_EUmFmghRyj81ls55HYgKHg_5LTrtIYK' };

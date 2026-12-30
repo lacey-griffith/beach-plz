@@ -30,6 +30,10 @@ can read everything; that is true of any database.)
 
 ## Setting up the project
 
+Done on Dec 30, 2026 for the project named in `assets/accounts-config.js`, up to
+step 2. The three files in `migrations/` have been run there, so they are fixed
+from now on: any change to a table or a rule goes in a new file.
+
 1. Run the three files in `migrations/` in order.
 2. Authentication settings:
    - Email on, **Confirm email off**. Nobody can sign up without an invite link, and
@@ -46,6 +50,12 @@ trips page and texts it. Links work once, for two days.
 
 A free project goes to sleep after about a week with nobody using it, and the
 app cannot open a trip until it is woken in the dashboard.
+
+Supabase's own security check lists two things that are meant to be so. Tables in
+`private` have no rules, because nobody reaches them through the API. And the
+functions the app calls run with more rights than their caller: each checks who is
+asking before anything else, and the four that work without signing in need a link
+nobody can guess.
 
 ## Copying the trips
 

@@ -9,6 +9,8 @@ await p.goto(`${BASE}/index.html`); await p.waitForURL('**/account.html*'); ok(t
 await p.waitForSelector('#email'); await shot(p, '1-sign-in');
 await p.goto(`${BASE}/account.html#invite=${first}`); await p.reload(); await p.waitForSelector('text=Hi, Ana!'); await shot(p, '2-join');
 await p.fill('#email', mail('ana')); await p.fill('#password', 'short'); await p.click('text=Join the trip'); await settle(p); ok(p.url().includes('account.html'), 'a short password is not taken');
+await p.route('**/auth/v1/signup*', r => r.fulfill({ json: { id: '00000000-0000-4000-8000-000000000000', email: 'x@example.com', aud: 'authenticated', role: 'authenticated', confirmation_sent_at: new Date().toISOString(), identities: [] } }));
+await p.fill('#password', 'correct horse'); await p.click('text=Join the trip'); await p.waitForSelector('text=Confirm email'); ok(p.url().includes('account.html'), 'says so when the project still wants emails confirmed'); await p.unroute('**/auth/v1/signup*');
 await p.fill('#password', 'correct horse'); await p.click('text=Join the trip');
 await p.waitForURL('**/index.html'); await p.waitForSelector('.cc-card, .cc-col'); await settle(p, 1500);
 ok(!(await p.isVisible('#loginGate')), 'the planner knows who Ana is'); ok(!p.url().includes(first), 'the link is not left in the address');
@@ -33,7 +35,8 @@ await q.fill('#email', mail('ben')); await q.fill('#password', 'correct horse');
 ok((await q.evaluate(() => TripKeys.get('who'))) === 'ben', 'Ben is Ben');
 await q.goto(`${BASE}/lists.html`); await settle(q, 1500); const lists = await q.evaluate(() => document.getElementById('privateItems').textContent + document.getElementById('personalItems').textContent); ok(lists.includes('Same id, other person') && !lists.includes('Swimsuits'), 'with his own private lists, not Ana\'s');
 await q.goto(benLink); await q.reload(); await q.waitForSelector('text=Join as Ben'); await q.click('text=Join as Ben'); await q.waitForURL('**/index.html'); ok(true, 'opening his link again just opens the trip');
-const eve = await phone(b), e = eve.page; await e.goto(benLink); await e.waitForSelector('text=already been used'); ok(true, 'his link does not work for anyone else');
+// Eve's phone is trying it out while it is still off for everyone else.
+const eve = await phone(b, { on: false }), e = eve.page; await e.goto(benLink.replace('#', '?accounts=try#')); await e.waitForSelector('text=already been used'); ok(true, 'his link does not work for anyone else');
 await e.goto(groupLink); await e.reload(); await e.waitForSelector('text=You’re invited'); await shot(e, '7-group'); await e.fill('#name1', 'Eve'); await e.fill('#email', mail('eve')); await e.fill('#password', 'correct horse'); await e.click('text=Join the trip'); await e.waitForURL('**/index.html'); await settle(e, 1500);
 ok(await e.evaluate(() => document.documentElement.classList.contains('bp-look')), 'Eve can only look');
 ok(!(await e.content()).includes('0000#'), 'and has no door code');
