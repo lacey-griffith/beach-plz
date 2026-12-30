@@ -22,6 +22,8 @@
     background: var(--white, #fff); border-top: 1px solid var(--border, #ece2ca);
     box-shadow: 0 -6px 20px rgba(16,58,70,.16);
   }
+  .bar-five { grid-template-columns: repeat(5, 1fr); }
+  .bp-look .bar.bar-five { grid-template-columns: repeat(4, 1fr); }   /* no Add for Read Only */
   .bar-item {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     min-width: 0; height: var(--bar-h); padding: 0; border: 0; background: none; cursor: pointer;
@@ -43,7 +45,7 @@
   .has-bar #saveStatus { bottom: calc(var(--bar-space) + 10px); }
 
   /* What the bar replaces. */
-  .has-bar .fab, .has-bar #listsLink, .has-bar #profileLink { display: none; }
+  .has-bar .fab, .has-bar #listsLink, .has-bar #albumLink, .has-bar #profileLink { display: none; }
   .has-bar .page-nav { display: none !important; }   /* Lists sets its own on the element */
   .has-bar .page { padding-bottom: 8px; }
   .has-bar .page-nav + .wrap { padding-top: 6px; }

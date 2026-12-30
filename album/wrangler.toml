@@ -1,0 +1,18 @@
+# The crew album's Worker. Not deployed by any workflow: see README.md.
+name = "beach-plz-album"
+main = "src/index.js"
+compatibility_date = "2026-12-24"
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "beach-plz-photos"
+
+[vars]
+# The pages that may ask, with commas.
+SITE = "https://lacey-griffith.github.io"
+# The same two values as in assets/accounts-config.js. Neither is a secret.
+SUPABASE_URL = ""
+SUPABASE_KEY = ""
+
+# The one secret, 32 random bytes that only the Worker knows:
+#   openssl rand -hex 32 | npx wrangler secret put PASS_SECRET

@@ -30,7 +30,8 @@ can read everything; that is true of any database.)
 
 ## Setting up the project
 
-1. Run the three files in `migrations/` in order.
+1. Run the files in `migrations/` in order. The last one is the crew album's, and
+   does nothing until the album is switched on (`../album/README.md`).
 2. Authentication settings:
    - Email on, **Confirm email off**. Nobody can sign up without an invite link, and
      the link already says who they are.
