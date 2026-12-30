@@ -145,7 +145,7 @@ function confirmJoin(email) {
   title(invite.person ? `Hi, ${invite.person.name}!` : 'You’re invited');
   show(tripLine(), el('p', { class: 'quiet' }, `You’re signed in here as ${email}.`),
     form(async () => { whoOk(); const r = await redeem(); history.replaceState(null, '', location.pathname); A.openAfter(r.slug); await leave('index.html'); }, whoFields(), invite.person ? `Join as ${invite.person.name}` : 'Join the trip'),
-    el('button', { type: 'button', class: 'text', onclick: async () => { if (A.unsent() && !confirm('A change on this phone hasn’t been saved yet, and signing out loses it. Sign out anyway?')) return; await A.signOut(); join(); } }, 'That’s not me'));
+    el('button', { type: 'button', class: 'text', onclick: async () => { if (A.unsent() && !confirm('Something on this phone hasn’t been sent yet, and signing out loses it. Sign out anyway?')) return; await A.signOut(); join(); } }, 'That’s not me'));
 }
 
 // ── A new password ──────────────────────────────────────────────────────────
@@ -175,7 +175,7 @@ async function account(email) {
   show(el('h2', {}, me.name || email), el('p', { class: 'quiet' }, email), el('a', { class: 'btn wide', href: 'trips.html' }, 'My trips'),
     el('details', { style: 'margin-top:14px' }, el('summary', {}, 'Change my password'), form(async (v, good) => { await auth(a => a.updateUser({ password: v.password })); good('Your password is changed.'); }, passwordField(true, 'New password'), 'Save')),
     el('button', { type: 'button', class: 'plain wide', onclick: async () => {
-      if (A.unsent() && !confirm('A change on this phone hasn’t been saved yet, and signing out loses it. Sign out anyway?')) return;
+      if (A.unsent() && !confirm('Something on this phone hasn’t been sent yet, and signing out loses it. Sign out anyway?')) return;
       await A.signOut(); location.replace('account.html');
     } }, 'Sign out'), out);
 }

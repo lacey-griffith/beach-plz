@@ -51,7 +51,8 @@ function tripCard(t) {
     el('div', { class: 'trip-h' }, el('span', { class: 'em', 'aria-hidden': 'true' }, t.emoji || '🌊'), el('div', { style: 'flex:1;min-width:0' },
       el('h2', { class: 'trip-n' }, t.name), el('div', { class: 'quiet' }, dates(t)), t.location ? el('div', { class: 'quiet' }, t.location) : null)),
     el('p', { class: 'quiet', style: 'margin:10px 0 0' }, el('span', { class: 'tag' }, ROLE[t.role] || t.role), ' ', t.crew.length > 6 ? `${t.crew.slice(0, 5).map(c => c.name).join(', ')} and ${t.crew.length - 5} more` : t.crew.map(c => c.name).join(', ')),
-    el('div', { class: 'row' }, el('button', { type: 'button', onclick: () => A.openTrip(t.slug) }, 'Open'), people), panel);
+    el('div', { class: 'row' }, el('button', { type: 'button', onclick: () => A.openTrip(t.slug) }, 'Open'),
+      A.album ? el('button', { type: 'button', class: 'plain', onclick: () => { A.openAfter(t.slug); location.href = 'album.html'; } }, 'Album') : null, people), panel);
 }
 function paint() {
   const now = today(), on = TRIPS.filter(t => t.start_date <= now && t.end_date >= now), next = TRIPS.filter(t => t.start_date > now).sort((a, b) => (a.start_date < b.start_date ? -1 : 1)), past = TRIPS.filter(t => t.end_date < now);

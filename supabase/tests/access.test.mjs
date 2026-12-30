@@ -30,7 +30,8 @@ ok(!(await auth('signup', { email: `x-${uniq()}@example.com`, password: 'correct
 ok(!(await auth('signup', { data: {} })).ok, 'no anonymous account');
 
 section('On another trip');
-for (const t of TABLES.filter(t => t !== 'profiles' && t !== 'trips')) { const r = await rest(stranger, `${t}?select=*&trip_id=eq.${T.id}`); ok(r.ok && !r.data.length, `a stranger reads nothing from ${t}`, r); }
+// The photos table is closed to everybody: album.test.mjs has its rules.
+for (const t of TABLES.filter(t => t !== 'profiles' && t !== 'trips' && t !== 'photos')) { const r = await rest(stranger, `${t}?select=*&trip_id=eq.${T.id}`); ok(r.ok && !r.data.length, `a stranger reads nothing from ${t}`, r); }
 ok((await rest(stranger, `trips?id=eq.${T.id}`)).data.length === 0, 'a stranger cannot see the trip');
 ok(!(await rpc(stranger, 'trip_snapshot', { p_trip: T.id })).ok, 'a stranger gets no snapshot');
 ok(!(await rpc(stranger, 'apply_changes', { p_trip: T.id, p_ops: [{ t: 'item', id: 'zz', set: { list: 'shopping', body: 'x' } }] })).ok, 'a stranger cannot save');

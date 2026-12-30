@@ -9,4 +9,10 @@
 //
 // With url and key filled in and `on` still false, one phone can try it by
 // opening the app once with ?accounts=try, and go back with ?accounts=stop.
-window.BEACH_ACCOUNTS = { on: false, url: '', key: '' };
+//
+// The crew album (album/README.md) needs sign-ins, so it is off while they are.
+//   album.on    false: no Album anywhere. true: it is in the bar for everyone.
+//   album.url   the album's own Worker, https://beach-plz-album.<name>.workers.dev
+// With its url filled in and `on` still false, one phone can try it by opening
+// the app once with ?album=try, and stop with ?album=stop.
+window.BEACH_ACCOUNTS = { on: false, url: '', key: '', album: { on: false, url: '' } };

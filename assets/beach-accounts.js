@@ -37,6 +37,24 @@
     return;
   }
 
+  // The crew album: a page of its own, and only for people who are signed in.
+  const album = cfg.album || {}, ALBUM_TRY = 'bp_album_try', askedAlbum = new URLSearchParams(location.search).get('album');
+  if (askedAlbum === 'try' || askedAlbum === 'stop') put(ALBUM_TRY, askedAlbum === 'try' ? '1' : null);
+  A.album = album.url && (album.on || get(ALBUM_TRY) === '1') ? album.url.replace(/\/$/, '') : null;
+  // Pictures kept for looking at without signal, and photos still on their way.
+  // Waited for, though not for long: the page that asks is about to go.
+  const ALBUM_UNSENT = 'bp_album_unsent', soon = p => Promise.race([p.catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
+  A.forgetAlbum = () => soon((async () => {
+    put(ALBUM_UNSENT, null);
+    await Promise.all([window.caches && caches.delete('bp-album'), window.indexedDB && new Promise(r => { const q = indexedDB.deleteDatabase('bp-album'); q.onsuccess = q.onerror = r; })]);
+  })());
+  A.forgetAlbumOf = ids => soon((async () => {
+    if (!window.caches || !await caches.has('bp-album')) return;
+    const box = await caches.open('bp-album');
+    for (const q of await box.keys()) if (ids.some(id => q.url.includes(`/kept/${id}/`))) await box.delete(q);
+  })());
+  A.uid = () => ((json(AUTH_KEY) || {}).user || {}).id || null;
+
   // Pages that work without being signed in say so before loading this.
   const open = !!window.BEACH_OPEN_PAGE;
   const here = location.pathname.split('/').pop() || 'index.html';
@@ -62,6 +80,17 @@
   // Asked for again if it did not arrive the first time.
   Object.defineProperty(A, 'ready', { get: () => client || (client = load().catch(e => { client = null; throw e; })) });
   A.ready.catch(() => {});
+
+  // Who is signed in, and the token that says so. `fresh` asks for a new one.
+  A.token = async function (fresh) {
+    const c = await A.ready;
+    if (fresh) { const { error } = await c.auth.refreshSession(); if (error && !(error.status >= 400 && error.status < 500)) throw new TypeError('Failed to fetch'); }
+    const { data } = await c.auth.getSession();
+    if (data.session) return { token: data.session.access_token, uid: data.session.user.id };
+    if (get(AUTH_KEY) && !fresh) throw new TypeError('Failed to fetch');     // waiting for signal to renew it
+    put(AUTH_KEY, null); if (!open) toSignIn();
+    throw new Refused('sign_in', 401);
+  };
 
   class Refused extends Error { constructor(why, status) { super(why); this.why = why; this.status = status; } }
   A.Refused = Refused;
@@ -110,6 +139,9 @@
     name_needed: 'Type your name first.', already_joined: 'They have already joined.', lists_waiting: 'Private lists are waiting for them, so only the System Admin can make this link.', no_such_person: 'That person isn’t on the trip.', admin_needs_personal_link: 'Someone who runs the trip needs their own link.',
     trip_dates: 'A trip can be up to 60 days, and one that runs from February into March up to four weeks.', password_short: 'Use at least 8 characters.', password_long: 'That password is too long.', too_many_people: 'That is more people than a trip can hold.', too_many_trips: 'You have reached the limit of 50 trips.',
     only_system_admin: 'Only the System Admin can do that.',
+    need_seat: 'You need a place on this trip to add photos. Add yourself under People and invites.', not_your_photo: 'Only the person who added it, or a Trip Admin, can do that.',
+    taken_down: 'Someone asked for this photo to be taken down, so it can’t be added again.', album_full: 'The album is full, so nothing more can be added for now.',
+    too_big: 'This one is too big for the album.', video: 'Videos can’t go in the album yet.', lost: 'This one didn’t stay on the phone. Pick it again.', not_clean: 'This photo couldn’t be read.', gone: 'This photo isn’t in the album any more.',
   };
   A.words = e => (e instanceof Refused ? WORDS[e.why] || 'That didn’t work. Try again.' : 'No connection. Try again in a moment.');
 
@@ -150,6 +182,7 @@
     // A trip they were taken off leaves nothing behind on the phone.
     if (gone.length) put(MANIFEST, JSON.stringify((json(MANIFEST) || []).filter(m => !gone.some(g => `${g.slug}.json` === m.dataPath))));
     gone.forEach(g => { try { Object.keys(localStorage).filter(k => k.startsWith('bp_unsent:') && (k.includes(`${g.slug}.json`) || k.includes(`${g.slug}--private-`))).forEach(k => localStorage.removeItem(k)); } catch (e) { /* nothing kept */ } });
+    if (gone.length) await A.forgetAlbumOf(gone.map(g => g.id));
     return t;
   };
   A.openAfter = slug => put(OPEN_KEY, slug);
@@ -159,9 +192,9 @@
     // What this phone kept for offline use goes with the account. The trips it
     // had before accounts are not the account's, and stay put by.
     [AUTH_KEY, TRIPS_KEY, MANIFEST, ACTIVE].forEach(k => put(k, null));
-    if (!keep) unsentKeys().forEach(k => put(k, null));
+    if (!keep) { unsentKeys().forEach(k => put(k, null)); await A.forgetAlbum(); }
   };
-  A.unsent = () => unsentKeys().length > 0;
+  A.unsent = () => unsentKeys().length > 0 || get(ALBUM_UNSENT) === '1';
 
   if (open) return;
   if (!get(AUTH_KEY)) { window.fetch = () => new Promise(() => {}); toSignIn(); return; }

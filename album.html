@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Crew album · Beach Please</title>
+<link rel="stylesheet" href="assets/album.css">
+<link rel="stylesheet" href="assets/phone.css">
+</head>
+<body>
+<header class="al-head">
+  <a class="al-star" href="index.html" aria-label="Back to the plan"><img src="assets/blue-star.png" alt=""></a>
+  <div class="al-title"><h1 id="title">Crew album</h1><p id="sub"></p></div>
+  <button type="button" class="al-hb al-wide" id="addTop" hidden>Add photos</button>
+  <button type="button" class="al-hb" id="pick" hidden>Select</button>
+</header>
+<div class="al-chips" id="chips"></div>
+<button type="button" class="al-going" id="going" hidden></button>
+<main id="days" aria-live="off"><div class="al-spin" role="status" aria-label="Loading"></div></main>
+<div class="al-act" id="act" hidden><button type="button" class="al-big" id="sendPicked"></button></div>
+<div class="al-dim" id="dim" hidden></div>
+<section class="al-sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1" hidden></section>
+<section class="al-one" id="one" role="dialog" aria-modal="true" aria-label="Photo" tabindex="-1" hidden></section>
+<div class="al-toast" id="toast" role="status"></div>
+<!-- No HEIC in the list: an iPhone then hands over its photos as JPEG, which every phone can open. -->
+<input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple hidden>
+
+<script src="assets/merge3.js"></script>
+<script src="assets/tripkeys.js"></script>
+<script src="assets/accounts-config.js"></script>
+<script src="assets/beach-data.js"></script>
+<script src="assets/beach-accounts.js"></script>
+<script>
+// There is no album without sign-ins: anyone who lands here goes to the plan.
+if (!window.BeachAccounts || !BeachAccounts.active || !BeachAccounts.album) location.replace('index.html');
+</script>
+<script src="assets/fresh.js"></script>
+<script src="assets/photo-file.js"></script>
+<script src="assets/album-net.js"></script>
+<script src="assets/album-add.js"></script>
+<script src="assets/album-save.js"></script>
+<script src="assets/album.js"></script>
+<script src="assets/phone.js"></script>
+</body>
+</html>

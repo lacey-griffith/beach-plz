@@ -18,6 +18,10 @@ jobs:
       # nothing to install.
       - run: node worker/src/token.test.mjs
       - run: node worker/src/worker.test.mjs
+      # The crew album's own Worker, and what is taken out of a photo before it
+      # leaves the phone.
+      - run: node album/src/album.test.mjs
+      - run: node tools/photo-file.test.mjs
 
   merge-tests:
     name: Merge tests

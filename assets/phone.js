@@ -21,8 +21,22 @@
     { id: 'add', href: 'index.html#add', label: 'Add plan', icon: '<path d="M12 5v14M5 12h14"/>' }
   ];
 
+  // The crew album comes with sign-ins, once it is switched on.
+  var album = !!(window.BeachAccounts && window.BeachAccounts.album), onAlbum = page === 'album';
+  if (album) {
+    ITEMS.splice(2, 0, { id: 'album', page: 'album', href: 'album.html', label: 'Album',
+      icon: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="8.8" cy="9.8" r="1.6"/><path d="M4.5 17.5l4.8-4.7 3 2.9 3.3-3.7 4.4 4.5"/>' });
+    if (onAlbum) ITEMS[4] = { id: 'add', href: '#add', label: 'Add photos', icon: ITEMS[4].icon };
+    var lists = document.getElementById('listsLink');
+    if (lists) {
+      var link = document.createElement('a');
+      link.id = 'albumLink'; link.className = lists.className; link.href = 'album.html'; link.title = 'Everyone\u2019s photos'; link.textContent = 'Album';
+      lists.after(link);
+    }
+  }
+
   var bar = document.createElement('nav');
-  bar.className = 'bar';
+  bar.className = album ? 'bar bar-five' : 'bar';
   bar.setAttribute('aria-label', 'Pages');
   bar.innerHTML = ITEMS.map(function (it) {
     return '<a class="bar-item bar-' + it.id + '" href="' + it.href + '"' + (it.page === page ? ' aria-current="page"' : '') + '>'
@@ -82,6 +96,7 @@
     var a = e.target.closest('.bar-item');
     if (!a || e.metaKey || e.ctrlKey) return;
     if (a.classList.contains('bar-add')) {
+      if (onAlbum) { e.preventDefault(); window.albumAdd(); return; }
       if (!onPlanner) return;            // the link opens the planner's sheet
       e.preventDefault();
       openSheet();
