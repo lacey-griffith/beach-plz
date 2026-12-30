@@ -132,6 +132,10 @@
     radial-gradient(ellipse 400px 260px at 88% 88%, rgba(196,168,130,.24), transparent 65%);
 }
 ::placeholder { color: var(--muted); opacity: 1; }
+/* Everything set in the theme's display font. Some of those fonts pull letters
+   over each other, and "Moonlit" or "The Shell" stops being readable, so a theme
+   can turn that off with headingKerning: 'none'. */
+h1, h2, h3, h4, .cd-num, .day-wish, .st-name .st-grow, .sb-title, .trips-title, .trip-card-name, .cv-num, .cv-wish { font-kerning: var(--font-heading-kerning, normal); }
 /* The arrow is drawn in the box's own text colour. The phone's is black, which a dark theme hides. */
 select.dinner-add-select, select.edit-inp, .mfield select {
   -webkit-appearance: none; appearance: none; padding-right: 26px;
@@ -991,7 +995,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   box-shadow: 0 4px 12px rgba(15,90,106,.18), inset 0 1px 0 rgba(255,255,255,.4);
 }
 /* .login-opt colors are now applied inline per-person via JS */
-.login-opt.add-new { background: linear-gradient(150deg, var(--sand-d), var(--tan-d)); color: var(--ocean-d); border: 2px dashed var(--tan-d); }
+.login-opt.add-new { background: var(--sand); color: var(--ocean-d); border: 2px dashed var(--line); }
 .acct-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 10px; }
 .acct-swatch { width: 100%; aspect-ratio: 1; border-radius: 50%; border: 2.5px solid transparent; cursor: pointer; transition: transform .1s; }
 .acct-swatch:hover { transform: scale(1.1); }
@@ -1610,11 +1614,45 @@ const THEMES = {
     bodyBg: "radial-gradient(ellipse at 20% -10%, #3d2557 0%, #241733 38%, #150f1e 78%), linear-gradient(180deg, #241733 0%, #150f1e 100%)",
     fontHeading: "'Cinzel Decorative', serif",
     fontBody: "'Cormorant Garamond', serif",
+    headingKerning: 'none',   // its OO and HE overlap
     fontImport: "https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap",
     ambient: 'witchy',
   },
 };
 const DEFAULT_THEME = 'ocean';
+
+// The artwork behind each theme, by the name in its `ambient`. Only the trip's
+// own is ever put on the page. Its styles are under AMBIENT LAYER above.
+const AMBIENT = {
+  ocean: `
+    <div class="ambient-layer" aria-hidden="true">
+      <div class="amb-bg-jelly" style="left:6%;top:14%;animation-delay:.4s"><img src="assets/pink-jelly.png" alt="" style="filter:url(#jellyWave1)" loading="lazy" decoding="async"></div>
+      <div class="amb-bg-jelly" style="right:8%;top:22%;animation-delay:2s"><img src="assets/orange-jelly.png" alt="" style="filter:url(#jellyWave2)" loading="lazy" decoding="async"></div>
+      <div class="amb-bg-star" style="left:4%;bottom:8%"><img src="assets/orange-star.png" alt="" loading="lazy" decoding="async"></div>
+      <div class="amb-bg-weed" style="left:2%"><img src="assets/seaweed.png" alt="" loading="lazy" decoding="async"></div>
+      <div class="amb-school-fish" id="ambSchool0"><img src="assets/fish-gold.png" alt="" style="height:34px" loading="lazy" decoding="async"></div>
+      <div class="amb-school-fish" id="ambSchool1"><img src="assets/fish-blue.png" alt="" style="height:26px" loading="lazy" decoding="async"></div>
+      <div class="amb-school-fish" id="ambSchool2"><img src="assets/fish-gold.png" alt="" style="height:22px" loading="lazy" decoding="async"></div>
+      <div class="amb-turtle" id="ambTurtle">
+        <div class="amb-turtle-body">
+          <img src="assets/turtle-blue-crop.png" alt="" loading="lazy" decoding="async">
+          <img src="assets/turtle-flipL.png" alt="" class="amb-flip-l" loading="lazy" decoding="async">
+          <img src="assets/turtle-flipR.png" alt="" class="amb-flip-r" loading="lazy" decoding="async">
+        </div>
+      </div>
+    </div>`,
+  witchy: `
+    <div class="ambient-layer-witchy" aria-hidden="true">
+      <div class="w-moon-glow"><img src="assets/witchy/moon-glow.png" alt="" loading="lazy" decoding="async"></div>
+      <div class="w-web-tl"><img src="assets/witchy/web-corner.png" alt="" loading="lazy" decoding="async"></div>
+      <div class="w-web-tr"><img src="assets/witchy/web-corner.png" alt="" loading="lazy" decoding="async"></div>
+      <div class="w-spider-deco"><img src="assets/witchy/spider.png" alt="" loading="lazy" decoding="async"></div>
+      <div class="w-sparkle" style="top:12%;left:8%"><img src="assets/witchy/sparkle.png" alt="" loading="lazy" decoding="async"></div>
+      <div class="w-raven"><img src="assets/witchy/raven.png" alt="" loading="lazy" decoding="async"></div>
+      <div class="w-cat"><img src="assets/witchy/cat.png" alt="" loading="lazy" decoding="async"></div>
+      <div class="w-tree-corner"><img src="assets/witchy/tree-corner.png" alt="" loading="lazy" decoding="async"></div>
+    </div>`,
+};
 
 function ensureThemeFontImport(url) {
   if (!url) return;
@@ -1630,6 +1668,7 @@ function applyTheme(themeId) {
   root.style.colorScheme = t.scheme || 'light';
   root.style.setProperty('--font-heading', t.fontHeading || THEMES[DEFAULT_THEME].fontHeading);
   root.style.setProperty('--font-body', t.fontBody || THEMES[DEFAULT_THEME].fontBody);
+  root.style.setProperty('--font-heading-kerning', t.headingKerning || 'normal');
   ensureThemeFontImport(t.fontImport);
   document.body.style.backgroundColor = t.bodyBgColor || '';
   document.body.style.backgroundImage = t.bodyBg || '';
@@ -1803,37 +1842,7 @@ function renderAmbient(themeId) {
   const root = document.getElementById('ambientRoot');
   if (!root) return;
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  if (themeId === 'witchy') {
-    root.innerHTML = `
-      <div class="ambient-layer-witchy" aria-hidden="true">
-        <div class="w-moon-glow"><img src="assets/witchy/moon-glow.png" alt="" loading="lazy" decoding="async"></div>
-        <div class="w-web-tl"><img src="assets/witchy/web-corner.png" alt="" loading="lazy" decoding="async"></div>
-        <div class="w-web-tr"><img src="assets/witchy/web-corner.png" alt="" loading="lazy" decoding="async"></div>
-        <div class="w-spider-deco"><img src="assets/witchy/spider.png" alt="" loading="lazy" decoding="async"></div>
-        <div class="w-sparkle" style="top:12%;left:8%"><img src="assets/witchy/sparkle.png" alt="" loading="lazy" decoding="async"></div>
-        <div class="w-raven"><img src="assets/witchy/raven.png" alt="" loading="lazy" decoding="async"></div>
-        <div class="w-cat"><img src="assets/witchy/cat.png" alt="" loading="lazy" decoding="async"></div>
-        <div class="w-tree-corner"><img src="assets/witchy/tree-corner.png" alt="" loading="lazy" decoding="async"></div>
-      </div>`;
-    return;
-  }
-  root.innerHTML = `
-    <div class="ambient-layer" aria-hidden="true">
-      <div class="amb-bg-jelly" style="left:6%;top:14%;animation-delay:.4s"><img src="assets/pink-jelly.png" alt="" style="filter:url(#jellyWave1)" loading="lazy" decoding="async"></div>
-      <div class="amb-bg-jelly" style="right:8%;top:22%;animation-delay:2s"><img src="assets/orange-jelly.png" alt="" style="filter:url(#jellyWave2)" loading="lazy" decoding="async"></div>
-      <div class="amb-bg-star" style="left:4%;bottom:8%"><img src="assets/orange-star.png" alt="" loading="lazy" decoding="async"></div>
-      <div class="amb-bg-weed" style="left:2%"><img src="assets/seaweed.png" alt="" loading="lazy" decoding="async"></div>
-      <div class="amb-school-fish" id="ambSchool0"><img src="assets/fish-gold.png" alt="" style="height:34px" loading="lazy" decoding="async"></div>
-      <div class="amb-school-fish" id="ambSchool1"><img src="assets/fish-blue.png" alt="" style="height:26px" loading="lazy" decoding="async"></div>
-      <div class="amb-school-fish" id="ambSchool2"><img src="assets/fish-gold.png" alt="" style="height:22px" loading="lazy" decoding="async"></div>
-      <div class="amb-turtle" id="ambTurtle">
-        <div class="amb-turtle-body">
-          <img src="assets/turtle-blue-crop.png" alt="" loading="lazy" decoding="async">
-          <img src="assets/turtle-flipL.png" alt="" class="amb-flip-l" loading="lazy" decoding="async">
-          <img src="assets/turtle-flipR.png" alt="" class="amb-flip-r" loading="lazy" decoding="async">
-        </div>
-      </div>
-    </div>`;
+  root.innerHTML = AMBIENT[(THEMES[themeId] || THEMES[DEFAULT_THEME]).ambient] || '';
 }
 
 // ── CONFIG ────────────────────────────────────────────────────────
@@ -2070,15 +2079,15 @@ function shadeColor(hex, percent) {
 function inkOn(ids) {
   const lum = hex => [1, 3, 5].reduce((t, i, k) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return t + [.2126, .7152, .0722][k] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); }, 0);
   const ls = (ids.length ? ids : [null]).map(id => lum(shadeColor(personColor(id), 0)));
-  return 1.05 / (Math.max(...ls) + .05) >= (Math.min(...ls) + .05) / .06 ? '#fff' : '#1b1424';
+  return 1.05 / (Math.max(...ls) + .05) >= (Math.min(...ls) + .05) / .0516 ? '#fff' : '#08050c';
 }
-// Background CSS for an event/avatar owned by 1+ attendees — solo gets a light→dark
-// gradient of their color, shared gets a gradient across everyone attending.
+// Background CSS for an event/avatar owned by 1+ attendees — solo runs from a
+// lighter shade to their own colour, shared gets a gradient across everyone attending.
 function ownerBg(attendees) {
   const ids = attendees && attendees.length ? attendees : [];
   if (ids.length <= 1) {
     const c = personColor(ids[0]);
-    return `linear-gradient(135deg, ${shadeColor(c, 35)}, ${shadeColor(c, -12)})`;
+    return `linear-gradient(135deg, ${shadeColor(c, 35)}, ${c})`;
   }
   return `linear-gradient(to right, ${ids.map(id => personColor(id)).join(', ')})`;
 }

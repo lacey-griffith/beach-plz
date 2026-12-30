@@ -131,6 +131,7 @@ const lint = (where, list) => {
     if (bg) {
       check(!word(bg) || fg === 'var(--white)' || /handle|::before/.test(sel), `${where}: ${sel} fills with ${bg}, which is a colour for words`);
       check(!fixed(bg) || MAY_STAY.test(sel), `${where}: ${sel} has its own fixed background ${bg.slice(0, 60)}. Use a surface, or it stays light in a dark theme`);
+      check(!/var\(--(tan-d|line|border)\b/.test(bg) || !fg, `${where}: ${sel} writes on ${bg}, which is a colour for lines`);
       check(!(onFill && word(fg)), `${where}: ${sel} puts ${fg} on a fill. White goes there`);
     }
     if (op && +op < 1 && +op > 0) check(MAY_FADE.test(sel), `${where}: ${sel} fades to ${op}, and its words with it. Use --muted`);
