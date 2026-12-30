@@ -83,4 +83,14 @@ check('nothing changed: the calendar comes back exactly as it was', () => {
   assert.equal(JSON.stringify(go(b, b, b).placed), JSON.stringify(b));
 });
 
+check('with ids: added here, answer lost, then moved here: one stop, where it was moved to', () => {
+  const r = go(cal(), cal({}, stop('gio', 4, 2, { sid: 'st-1' })), cal(stop('gio', 7, 2, { sid: 'st-1' })));
+  assert.deepEqual(show(r.placed), ['tue29@4+2:gio']);
+});
+check('with ids: the same idea twice, one moved and one marked, stay told apart', () => {
+  const b = cal({ ...stop('gio', 2, 2, { sid: 'a' }), ...stop('gio', 8, 2, { sid: 'b' }) });
+  const r = go(b, cal({ ...stop('gio', 8, 2, { sid: 'a' }), ...stop('gio', 12, 2, { sid: 'b' }) }), cal({ ...stop('gio', 2, 2, { sid: 'a', meal: 'lunch' }), ...stop('gio', 8, 2, { sid: 'b' }) }));
+  assert.deepEqual(show(r.placed).sort(), ['mon28@12+2:gio', 'mon28@8+2:gio=lunch']);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);

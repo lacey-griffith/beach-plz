@@ -1,0 +1,138 @@
+{
+ "placed": {
+  "wed": {
+   "0": {
+    "actId": "drive-there",
+    "isStart": true,
+    "span": 9,
+    "who": "ana",
+    "attendees": [
+     "ana",
+     "ben"
+    ]
+   },
+   "1": {
+    "actId": "drive-there",
+    "isStart": false,
+    "span": 9,
+    "who": "ana",
+    "attendees": [
+     "ana",
+     "ben"
+    ]
+   },
+   "2": {
+    "actId": "drive-there",
+    "isStart": false,
+    "span": 9,
+    "who": "ana",
+    "attendees": [
+     "ana",
+     "ben"
+    ]
+   },
+   "3": {
+    "actId": "drive-there",
+    "isStart": false,
+    "span": 9,
+    "who": "ana",
+    "attendees": [
+     "ana",
+     "ben"
+    ]
+   },
+   "4": {
+    "actId": "drive-there",
+    "isStart": false,
+    "span": 9,
+    "who": "ana",
+    "attendees": [
+     "ana",
+     "ben"
+    ]
+   },
+   "5": {
+    "actId": "drive-there",
+    "isStart": false,
+    "span": 9,
+    "who": "ana",
+    "attendees": [
+     "ana",
+     "ben"
+    ]
+   },
+   "6": {
+    "actId": "drive-there",
+    "isStart": false,
+    "span": 9,
+    "who": "ana",
+    "attendees": [
+     "ana",
+     "ben"
+    ]
+   },
+   "7": {
+    "actId": "drive-there",
+    "isStart": false,
+    "span": 9,
+    "who": "ana",
+    "attendees": [
+     "ana",
+     "ben"
+    ]
+   },
+   "8": {
+    "actId": "drive-there",
+    "isStart": false,
+    "span": 9,
+    "who": "ana",
+    "attendees": [
+     "ana",
+     "ben"
+    ]
+   }
+  },
+  "thu": {},
+  "fri": {},
+  "sat": {},
+  "sun": {
+   "6": {
+    "actId": "checkout",
+    "isStart": true,
+    "span": 2,
+    "who": null,
+    "attendees": [
+     null
+    ]
+   },
+   "7": {
+    "actId": "checkout",
+    "isStart": false,
+    "span": 2,
+    "who": null,
+    "attendees": [
+     null
+    ]
+   }
+  }
+ },
+ "customActs": [],
+ "condoInfo": {
+  "address": "9 Example Way"
+ },
+ "people": [
+  {
+   "id": "ana",
+   "name": "Ana",
+   "color": "#C9798A"
+  },
+  {
+   "id": "ben",
+   "name": "Ben",
+   "color": "#6FCFC4"
+  }
+ ],
+ "masterChecklist": [],
+ "chat": [],
+ "meals": {}
+}

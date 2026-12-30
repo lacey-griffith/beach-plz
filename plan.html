@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Trip plan · Beach Please</title>
+<link rel="stylesheet" href="assets/accounts.css">
+<script src="assets/accounts-config.js"></script>
+</head>
+<body>
+<main class="wrap">
+  <div class="top"><div class="wave" id="em" aria-hidden="true">🌊</div><h1 id="title">Trip plan</h1><p class="quiet" id="sub"></p></div>
+  <div class="card" id="card"><div class="spin" role="status" aria-label="Loading"></div></div>
+</main>
+<script>
+'use strict';
+// A trip's plan for someone who is not on it, from a link made on the trips
+// page. No sign-in, and it only ever receives what the link allows.
+const cfg = window.BEACH_ACCOUNTS || {}, card = document.getElementById('card'), token = new URLSearchParams(location.hash.slice(1)).get('g');
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k !== null && k !== undefined)); return e; };
+const clock = m => `${(Math.floor(m / 60) + 11) % 12 + 1}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'AM' : 'PM'}`;
+const day = (d, o) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', o);
+(async () => {
+  let v = null;
+  try {
+    const r = await fetch(`${cfg.url}/rest/v1/rpc/guest_view`, { method: 'POST', cache: 'no-store', headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: token || '' }) });
+    if (!r.ok) throw 0; v = await r.json();
+  } catch (e) { card.replaceChildren(el('p', '', 'The plan couldn’t load just now. Check your connection and try again.')); return; }
+  if (!v.ok) { card.replaceChildren(el('p', '', 'This link has expired or was turned off. Ask whoever sent it for a new one.')); return; }
+  const t = v.trip; document.getElementById('title').textContent = t.name; document.title = `${t.name} · Beach Please`; if (t.emoji) document.getElementById('em').textContent = t.emoji;
+  document.getElementById('sub').textContent = `${day(t.start_date, { month: 'short', day: 'numeric' })} to ${day(t.end_date, { month: 'short', day: 'numeric', year: 'numeric' })}${t.location ? ', ' + t.location : ''}`;
+  const by = {}; v.stops.filter(s => s.day >= t.start_date && s.day <= t.end_date).forEach(s => (by[s.day] = by[s.day] || []).push(s));
+  const days = Object.keys(by).sort().map(d => el('div', 'day', el('h2', '', day(d, { weekday: 'long', month: 'long', day: 'numeric' })), ...by[d].map(s => el('div', 'stop', el('b', '', clock(s.start_min)), el('span', '', s.name)))));
+  card.replaceChildren(...(days.length ? days : [el('p', '', 'Nothing is planned yet.')]));
+  (v.stays || []).forEach(s => {
+    const rows = [['Address', s.address], ['Check-in', s.check_in], ['Checkout', s.check_out], ['Door code', s.door_code], ['WiFi', s.wifi], ['WiFi password', s.wifi_pw]].filter(r => r[1]);
+    if (rows.length) card.after(el('div', 'card', el('h2', '', s.name || 'Where we’re staying'), ...rows.map(r => el('div', 'stop', el('b', '', r[0]), el('span', '', r[1])))));
+  });
+})();
+</script>
+</body>
+</html>
