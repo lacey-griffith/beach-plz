@@ -26,10 +26,10 @@
   .cv-count { padding: 4px 10px; border-radius: 10px; background: var(--amber-bg); color: var(--amber-d); font-size: 13.5px; font-weight: 800; white-space: nowrap; }
   .cv-list { list-style: none; margin: 0; padding: 0; }
   .cv-row { display: flex; align-items: center; margin-bottom: 6px; border-radius: 14px; border: 2px solid transparent; background: var(--btn-white); }
-  .cv-row.is-today { border: 3px solid var(--ocean); }
+  .cv-row.is-today { border: 3px solid var(--line); }
   .cv-split { padding: 8px 6px 6px; font-size: 14px; font-weight: 800; color: var(--ocean-d); }
   .cv-row.is-past, .cv-row.is-away { background: var(--surface-strong); }
-  .cv-row.is-open { background: var(--surface); border: 2px dashed var(--ocean-l); }
+  .cv-row.is-open { background: var(--surface); border: 2px dashed var(--line); }
   .cv-go {
     flex: 1; min-width: 0; display: flex; align-items: center; min-height: 54px; padding: 6px 8px 6px 0;
     border: 0; background: none; cursor: pointer; text-align: left; font-family: inherit; color: var(--text);
@@ -40,7 +40,7 @@
   .is-away .cv-go { min-height: 44px; padding-top: 3px; padding-bottom: 3px; }
   .cv-date { flex: none; width: 58px; text-align: center; }
   .cv-dow { display: block; font-size: 13px; font-weight: 800; line-height: 1.15; color: var(--muted); }
-  .is-today .cv-dow { color: var(--ocean); }
+  .is-today .cv-dow { color: var(--ocean-d); }
   .cv-num { display: block; font-family: var(--font-heading); font-size: 20px; font-weight: 800; line-height: 1.1; color: var(--ocean-d); }
   .cv-what { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; }
   .cv-wish { flex-basis: 100%; font-family: var(--font-heading); font-size: 14px; font-weight: 800; line-height: 1.2; color: var(--coral-d); }
@@ -49,7 +49,6 @@
   .cv-chip { display: block; max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; border: 1.5px solid; border-radius: 10px; font-size: 14px; font-weight: 800; line-height: 1.3; }
   .cv-chip svg { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
   .cv-chip.done { text-decoration: line-through; }
-  .is-past .cv-chip { opacity: .75; }
   .cv-more { font-size: 14px; font-weight: 800; color: var(--muted); }
   .cv-next { flex: none; width: 20px; text-align: center; font-size: 24px; font-weight: 800; line-height: 1; color: var(--ocean-d); }
   .cv-add { flex: none; width: 44px; height: 44px; margin-right: 4px; padding: 0; border: 6px solid transparent; border-radius: 50%; background: var(--teal); background-clip: padding-box; color: #fff; font-family: inherit; font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer; }
