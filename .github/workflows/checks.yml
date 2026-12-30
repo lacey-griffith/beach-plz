@@ -30,8 +30,6 @@ jobs:
       # The merge that stops one person's save undoing another's. Plain node,
       # nothing to install.
       - run: node tools/merge3.test.mjs
-      # Local ideas for a new trip, with both look-ups stood in for.
-      - run: node tools/localideas.test.mjs
 
   pages:
     name: Page assets
@@ -39,3 +37,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/check_pages.py
+
+  local-ideas:
+    name: Local ideas tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      # Local ideas for a new trip, with both look-ups stood in for.
+      - run: node tools/localideas.test.mjs

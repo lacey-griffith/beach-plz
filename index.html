@@ -3494,7 +3494,7 @@ function localStripHtml() {
   if (_local.open) return box('Which town should local spots be near?', localNear());
   const n = localActs().length, towns = escHtml((l.towns || []).join(' and ') || localNear());
   return `<p>${n ? `<b>${n} local spot${n === 1 ? '' : 's'}</b> near ${towns}` : `No local spots listed near ${towns}`}</p>
-    <div class="local-row"><button type="button" class="local-link" data-do="town">Change town</button>${n ? '<button type="button" class="local-link" data-do="clear">Remove unused</button>' : ''}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>`;
+    <div class="local-row"><button type="button" class="local-link" data-do="town">Change town</button>${n ? '<button type="button" class="local-link" data-do="clear">Clear unused</button>' : ''}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>`;
 }
 function renderLocalStrip() {
   const html = localStripHtml();
