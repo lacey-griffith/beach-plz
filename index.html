@@ -122,7 +122,8 @@
   --card-glass-grad: linear-gradient(160deg, rgba(255,255,255,.92), rgba(255,255,255,.78));
   --col-body-grad: linear-gradient(160deg, rgba(255,255,255,.55), rgba(212,245,234,.35));
   --safety-bg: rgba(255,247,242,.94); --safety-border: rgba(232,137,106,.32);
-  --fill-d: #0b5f5f; --line: #0e7a6d; --pop: #A8FFE8; --veil: rgba(27,60,70,.55);
+  --fill-d: #0b5f5f; --line: #0e7a6d; --pop: #A8FFE8; --veil: rgba(27,60,70,.55); --chip: rgba(15,90,106,.12);
+  --card-shadow: 0 3px 9px rgba(15,90,106,.13), inset 0 1px 0 var(--glass-line); --bar-shadow: 0 3px 9px rgba(15,90,106,.16);
   --card: rgba(255,253,247,.88); --glass-line: rgba(255,255,255,.6);
   --wave: #FAF3E0; --wave-soft: rgba(168,230,207,.35);
   --home-bg:
@@ -135,7 +136,7 @@
 /* Everything set in the theme's display font. Some of those fonts pull letters
    over each other, and "Moonlit" or "The Shell" stops being readable, so a theme
    can turn that off with headingKerning: 'none'. */
-h1, h2, h3, h4, .cd-num, .day-wish, .st-name .st-grow, .sb-title, .trips-title, .trip-card-name, .cv-num, .cv-wish { font-kerning: var(--font-heading-kerning, normal); }
+h1, h2, h3, h4, .cd-num, .day-wish, .st-name .st-grow, .sb-title, .trips-title, .trip-card-name, .cv-num, .cv-wish { font-kerning: var(--font-heading-kerning, normal); font-synthesis-weight: none; }
 /* The arrow is drawn in the box's own text colour. The phone's is black, which a dark theme hides. */
 select.dinner-add-select, select.edit-inp, .mfield select {
   -webkit-appearance: none; appearance: none; padding-right: 26px;
@@ -166,11 +167,11 @@ body {
 
 /* ── COUNTDOWN ── */
 .countdown-bar { background: linear-gradient(135deg, var(--fill-d), var(--teal)); color: #fff; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 7px 14px; flex-wrap: wrap; flex-shrink: 0; position: relative; z-index: 2; }
-.cd-label { font-size: 10px; opacity: .8; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; }
+.cd-label { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; }
 .cd-units { display: flex; gap: 6px; align-items: center; }
 .cd-unit { display: flex; flex-direction: column; align-items: center; background: rgba(255,255,255,.15); border-radius: 7px; padding: 4px 8px; min-width: 42px; }
 .cd-num { font-family: var(--font-heading); font-size: 19px; font-weight: 700; color: var(--pop); line-height: 1; }
-.cd-sub { font-size: 8px; opacity: .75; text-transform: uppercase; letter-spacing: .06em; margin-top: 1px; }
+.cd-sub { font-size: 8px; text-transform: uppercase; letter-spacing: .06em; margin-top: 1px; }
 .cd-sep { font-size: 14px; opacity: .5; font-weight: 700; padding-bottom: 8px; }
 
 /* ── WHO BAR (mobile only) ── */
@@ -259,7 +260,7 @@ body {
 .sidebar .ac { position: relative; }
 .sidebar .ac-star { position: absolute; left: 7px; top: 7px; width: 28px; height: 28px; border-color: transparent; background: none; }
 .sidebar .ac-star + .ac-left .ac-name { padding-left: 24px; }
-.ideas-tabs { display: flex; gap: 4px; margin: 0 0 10px; padding: 4px; border-radius: 18px; background: var(--btn-white); box-shadow: 0 3px 9px rgba(15,90,106,.16); }
+.ideas-tabs { display: flex; gap: 4px; margin: 0 0 10px; padding: 4px; border-radius: 18px; background: var(--btn-white); box-shadow: var(--bar-shadow); }
 .ideas-tabs button { flex: 1; min-height: 44px; border: 0; border-radius: 14px; background: none; cursor: pointer; font-family: inherit; font-size: 15px; font-weight: 800; color: var(--ocean-d); -webkit-tap-highlight-color: transparent; }
 .ideas-tabs button[aria-pressed="true"] { background: var(--ocean); color: #fff; }
 .ac-add { width: 34px; height: 34px; border-radius: 999px; background: var(--teal); color: #fff; border: none; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: background .12s; }
@@ -280,7 +281,7 @@ body {
 
 /* ── CALENDAR ── */
 .cal-wrap { overflow-y: auto; overflow-x: auto; min-width: 0; max-height: 700px; border: 1px solid var(--surface-border); border-radius: 18px; transition: box-shadow .25s; background: var(--surface); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); box-shadow: var(--elev-shadow); }
-body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 1px 0 rgba(255,255,255,.7), 0 0 0 2px var(--active-c); }
+body.has-active .cal-wrap { box-shadow: var(--elev-shadow), 0 0 0 2px var(--active-c); }
 .cal-grid { display: grid; }
 /* Desktop: 5 col, Mobile: 1 col — set by JS */
 .col-hdr { text-align: center; padding: 6px 3px; font-size: 10.5px; font-weight: 800; color: var(--ocean-d); background: var(--sky-l); border: 1px solid var(--border); border-bottom: 2.5px solid var(--line); position: sticky; top: 0; z-index: 10; }
@@ -366,11 +367,11 @@ body.has-active .cal-wrap { box-shadow: 0 12px 40px rgba(16,58,70,.22), inset 0 
 /* A phone has no drag-and-drop, so the column needs only enough body to read.
    Desktop keeps 200px, where the column is a drop target. */
 @media (max-width: 767px) { .cc-col-body { min-height: 96px; } }
-.cc-note { background: var(--card-glass-grad); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; padding: 8px 9px; margin-bottom: 7px; box-shadow: 0 3px 9px rgba(15,90,106,.13), inset 0 1px 0 var(--glass-line); border: 1px solid var(--glass-line); backdrop-filter: blur(3px); }
+.cc-note { background: var(--card-glass-grad); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; padding: 8px 9px; margin-bottom: 7px; box-shadow: var(--card-shadow); border: 1px solid var(--glass-line); backdrop-filter: blur(3px); }
 .cc-empty { text-align: center; font-size: 10px; color: var(--muted); padding: 16px 4px; }
 .cc-empty.tappable { cursor: pointer; padding: 10px 4px; border-radius: 8px; border: 1.5px dashed var(--line); margin: 2px; }
 .cc-empty.tappable:active { background: rgba(27,122,138,.1); }
-.cc-card { display: flex; align-items: center; gap: 7px; background: var(--card-glass-grad); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; padding: 8px 20px 8px 9px; margin-bottom: 7px; box-shadow: 0 3px 9px rgba(15,90,106,.13), inset 0 1px 0 var(--glass-line); position: relative; border: 1px solid var(--glass-line); backdrop-filter: blur(3px); overflow: hidden; }
+.cc-card { display: flex; align-items: center; gap: 7px; background: var(--card-glass-grad); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; padding: 8px 20px 8px 9px; margin-bottom: 7px; box-shadow: var(--card-shadow); position: relative; border: 1px solid var(--glass-line); backdrop-filter: blur(3px); overflow: hidden; }
 .cc-card::before { content: ''; position: absolute; top: -10px; left: -10px; width: 50%; height: 60%; background: radial-gradient(ellipse, rgba(255,255,255,.45), transparent 70%); pointer-events: none; }
 .cc-rail { width: 4px; align-self: stretch; border-radius: 4px; flex-shrink: 0; }
 a.cc-flight { text-decoration: none; color: inherit; padding-left: 39px; border-left: 3px solid var(--line); }
@@ -387,7 +388,7 @@ a.cc-flight { text-decoration: none; color: inherit; padding-left: 39px; border-
 .cc-who .av { width: 16px; height: 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 7px; font-weight: 800; color: #fff; border: 1.5px solid #fff; margin-left: -5px; }
 .cc-who .av:first-child { margin-left: 0; }
 /* .cc-who avatar colors are now applied inline per-person via JS */
-.cc-menu-btn { position: absolute; top: 4px; right: 5px; width: 18px; height: 18px; border-radius: 50%; background: rgba(15,90,106,.12); color: var(--ocean-d); font-size: 12px; font-weight: 900; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; letter-spacing: -1px; padding-bottom: 3px; }
+.cc-menu-btn { position: absolute; top: 4px; right: 5px; width: 18px; height: 18px; border-radius: 50%; background: var(--chip); color: var(--ocean-d); font-size: 12px; font-weight: 900; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; letter-spacing: -1px; padding-bottom: 3px; }
 .cc-menu-btn:active { background: rgba(15,90,106,.22); }
 .cc-card.lifted { transform: scale(1.03); box-shadow: 0 6px 16px rgba(0,0,0,.16); z-index: 20; }
 
@@ -401,7 +402,7 @@ a.cc-flight { text-decoration: none; color: inherit; padding-left: 39px; border-
 .jelly-cap { width: 40px; height: 26px; border-radius: 50% 50% 42% 42%; position: relative; box-shadow: 0 3px 8px rgba(0,0,0,.18); display: flex; align-items: center; justify-content: center; font-size: 16px; }
 .jelly-cap.move { background: linear-gradient(160deg, var(--mint-l), var(--teal)); }
 .jelly-cap.share { width: 44px; height: 26px; padding: 0; gap: 1px; background: rgba(255,255,255,.5); }
-.jelly-cap.people { width: auto; min-width: 92px; max-width: 168px; height: auto; border-radius: 18px; background: var(--btn-white); padding: 6px; flex-direction: column; gap: 4px; box-shadow: 0 3px 9px rgba(15,90,106,.16); }
+.jelly-cap.people { width: auto; min-width: 92px; max-width: 168px; height: auto; border-radius: 18px; background: var(--btn-white); padding: 6px; flex-direction: column; gap: 4px; box-shadow: var(--bar-shadow); }
 .jelly-people-list { display: flex; flex-direction: column; gap: 3px; max-height: 130px; overflow-y: auto; }
 .jelly-person-row { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800; padding: 3px 6px; border-radius: 10px; cursor: pointer; transition: background .12s; color: var(--muted); }
 .jelly-person-row.on { background: var(--sky-l); color: var(--text); }
@@ -489,7 +490,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .dm-emoji { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; margin-top: 6px; }
 .dm-title { flex: 1; }
 .dm-title h3 { font-family: var(--font-heading); color: var(--ocean-d); font-size: 19px; line-height: 1.2; }
-.dm-close { width: 26px; height: 26px; border-radius: 50%; background: rgba(15,90,106,.1); display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--ocean-d); font-weight: 800; flex-shrink: 0; }
+.dm-close { width: 26px; height: 26px; border-radius: 50%; background: var(--chip); display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--ocean-d); font-weight: 800; flex-shrink: 0; }
 .dm-badges { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 14px; }
 .dm-badge { font-size: 10.5px; font-weight: 800; padding: 4px 10px; border-radius: 14px; background: var(--sky-l); color: var(--ocean-d); }
 .dm-badge.owner { color: #fff; }
@@ -717,7 +718,7 @@ body[data-theme="papel"] .trips-close-btn { background: var(--white); box-shadow
 .info-banners { position: relative; z-index: 2; margin: 16px 0 0; display: flex; flex-direction: column; gap: 10px; }
 @media (min-width: 768px) { .info-banners { flex-direction: row; } }
 .info-banner { border-radius: 14px; padding: 11px 18px; display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; flex: 1; min-width: 0; }
-.condo-banner { background: linear-gradient(120deg, var(--fill-d), var(--ocean), var(--ocean-l)); color: #fff; box-shadow: 0 8px 24px rgba(16,58,70,.24); }
+.condo-banner { background: linear-gradient(120deg, var(--fill-d), var(--ocean), var(--ocean-l)); color: #fff; box-shadow: var(--elev-shadow-soft); }
 .condo-banner { display: block; }
 .cb-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .cb-kicker { font-size: 10px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; opacity: .82; }
@@ -807,7 +808,7 @@ body[data-theme="papel"] .trips-close-btn { background: var(--white); box-shadow
    has the row to itself. */
 .no-safety .safety-banner, .no-safety .fold-safety { display: none !important; }
 .no-safety .fold-row { grid-template-columns: 1fr; }
-.safety-banner { background: var(--safety-bg); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); border: 1px solid var(--safety-border); box-shadow: 0 8px 24px rgba(16,58,70,.16); color: var(--text); }
+.safety-banner { background: var(--safety-bg); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); border: 1px solid var(--safety-border); box-shadow: var(--elev-shadow-soft); color: var(--text); }
 /* The banner is a wrapping row by default, which left the flag key and the two
    call rows only as wide as their own text, bunched up on the left. Stack
    them and let each fill the card. */
@@ -895,7 +896,7 @@ body[data-theme="papel"] .trips-close-btn { background: var(--white); box-shadow
 .dinner-add-btn:hover { background: var(--ocean); }
 /* Meals inside a phone's day card: same glass tile as "Things to do today",
    without the card-in-a-card shadow and heavy rules of the standalone one. */
-.dinner-card.cc-meals { background: var(--card-glass-grad); border: 1px solid var(--glass-line); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; box-shadow: 0 3px 9px rgba(15,90,106,.13), inset 0 1px 0 var(--glass-line); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); padding: 8px 9px 9px; margin-top: 7px; gap: 2px; animation: none; }
+.dinner-card.cc-meals { background: var(--card-glass-grad); border: 1px solid var(--glass-line); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; box-shadow: var(--card-shadow); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); padding: 8px 9px 9px; margin-top: 7px; gap: 2px; animation: none; }
 .cc-meals .day-note-lbl { margin-bottom: 2px; }
 /* Take with: a short per-day list at the top of the day, built from the same
    parts as the Meals list below it. */
@@ -1001,7 +1002,7 @@ body[data-theme="papel"] .trips-close-btn { background: var(--white); box-shadow
   background: var(--modal-bg);
   border: 1px solid var(--glass-line);
   border-radius: 22px 28px 18px 26px / 24px 18px 28px 20px;
-  box-shadow: 0 16px 40px rgba(15,90,106,.22), inset 0 1px 0 rgba(255,255,255,.7);
+  box-shadow: var(--elev-shadow);
   backdrop-filter: blur(4px);
   padding: 32px 26px; max-width: 320px; width: 100%; text-align: center;
 }
@@ -1013,7 +1014,7 @@ body[data-theme="papel"] .trips-close-btn { background: var(--white); box-shadow
   position: relative; overflow: hidden; cursor: pointer; border: 1.5px solid rgba(255,255,255,.7);
   border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px;
   padding: 14px; font-family: var(--font-body); font-weight: 800; font-size: 15px; color: #fff;
-  box-shadow: 0 4px 12px rgba(15,90,106,.18), inset 0 1px 0 rgba(255,255,255,.4);
+  box-shadow: var(--card-shadow);
 }
 /* .login-opt colors are now applied inline per-person via JS */
 .login-opt.add-new { background: var(--sand); color: var(--ocean-d); border: 2px dashed var(--line); }
@@ -1034,8 +1035,8 @@ body[data-theme="papel"] .trips-close-btn { background: var(--white); box-shadow
   background-image: var(--home-bg);
 }
 .trips-home-inner { max-width: 480px; margin: 0 auto; padding: 40px 20px 60px; }
-.trips-close-btn { position: fixed; top: 16px; right: 16px; width: 36px; height: 36px; border-radius: 50%; border: none; background: rgba(20,52,52,.1); color: var(--ocean-d); font-size: 16px; cursor: pointer; z-index: 2001; display: flex; align-items: center; justify-content: center; }
-.trips-close-btn:hover { background: rgba(20,52,52,.18); }
+.trips-close-btn { position: fixed; top: 16px; right: 16px; width: 36px; height: 36px; border-radius: 50%; border: none; background: var(--btn-white); color: var(--ocean-d); font-size: 16px; cursor: pointer; z-index: 2001; display: flex; align-items: center; justify-content: center; }
+.trips-close-btn:hover { background: var(--mint-l); }
 .trips-hero { text-align: center; margin-bottom: 32px; }
 .trips-logo { font-size: 48px; margin-bottom: 4px; }
 .trips-title { font-family: var(--font-heading); color: var(--ocean-d); font-size: 32px; margin-bottom: 2px; }
@@ -1043,7 +1044,7 @@ body[data-theme="papel"] .trips-close-btn { background: var(--white); box-shadow
 .trips-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
 .trip-card { background: var(--card-glass-grad);
   border-radius: 18px 22px 16px 20px / 20px 16px 22px 18px;
-  border: 1px solid var(--glass-line); box-shadow: 0 4px 16px rgba(15,90,106,.13);
+  border: 1px solid var(--glass-line); box-shadow: var(--card-shadow);
   padding: 16px 18px; display: flex; align-items: center; gap: 14px; cursor: pointer;
   transition: transform .12s, box-shadow .12s; }
 .trip-card:active { transform: scale(.98); }
@@ -1575,6 +1576,7 @@ body[data-theme="papel"] .trips-close-btn { background: var(--white); box-shadow
 //   fills      --ocean --ocean-l --teal --teal-hover --fill-d. White sits on these.
 //   lines      --line marks what is chosen or can be tapped. --border is only decoration.
 //   surfaces   --white --sand --sand-d --sky-l --mint-l --btn-white --card and the glass.
+//   shadows    --elev-shadow and -soft for big panels, --card-shadow for cards, --bar-shadow for bars.
 // A fill or a line is never used for words, and words are never faded with opacity.
 // tools/themes.test.mjs checks all of this for every theme, so run it after a change.
 const THEMES = {
@@ -1626,7 +1628,8 @@ const THEMES = {
       '--safety-bg': 'rgba(66,26,58,.95)', '--safety-border': 'rgba(201,162,77,.35)',
       '--home-bg': 'radial-gradient(ellipse 420px 260px at 10% 15%, rgba(122,32,72,.28), transparent 60%), radial-gradient(ellipse 460px 280px at 90% 30%, rgba(92,47,107,.4), transparent 65%), radial-gradient(ellipse 400px 260px at 60% 88%, rgba(92,47,107,.28), transparent 65%)',
       // the dimming behind a sheet, shadows, and the wave under the title
-      '--veil': 'rgba(13,7,20,.68)',
+      '--veil': 'rgba(13,7,20,.68)', '--chip': 'rgba(10,7,15,.35)',
+      '--card-shadow': '0 3px 9px rgba(0,0,0,.35), inset 0 1px 0 var(--glass-line)', '--bar-shadow': '0 3px 9px rgba(0,0,0,.35)',
       '--elev-shadow': '0 16px 44px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.04)',
       '--elev-shadow-soft': '0 10px 30px rgba(0,0,0,.4)', '--modal-shadow': '0 16px 44px rgba(0,0,0,.55)',
       '--wave': '#FAF3E0', '--wave-soft': 'rgba(168,230,207,.35)',
