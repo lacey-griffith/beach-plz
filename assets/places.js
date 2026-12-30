@@ -68,6 +68,9 @@
     { names: ['native books', 'native books at arts and letters'], streets: ['1164 nuuanu ave'], lat: 21.3117720, lng: -157.8610090 },
     { names: ['skull-face books and vinyl'], streets: ['1148 bethel st'], lat: 21.3112350, lng: -157.8606610 },
     { names: ['plantoem', 'plantoem cafe'], streets: ['3457 waialae ave', '3457 waialae ave unit 203'], lat: 21.2840680, lng: -157.8018760 },
+    { names: ['toe beans and dreams', 'toe beans and dreams adoption cafe'], streets: ['98-199 kamehameha hwy', '98-199 kamehameha hwy e8'], lat: 21.3808100, lng: -157.9436400 },
+    { names: ['hawaii cat cafe'], streets: ['415 kapahulu ave'], lat: 21.2743500, lng: -157.8159000 },
+    { names: ['cat cafe moff'], lat: 21.2783500, lng: -157.8266000 },   // inside International Market Place, which has other places too
     // Big Island
     { names: ['richardson ocean park', 'richardson beach park'], lat: 19.7355970, lng: -155.0133900 },
     { names: ['liliuokalani gardens'], streets: ['189 lihiwai st'], lat: 19.7264370, lng: -155.0683940 },
