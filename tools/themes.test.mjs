@@ -118,7 +118,7 @@ const FIXED = /^\.(unsaved-bar|sb-call-911|fl-|toast-e|jelly-cap\.(del|share))/;
 // Drawn behind or beside things, never behind words.
 const MAY_STAY = /^(body|\.pa-resize::after|\.refresh-btn span)$/;
 // What may fade: things being dragged, switched off or drawn, never words to read.
-const MAY_FADE = /drag|:disabled|:active|\.used|\.locked|\.taken|\.busy|confetti|jelly-tentacles|jelly-person-dot|amb-|\.w-|sheet-overlay|cc-day-jump|cc-rail|pa-resize|st-ico|st-name|tmap-head::before|cd-|\.hdr \.sub|\.wx|\.dd|dn-caret|cb-kicker|check-item|checklist-section-hdr\.sub|refresh-msg|\.sp-|daySparkle/;
+const MAY_FADE = /drag|:disabled|:active|\.used|\.locked|\.taken|\.busy|confetti|jelly-tentacles|jelly-person-dot|amb-|\.w-|sheet-overlay|cc-day-jump|cc-rail|pa-resize|st-ico|st-name|tmap-head::before|cd-sep|\.hdr \.sub|\.wx|\.dd|dn-caret|cb-kicker|check-item|checklist-section-hdr\.sub|refresh-msg|\.sp-|daySparkle/;
 const word = v => /^var\((--text|--muted|--[a-z]+-d)[,)]/.test(v) && !/^var\(--(fill|sand|tan|nicole|lacey)-d/.test(v);
 const fixed = v => colours(v.replace(/var\([^()]*\)/g, '').replace(/\bwhite\b/g, '#fff')).some(x => x[3] > .5);
 const lint = (where, list) => {

@@ -97,7 +97,7 @@
   .cc-card { padding-right: 22px; }
   .cc-menu-btn {
     top: 0; right: 0; width: 44px; height: 44px; padding: 3px 4px 19px 18px; border-radius: 0;
-    background: radial-gradient(circle at 29px 14px, rgba(15,90,106,.14) 10.5px, transparent 11px);
+    background: radial-gradient(circle at 29px 14px, var(--chip) 10.5px, transparent 11px);
   }
   .cc-menu-btn:active { background: radial-gradient(circle at 29px 14px, rgba(15,90,106,.3) 10.5px, transparent 11px); }
   .cc-drag-handle { align-self: stretch; justify-content: center; margin: -8px 0 -8px -9px; padding: 0 6px 0 11px; }

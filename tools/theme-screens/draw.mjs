@@ -1,5 +1,5 @@
 // Draws a screen of the made-up trip at iPhone size, for when no browser is at hand.
-//   node <repo>/tools/theme-screens/draw.mjs <theme> <screen> <out.html> [--empty]
+//   node <repo>/tools/theme-screens/draw.mjs <theme> <screen> <out.html> [--empty] [--width=1300] [--css="extra styles"]
 //   python3 <repo>/tools/theme-screens/draw.py <out.html> <out.png>
 // It is the page's own markup and styles through a print engine, not a screenshot:
 // good for colour, type and balance, not for exact spacing or movement. Say so
@@ -9,8 +9,8 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { open, SCREENS, REPO, EMPTY, FULL, sleep } from './trip.mjs';
 import { Page, sheets, media } from './styles.mjs';
-const [theme, screen = 'day', out = 'screen.html'] = process.argv.slice(2).filter(a => a[0] !== '-'), W = 390, H = 844;
-const day = process.argv.includes('--empty') ? EMPTY : FULL, page = await open(theme, { day }), { d } = page;
+const [theme, screen = 'day', out = 'screen.html'] = process.argv.slice(2).filter(a => a[0] !== '-'), W = +(process.argv.find(a => a.startsWith('--width=')) || '=390').split('=')[1], H = 844;
+const day = process.argv.includes('--empty') ? EMPTY : FULL, page = await open(theme, { day, width: W }), { d } = page;
 if (!(screen in SCREENS)) { console.error('Screens: ' + Object.keys(SCREENS).join(' ')); process.exit(2); }
 if (SCREENS[screen]) { page.run(SCREENS[screen]); await sleep(350); }
 const T = JSON.parse(page.run(`JSON.stringify(THEMES['${theme}'])`)), raw = sheets(d), P = new Page(d, raw, W);

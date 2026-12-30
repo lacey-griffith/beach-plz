@@ -7,7 +7,7 @@
 @media screen and (max-width: 767px) {
   .cv-bar {
     display: flex; gap: 4px; margin: 10px 0; padding: 4px; border-radius: 18px;
-    background: var(--btn-white); box-shadow: 0 3px 9px rgba(15,90,106,.16);
+    background: var(--btn-white); box-shadow: var(--bar-shadow);
     position: relative; z-index: 2; scroll-margin-top: 10px;
   }
   .cv-bar button {
