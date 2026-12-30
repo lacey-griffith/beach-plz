@@ -58,6 +58,24 @@ check('the places added on Dec 29 are pinned as the trip writes them', () => {
     ['Taste and See Bookstore Cafe', '15-2945 Pahoa Village Rd B, Pahoa, HI 96778', 19.4940, -154.9452],
   ]) near(at(n, a), lat, lng);
 });
+check('the west side coffee and bakery stops are pinned', () => {
+  for (const [n, a, lat, lng] of [
+    ['Kalapawai Cafe & Deli', '711 Kamokila Blvd, Kapolei, HI 96707', 21.3319, -158.0836],
+    ['BE.', '1077 Manawai St, Kapolei, HI 96707', 21.3340, -158.0788],
+    ['Aloha Brew Coffee Bar', '91-1129 Kahiuka St, Ewa Beach, HI 96706', 21.3332, -158.0286],
+    ['Aloha Brew', 'Near 91-1129 Kahiuka St, Ewa Beach, HI 96706', 21.3332, -158.0286],
+    ['Hawaii Star Bakery', '94-732 Haʻakoa Pl B, Waipahu, HI 96797', 21.3817, -158.0050],
+    ['Hawaii Star Bakery', '94-732 Haakoa Place, Waipahu, HI 96797', 21.3817, -158.0050],
+    ['Oni Onoz Restaurant & Bakery', '87-1650 Farrington Hwy, Waianae, HI 96792', 21.3948, -158.1595],
+  ]) near(at(n, a), lat, lng);
+});
+check('BE. is known by its address only, so its short name never matches', () => {
+  for (const n of ['BE.', 'Be', 'Beach day']) assert.equal(at(n).why, 'none');
+});
+check('Kalapawai in Kailua is not pinned in Kapolei', () => {
+  assert.equal(at('Kalapawai Cafe & Deli').why, 'none');
+  assert.equal(at('Kalapawai Market', '306 S Kalaheo Ave, Kailua, HI 96734').why, 'unsure');
+});
 check("a bakery with branches is not pinned by its name", () => assert.equal(at("Leonard's Bakery").why, 'none'));
 check('a vague address is not a pin', () => assert.equal(at('Luau', 'Oahu, HI').why, 'unsure'));
 check('no address and no known name is not a pin', () => {

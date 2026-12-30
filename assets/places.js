@@ -4,7 +4,7 @@
 // every phone would send the family's own list to a stranger each time, and a
 // look-up that misses a house number quietly answers with a different building
 // on the same road. So the public places a trip to Hawaii is likely to use are
-// listed here, checked by hand against OpenStreetMap on Dec 28 and 29, 2026,
+// listed here, checked by hand against OpenStreetMap on Dec 28 to 30, 2026,
 // and a place that is not certain gets no pin: it is listed under the map instead.
 //
 // This file is public. Public places only: never where anyone is staying.
@@ -60,6 +60,11 @@
     { names: ['kcc farmers market'], streets: ['4303 diamond head rd'], lat: 21.2701650, lng: -157.8025520 },
     { streets: ['933 kapahulu ave'], lat: 21.2849110, lng: -157.8132820 },   // Leonard's Bakery, Honolulu
     { streets: ['518 holokahana ln'], lat: 21.3226800, lng: -157.8596060 },   // Laʻakea Healing & Apothecary
+    { streets: ['711 kamokila blvd'], lat: 21.3319300, lng: -158.0835700 },   // Kalapawai Cafe, Kapolei
+    { streets: ['1077 manawai st'], lat: 21.3340200, lng: -158.0788300 },   // BE., Kapolei: "be" is too short to match on
+    { names: ['aloha brew', 'aloha brew coffee', 'aloha brew coffee bar'], streets: ['91-1129 kahiuka st'], lat: 21.3332100, lng: -158.0285600 },   // a van beside Geiger Park
+    { names: ['hawaii star bakery'], streets: ['94-732 haakoa pl', '94-732 haakoa pl b'], lat: 21.3817130, lng: -158.0049700 },
+    { names: ['oni onoz', 'oni onoz restaurant and bakery'], streets: ['87-1650 farrington hwy'], lat: 21.3948650, lng: -158.1593630 },
     // Big Island
     { names: ['richardson ocean park', 'richardson beach park'], lat: 19.7355970, lng: -155.0133900 },
     { names: ['liliuokalani gardens'], streets: ['189 lihiwai st'], lat: 19.7264370, lng: -155.0683940 },
