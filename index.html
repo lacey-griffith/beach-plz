@@ -689,22 +689,15 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 }
 
 /* ── PAPEL PICADO ──
-   A string of cut paper flags hangs where the wave was, and everything else is
-   plain card stock with a solid shadow. The shadows are here because the small
-   cards' own are written into their rules, in Ocean's teal. */
-body[data-theme="papel"] { font-synthesis-weight: none; }   /* Ranchers has one weight, and a phone would smear it to make it bold */
+   A string of cut paper flags hangs where the wave was. */
 body[data-theme="papel"] :is(h1, h2, h3, h4, .cv-num, .trip-card-name) { letter-spacing: .015em; }
 body[data-theme="papel"] .wave-bar { height: 25px; background: var(--ocean) url(assets/papel/strip.svg) center top / auto 25px repeat-x; }
 body[data-theme="papel"] .wave-bar svg, body[data-theme="papel"] .hdr::before { display: none; }
-body[data-theme="papel"] :is(.cv-bar, .fold-safety, .ideas-tabs, .ideas-below-hdr, .safety-banner, .trip-card, .login-card) { box-shadow: 0 0 0 1px var(--fill-d), 4px 5px 0 var(--fill-d); }
 body[data-theme="papel"] :is(.fold-stay, .condo-banner) { box-shadow: 0 0 0 2px var(--white), 4px 5px 0 2px var(--fill-d); }   /* blue on blue needs a sticker's white edge */
-body[data-theme="papel"] :is(.cc-card, .cc-note, .cc-meals, .login-opt) { box-shadow: 3px 4px 0 var(--glass-line); }
-body[data-theme="papel"] .ac { border-color: var(--glass-line); box-shadow: 3px 4px 0 var(--glass-line); }
-body[data-theme="papel"].has-active .cal-wrap { box-shadow: 0 0 0 2px var(--active-c), 5px 6px 0 1px var(--fill-d); }
-body[data-theme="papel"] .dm-close { background: var(--sky-l); }
-body[data-theme="papel"] .login-gate { background-repeat: repeat-x, repeat; background-position: center top; }
-body[data-theme="papel"] .trips-home { background-repeat: repeat-x, repeat; background-position: center top; background-size: auto 38px, auto; }
-body[data-theme="papel"] .trips-close-btn { background: var(--white); box-shadow: 0 0 0 1px var(--fill-d), 2px 3px 0 var(--fill-d); }
+body[data-theme="papel"] .ac { border-color: var(--glass-line); box-shadow: var(--card-shadow); }
+body[data-theme="papel"] :is(.login-gate, .trips-home) { background-repeat: repeat-x, repeat; background-position: center top; }
+body[data-theme="papel"] .trips-home { background-size: auto 38px, auto; }
+body[data-theme="papel"] .trips-close-btn { box-shadow: var(--bar-shadow); }
 .ambient-layer-papel { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .p-banners { position: fixed; top: -2px; left: -12px; right: -12px; height: 74px; background: url(assets/papel/banners.svg) center top repeat-x; transform-origin: center top; animation: papelSway 7s ease-in-out infinite; }
 @keyframes papelSway { 0%,100% { transform: skewX(-2deg); } 50% { transform: skewX(2deg); } }
@@ -1670,6 +1663,7 @@ const THEMES = {
       '--home-bg': 'url(assets/papel/banners.svg), linear-gradient(180deg, #ffcf5c, #ffbf3d)',
       // the dimming behind a sheet, and shadows: solid, as at noon
       '--veil': 'rgba(31,26,77,.62)',
+      '--chip': '#e9ecff', '--card-shadow': '3px 4px 0 #8b8fd6', '--bar-shadow': '0 0 0 1px #2b2388, 4px 5px 0 #2b2388',
       '--elev-shadow': '4px 5px 0 #2b2388', '--elev-shadow-soft': '4px 5px 0 #2b2388', '--modal-shadow': '6px 7px 0 #a80f52',
       '--wave': '#ffd23f', '--wave-soft': 'rgba(255,210,63,.35)',
     },
