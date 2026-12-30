@@ -20,6 +20,11 @@ ops = diff(snap(), r => { r.placed.wed3[0] = { ...r.placed.mon1[4] }; r.placed.w
 ok(ops.length === 1 && ops[0].id === 'a' && ops[0].set.day === '2027-03-03', 'one id in two places is one stop, where it was moved to', ops);
 ops = diff(snap(), r => { r.placed.mon1[4].attendees = ['ana', 'ben']; }); ok(ops[0].people_add.join() === 'ben' && !ops[0].people_del && !ops[0].set, 'one more person is only that person', ops);
 
+const stars = snap({ idea_stars: [{ idea: 'hi-a', who: 'ana', on: true }, { idea: 'hi-a', who: 'ben', on: true }, { idea: 'hi-b', who: 'ben', on: false }] });
+ok(JSON.stringify(D.toRecord(stars).starred) === '{"hi-a":{"ana":true,"ben":true},"hi-b":{}}' && diff(stars, () => {}).length === 0, 'stars come and go unchanged');
+ops = diff(stars, r => { delete r.starred['hi-a'].ana; delete r.starred['hi-a'].ben; r.starred['hi-c'] = { ana: true }; });
+ok(JSON.stringify(ops) === '[{"t":"star","id":"hi-a","who":"ana","on":false},{"t":"star","id":"hi-c","who":"ana","on":true}]', 'only your own stars are ever sent', ops);
+
 let rec = D.toRecord(snap({ stops: [stop('x', '2027-03-01', 480), stop('y', '2027-03-01', 480), stop('a', '2027-03-01', 540), stop('b', '2027-03-01', 600)] }));
 ok(at(rec, 'mon1') === 'x@0 a@2 b@4 y@6', 'a clash moves only the one that clashes', at(rec, 'mon1')); ok(rec._shifted.length === 1 && rec._shifted[0].id === 'y', 'and says which');
 rec = D.toRecord(snap({ stops: Array.from({ length: 20 }, (_, i) => stop('s' + i, '2027-03-01', 480 + (i % 15) * 60)) }));

@@ -36,7 +36,10 @@ await q.goto(benLink); await q.reload(); await q.waitForSelector('text=Join as B
 const eve = await phone(b), e = eve.page; await e.goto(benLink); await e.waitForSelector('text=already been used'); ok(true, 'his link does not work for anyone else');
 await e.goto(groupLink); await e.reload(); await e.waitForSelector('text=You’re invited'); await shot(e, '7-group'); await e.fill('#name1', 'Eve'); await e.fill('#email', mail('eve')); await e.fill('#password', 'correct horse'); await e.click('text=Join the trip'); await e.waitForURL('**/index.html'); await settle(e, 1500);
 ok(await e.evaluate(() => document.documentElement.classList.contains('bp-look')), 'Eve can only look');
-ok(!(await e.content()).includes('0000#'), 'and has no door code'); ok(await e.evaluate(() => { const see = f => { const x = document.querySelector(`#condoStays [id$="_${f}"]`); return !!x && x.offsetParent !== null; }; return see('address') && !see('doorCode') && !see('wifi') && !see('wifiPw'); }), 'or empty boxes where it would be'); await shot(e, '8-read-only');
+ok(!(await e.content()).includes('0000#'), 'and has no door code');
+ok(await e.evaluate(() => ['.bar-add', '.ac-star', '.cv-add', '#fab'].every(q => [...document.querySelectorAll(q)].every(x => getComputedStyle(x).display === 'none')) && document.querySelectorAll('.ac-star').length > 0 && !!document.querySelector('.bar-add')), 'no stars to tap, and nothing that adds a plan');
+if (await e.locator('.fold-stay').isVisible()) await e.click('.fold-stay');
+ok(await e.evaluate(() => { const see = f => { const x = document.querySelector(`#condoStays [id$="_${f}"]`); return !!x && x.offsetParent !== null; }; return see('address') && !see('doorCode') && !see('wifi') && !see('wifiPw'); }), 'or empty boxes where it would be'); await shot(e, '8-read-only');
 
 section('Signing out and back in');
 await q.goto(`${BASE}/account.html`); await q.waitForSelector('text=Sign out'); await shot(q, '9-account'); await q.click('text=Sign out'); await q.waitForSelector('#email');

@@ -55,7 +55,7 @@ declare t text;
 begin
   for t in select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
            where n.nspname = 'public' and c.relkind = 'r'
-             and c.relname in ('profiles','trips','trip_members','stops','stop_people','ideas','idea_state',
+             and c.relname in ('profiles','trips','trip_members','stops','stop_people','ideas','idea_state','idea_stars',
                'flights','flight_people','list_items','private_items','stays','stay_secrets','day_notes',
                'chat_messages','photos','page_data')
   loop
@@ -80,7 +80,7 @@ grant usage on schema public  to anon, authenticated;
 grant usage on schema private to authenticated;
 
 -- ── Reading ───────────────────────────────────────────────────────────────
-grant select on public.profiles, public.trips, public.trip_members, public.stops, public.stop_people,
+grant select on public.profiles, public.trips, public.trip_members, public.stops, public.stop_people, public.idea_stars,
   public.ideas, public.idea_state, public.flights, public.flight_people, public.list_items,
   public.private_items, public.stays, public.stay_secrets, public.day_notes, public.chat_messages,
   public.photos, public.page_data to authenticated;
@@ -91,6 +91,7 @@ create policy "people on my trips" on public.trip_members for select to authenti
 -- What was removed stays in its table so it can be brought back. Editing needs
 -- to see it; someone who only looks does not.
 create policy "read" on public.stops         for select to authenticated using (private.can_read(trip_id) and (deleted_at is null or private.can_edit(trip_id)));
+create policy "read" on public.idea_stars    for select to authenticated using (private.can_read(trip_id));
 create policy "read" on public.stop_people   for select to authenticated using (private.can_read(trip_id));
 create policy "read" on public.ideas         for select to authenticated using (private.can_read(trip_id) and (deleted_at is null or private.can_edit(trip_id)));
 create policy "read" on public.idea_state    for select to authenticated using (private.can_read(trip_id) and (deleted_at is null or private.can_edit(trip_id)));
@@ -158,6 +159,13 @@ end $$;
 create policy "take off" on public.stop_people   for delete to authenticated using (private.can_edit(trip_id));
 create policy "take off" on public.flight_people for delete to authenticated using (private.can_edit(trip_id));
 
+-- A star is yours alone to give or take back.
+grant insert (trip_id, idea_id, member_key, starred), update (starred) on public.idea_stars to authenticated;
+create policy "my star" on public.idea_stars for insert to authenticated
+  with check (private.can_edit(trip_id) and member_key = private.my_key(trip_id));
+create policy "change my star" on public.idea_stars for update to authenticated
+  using (private.can_edit(trip_id) and member_key = private.my_key(trip_id)) with check (private.can_edit(trip_id) and member_key = private.my_key(trip_id));
+
 -- A message goes in under the sender's own name, and stays as sent.
 grant insert (trip_id, id, who, body, sent_at) on public.chat_messages to authenticated;
 create policy "say something" on public.chat_messages for insert to authenticated
@@ -223,7 +231,7 @@ begin
     end if;
     insert into private.history (trip_id, tbl, row_id, before, by_user)
     select v_trip, tg_table_name,
-      coalesce(v_row ->> 'id', v_row ->> 'day', concat_ws('/', v_row ->> 'stop_id', v_row ->> 'flight_id', v_row ->> 'member_key', v_row ->> 'key')),
+      coalesce(v_row ->> 'id', v_row ->> 'day', concat_ws('/', v_row ->> 'idea_id', v_row ->> 'stop_id', v_row ->> 'flight_id', v_row ->> 'member_key', v_row ->> 'key')),
       v_old, auth.uid()
     -- The trip itself may be what is being deleted, taking these rows along.
     where exists (select 1 from public.trips t where t.id = v_trip);
@@ -251,7 +259,7 @@ begin
     execute format('create trigger a_stamp before insert or update on public.%I for each row execute function private.stamp()', t);
   end loop;
   foreach t in array array['stops','ideas','idea_state','flights','list_items','stays','stay_secrets','photos','page_data',
-                           'day_notes','chat_messages','stop_people','flight_people','trip_members'] loop
+                           'day_notes','chat_messages','idea_stars','stop_people','flight_people','trip_members'] loop
     execute format('create trigger z_changed after insert or update or delete on public.%I for each row execute function private.changed()', t);
   end loop;
 end $$;

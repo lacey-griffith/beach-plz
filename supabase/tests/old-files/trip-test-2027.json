@@ -260,6 +260,16 @@
    ]
   }
  },
+ "starred": {
+  "hi-luau": {
+   "ana": true,
+   "ben": true
+  },
+  "custom-101": {
+   "ben": true
+  },
+  "hi-pcc": {}
+ },
  "shelved": {
   "custom-101": {
    "span": 4,

@@ -14,7 +14,7 @@ ok(r.find(t => t.slug === 'trip-test-2027').notes.length === 2, 'says what stays
 ok(sql(`select count(*) from private.legacy_files where path like '%test-2027%'`) === '3', 'the old files are kept whole');
 
 section('The check notices losses');
-for (const [q, what] of [[`update public.stops set start_min = start_min + 30 where act_id = 'hi-luau'`, 'a moved stop'], [`delete from public.stop_people where member_key = 'cora'`, 'a missing person'], [`update public.list_items set body = 'x' where id = 'mc1'`, 'a changed item'], [`update public.private_items set checked = not checked where id = 's1'`, 'a changed private item'], [`update public.stay_secrets set door_code = ''`, 'a missing door code'], [`delete from public.chat_messages where body = 'ok'`, 'missing messages'], [`update public.trip_members set phone = null`, 'a missing phone number']]) {
+for (const [q, what] of [[`update public.stops set start_min = start_min + 30 where act_id = 'hi-luau'`, 'a moved stop'], [`delete from public.stop_people where member_key = 'cora'`, 'a missing person'], [`update public.list_items set body = 'x' where id = 'mc1'`, 'a changed item'], [`delete from public.idea_stars where member_key = 'ben' and idea_id = 'hi-luau'`, 'a missing star'], [`insert into public.idea_stars select trip_id, 'hi-pcc', 'cora', true from public.trip_members where key = 'cora'`, 'a star nobody gave'], [`update public.private_items set checked = not checked where id = 's1'`, 'a changed private item'], [`update public.stay_secrets set door_code = ''`, 'a missing door code'], [`delete from public.chat_messages where body = 'ok'`, 'missing messages'], [`update public.trip_members set phone = null`, 'a missing phone number']]) {
   sql(q); ok(check(folder, snaps()).some(t => t.wrong.length), what); load();
 }
 
@@ -56,6 +56,7 @@ section('The way back');
   const files = back(snaps()), f = files['trip-test-2027.json'], file = folder.trips.find(t => t.slug === 'trip-test-2027'), t = tidy(file);
   const a = plain(t.record, t.trip), b = plain(f, t.trip); ok(JSON.stringify(Object.keys(a).sort()) === JSON.stringify(Object.keys(b).sort()), 'the old file has every piece');
   ok(f.trip.days.length === 7 && f.people.length === 3 && f.placed.mon1[5].isStart === false, 'in the shape the old app reads');
+  ok(JSON.stringify(f.starred['hi-luau']) === '{"ana":true,"ben":true}' && f.starred['custom-101'].ben === true, 'stars too', f.starred);
   ok(files['trip-test-2027--private-ana.json'].packing.length === 2, 'private lists too');
 }
 done();

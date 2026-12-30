@@ -133,6 +133,7 @@ export function tidy(file) {
   Object.values(r.placed || {}).forEach(day => Object.values(day || {}).forEach(e => { if (e && e.isStart) [e.who, ...(Array.isArray(e.attendees) ? e.attendees : [])].forEach(k => named.add(k)); }));
   r.flights.forEach(f => (Array.isArray(f.who) ? f.who : []).forEach(k => named.add(k)));
   (r.chat || []).forEach(c => named.add(c && c.who));
+  Object.values(isObj(r.starred) ? r.starred : {}).forEach(by => Object.keys(isObj(by) ? by : {}).forEach(k => { if (by[k] === true) named.add(k); }));
   file.own.forEach(o => named.add(o.key));
   Object.keys(r.personalLists || {}).forEach(k => named.add(k));
   named.forEach(k => { if (KEY.test(k || '') && !people.has(k)) people.set(k, { id: k, name: k[0].toUpperCase() + k.slice(1), off: true }); });
@@ -176,6 +177,7 @@ export function count(file) {
   const own = file.own.reduce((t, o) => t + n(o.record.items) + n(o.record.souvenirs) + n(o.record.packing), 0);
   return { stops: vals(r.placed).reduce((t, d) => t + vals(d).filter(e => e && e.isStart).length, 0), ideas: n(r.customActs), flights: n(r.flights), 'private items': own,
     'list items': n(r.masterChecklist) + vals(r.takeWith).reduce((t, d) => t + n(d), 0) + vals(r.meals).reduce((t, d) => t + vals(d).reduce((u, m) => u + n(m && m.items), 0), 0),
+    stars: vals(r.starred).reduce((t, by) => t + vals(by).filter(v => v === true).length, 0),
     messages: new Set((r.chat || []).map(c => `${c && c.who}|${c && c.ts}|${c && c.text}`)).size };
 }
 
@@ -212,7 +214,7 @@ export function toSql(folder, admin = 'lacey') {
       start_date: lit(trip.start_date), end_date: lit(trip.end_date), acts_key: lit(m.actsKey || null), day_ids: trip.day_ids ? jlit(trip.day_ids) : 'null', extra: jlit(extra) };
     out.push(`insert into public.trips (slug, ${Object.keys(cols).join(', ')}) values (${lit(file.slug)}, ${Object.values(cols).join(', ')})
       on conflict (slug) do update set ${Object.keys(cols).map(c => `${c} = excluded.${c}`).join(', ')};`);
-    ['photos', 'stop_people', 'stops', 'ideas', 'idea_state', 'flight_people', 'flights', 'list_items', 'private_items', 'stays', 'stay_secrets', 'day_notes', 'chat_messages', 'page_data'].forEach(t => out.push(`delete from public.${t} where trip_id = ${T};`));
+    ['photos', 'idea_stars', 'stop_people', 'stops', 'ideas', 'idea_state', 'flight_people', 'flights', 'list_items', 'private_items', 'stays', 'stay_secrets', 'day_notes', 'chat_messages', 'page_data'].forEach(t => out.push(`delete from public.${t} where trip_id = ${T};`));
     let n = 0;
     people.forEach((p, k) => {
       const phone = /^[0-9+(). -]{7,24}$/.test(p.phone || '') ? p.phone : null, color = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(p.color || '') ? p.color : null;
@@ -256,6 +258,7 @@ export function plain(rec, trip) {
   (rec.customActs || []).forEach(a => put(`idea ${a.id}`, strip({ ...a, url: D.linkToSave(a.url), e: a.e, cost: Number(a.cost) || 0, isCustom: true, n: a.n, dur: Number(a.dur) || 2, type: a.type || 'custom' })));
   put('hidden ideas', [...(rec.hiddenBase || [])].sort());
   ['enrichment', 'ratings', 'shelved'].forEach(k => Object.entries(rec[k] || {}).forEach(([id, v]) => put(`${k} ${id}`, deep(v))));
+  Object.entries(rec.starred || {}).forEach(([id, by]) => Object.keys(isObj(by) ? by : {}).forEach(k => { if (by[k] === true) put(`star ${id} ${k}`, true); }));
   const list = (name, arr, f) => { (arr || []).forEach((x, i) => put(`${name} ${x.id}`, f(x))); put(`${name} order`, (arr || []).map(x => x.id)); };
   list('shopping', rec.masterChecklist, x => strip({ ...x, text: D.cleanItem(x.text), column: x.column || 'all', checked: !!x.checked, section: s(x.section).replace(/"/g, '\u201d') }));
   Object.keys(rec.takeWith || {}).forEach(d => { if (rec.takeWith[d].length) list(`take with ${D.dayIso(d, trip) || d}`, rec.takeWith[d], x => strip({ ...x, done: !!x.done })); });
@@ -266,7 +269,7 @@ export function plain(rec, trip) {
   (rec.chat || []).forEach((x, i) => put(`chat ${x.ts} ${x.who} ${c(x.text)}`, 1));
   return o;
 }
-const BASIC = ['trip', 'people', 'members', 'placed', 'customActs', 'hiddenBase', 'enrichment', 'ratings', 'shelved', 'masterChecklist', 'takeWith', 'meals', 'condoInfo', 'dayNotes', 'flights', 'chat', 'inviteToken', 'inviteEnabled', 'tokenVersion', 'personalLists'];
+const BASIC = ['trip', 'people', 'members', 'placed', 'customActs', 'hiddenBase', 'enrichment', 'ratings', 'shelved', 'starred', 'masterChecklist', 'takeWith', 'meals', 'condoInfo', 'dayNotes', 'flights', 'chat', 'inviteToken', 'inviteEnabled', 'tokenVersion', 'personalLists'];
 
 export function check(folder, snaps) {
   const report = [];
@@ -290,7 +293,7 @@ export function check(folder, snaps) {
     const raw = count(file), out = n => lost.filter(l => n.includes(l)).length, S = got.snap, sum = Object.values(got.own || {}).reduce((t, a) => t + a.length, 0);
     lost.filter(l => l.startsWith('private lists')).forEach(l => wrong.push(`${l}: nobody on the trip has that name`));
     const shared = Object.entries(own).reduce((t, [k, v]) => t + (file.own.some(o => o.key === k && Array.isArray(o.record.packing)) ? 0 : (v.packing || []).length), 0);
-    [['stops', S.stops.length, out(['stop'])], ['ideas', S.ideas.length, out(['idea'])], ['flights', S.flights.length, 0], ['list items', S.list_items.length, out(['mc', 'tw', 'mi'])], ['messages', S.chat.length, 0], ['private items', sum - shared, 0]]
+    [['stops', S.stops.length, out(['stop'])], ['ideas', S.ideas.length, out(['idea'])], ['flights', S.flights.length, 0], ['list items', S.list_items.length, out(['mc', 'tw', 'mi'])], ['stars', (S.idea_stars || []).filter(x => x.on).length, 0], ['messages', S.chat.length, 0], ['private items', sum - shared, 0]]
       .forEach(([k, there, gone]) => { if (raw[k] !== there + gone) wrong.push(`${k}: ${raw[k]} in the file, ${there} in the copy${gone ? `, ${gone} left out on purpose` : ''}`); });
     Object.keys(record).forEach(k => { if (!BASIC.includes(k) && k[0] !== '_' && !M.deepEqual(JSON.parse(JSON.stringify(record[k])), (got.snap.page_data || {})[k])) wrong.push(`${k}: differs`); });
     let mine = 0;

@@ -333,7 +333,7 @@
     document.documentElement.classList.toggle('bp-crew', r === 'crew' || r === 'read_only');
   }
   const css = document.createElement('style');
-  css.textContent = '.bp-crew [onclick="openTripSettings()"]{display:none!important}.bp-look .st-chip:has([id$="_doorCode"]),.bp-look .st-chip:has([id$="_wifi"]),.bp-look .st-chip:has([id$="_wifiPw"]),.bp-look [data-drop-stay],.bp-look [data-add-link],.bp-look .jelly-add-all,.bp-look .ac-add,.bp-look .ac-del,.bp-look #fab,.bp-look .cc-add,.bp-look .tw-add,.bp-look .dinner-add,.bp-look #condoAddStay{display:none!important}.bp-look .cb-stay textarea{pointer-events:none}';
+  css.textContent = '.bp-crew [onclick="openTripSettings()"]{display:none!important}.bp-look .st-chip:has([id$="_doorCode"]),.bp-look .st-chip:has([id$="_wifi"]),.bp-look .st-chip:has([id$="_wifiPw"]),.bp-look [data-drop-stay],.bp-look [data-add-link],.bp-look .jelly-add-all,.bp-look .ac-star,.bp-look .tmap-star,.bp-look .bar-add,.bp-look .cv-add,.bp-look .ac-add,.bp-look .ac-del,.bp-look #fab,.bp-look .cc-add,.bp-look .tw-add,.bp-look .dinner-add,.bp-look #condoAddStay{display:none!important}.bp-look .cb-stay textarea{pointer-events:none}.bp-look .bar{grid-template-columns:repeat(3,1fr)}';
   document.head.appendChild(css);
   dress();
   document.addEventListener('DOMContentLoaded', () => {

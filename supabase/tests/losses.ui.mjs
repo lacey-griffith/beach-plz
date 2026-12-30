@@ -33,6 +33,13 @@ ok(!(await c.evaluate(() => state.condoInfo.pinLat)) && (await truth()).stays.fi
 await a.evaluate(() => { state.shelved['hi-pcc'] = { span: 3, who: 'ana', attendees: ['ana'], from: 'mon1', fromSlot: 2, meal: 'lunch', earlier: [{ span: 2, who: 'ben', attendees: ['ben'], from: 'tue2', fromSlot: 4 }] }; return saveBin(); }); await saved(a); await sync(c);
 ok(await c.evaluate(() => { const s = shelfSetsIn(state.shelved, 'hi-pcc'); return s.length === 2 && s[0].meal === 'lunch' && s[1].who === 'ben'; }), 'both sets of an idea taken off two days arrive'); await a.evaluate(() => { delete state.shelved['hi-pcc']; return saveBin(); }); await saved(a);
 
+section('Stars');
+await sync(a); await sync(c);
+await Promise.all([a.evaluate(() => { setStar('hi-luau', true); return saveBin(); }), c.evaluate(() => { setStar('hi-luau', true); setStar('hi-pcc', true); return saveBin(); })]); await saved(a); await saved(c); await sync(a); await sync(c);
+ok(await a.evaluate(() => starredBy('hi-luau').join()) === 'ana,ben' && await c.evaluate(() => starredBy('hi-luau').join()) === 'ben,ana' && await a.evaluate(() => starredBy('hi-pcc').join()) === 'ben', 'two people star the same idea at once: both stars, on both phones', await a.evaluate(() => state.starred));
+await Promise.all([a.evaluate(() => { setStar('hi-pcc', true); return saveBin(); }), c.evaluate(() => { setStar('hi-pcc', false); return saveBin(); })]); await saved(a); await saved(c); await sync(a); await sync(c);
+ok(await a.evaluate(() => starredBy('hi-pcc').join()) === 'ana' && await c.evaluate(() => starredBy('hi-pcc').join()) === 'ana', 'one taken off while another goes on: each keeps their own', await c.evaluate(() => state.starred));
+
 section('Two people, one time');
 await send(a, [...(await truth()).stops.filter(s => s.day === '2027-03-04').map(s => ({ t: 'stop', id: s.id, del: true })), stop('t9', 'custom-t9', '2027-03-04', 540), stop('t10', 'custom-t10', '2027-03-04', 600), stop('t11', 'custom-t11', '2027-03-04', 660)]); await sync(a); await sync(c);
 await a.evaluate(() => { state.customActs.push({ id: 'custom-a8', name: 'Ana early', e: '', type: 'custom', dur: 2, cost: 0, cl: [], n: '', isCustom: true }); placeAct('thu4', 0, 'custom-a8'); return saveBin(); }); await saved(a);

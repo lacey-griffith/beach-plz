@@ -190,6 +190,11 @@
       if (s.set_aside) rec.shelved[s.id] = cleanDeep(s.set_aside);
     });
 
+    // Kept when nobody has it starred any more, as the planner does: a missing
+    // idea would read as one this phone had never heard of.
+    rec.starred = {};
+    (snap.idea_stars || []).forEach(s => { const by = rec.starred[s.idea] || (rec.starred[s.idea] = {}); if (s.on) by[s.who] = true; });
+
     rec.meals = {}; days.forEach(d => { rec.meals[d.id] = {}; MEALS.forEach(m => { rec.meals[d.id][m] = { items: [] }; }); });
     rec.takeWith = {}; rec.masterChecklist = [];
     (snap.list_items || []).forEach(it => {
@@ -414,6 +419,12 @@
     });
     state.forEach((set, k) => ops.push({ t: 'idea_state', id: k, set }));
 
+    // Stars. Each person's is their own, so only theirs is ever sent.
+    if (isObj(sent.starred)) Object.keys(sent.starred).forEach(k => {
+      const b = (base.starred || {})[k] || {}, n = isObj(sent.starred[k]) ? sent.starred[k] : {};
+      if (KEY_OK.test(k)) new Set([...Object.keys(b), ...Object.keys(n)]).forEach(who => { if (KEY_OK.test(who) && (!me || who === me) && (b[who] === true) !== (n[who] === true)) ops.push({ t: 'star', id: k, who, on: n[who] === true }); });
+    });
+
     // Shared lists, all three kinds together: an item can only be in one.
     const flat = rec => {
       const out = [];
@@ -521,7 +532,7 @@
     return op;
   }
   const goodLink = u => (u.length <= 2000 && /^https?:\/\/[^\s"'<>`]+$/i.test(u) ? u : '');
-  const HANDLED = ['trip', 'people', 'members', 'placed', 'customActs', 'hiddenBase', 'enrichment', 'ratings', 'shelved', 'masterChecklist', 'takeWith', 'meals', 'condoInfo', 'dayNotes', 'flights', 'chat',
+  const HANDLED = ['trip', 'people', 'members', 'placed', 'customActs', 'hiddenBase', 'enrichment', 'ratings', 'shelved', 'starred', 'masterChecklist', 'takeWith', 'meals', 'condoInfo', 'dayNotes', 'flights', 'chat',
     'inviteToken', 'inviteEnabled', 'tokenVersion', 'personalLists', 'condo'];
   // Dates this very save is changing decide what its days mean.
   function tripAfter(trip, meta) {

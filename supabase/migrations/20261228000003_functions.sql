@@ -49,6 +49,8 @@ begin
                          or exists (select 1 from public.stops s where s.trip_id = p_trip and s.act_id = i.id and s.deleted_at is null))), '[]'),
     'idea_state', coalesce((select jsonb_agg(to_jsonb(i) - 'trip_id' - 'created_by' - 'updated_by' - 'created_at' - 'updated_at' - 'deleted_at' order by i.id)
                        from public.idea_state i where i.trip_id = p_trip and i.deleted_at is null), '[]'),
+    'idea_stars', coalesce((select jsonb_agg(jsonb_build_object('idea', s.idea_id, 'who', s.member_key, 'on', s.starred) order by s.idea_id, s.member_key)
+                       from public.idea_stars s where s.trip_id = p_trip), '[]'),
     'flights', coalesce((select jsonb_agg(to_jsonb(f) - 'trip_id' - 'created_by' - 'updated_by' - 'created_at' - 'updated_at' - 'deleted_at'
                           || jsonb_build_object('people', coalesce((select jsonb_agg(p.member_key order by p.position, p.member_key)
                                from public.flight_people p where p.trip_id = p_trip and p.flight_id = f.id), '[]'))
@@ -255,6 +257,11 @@ begin
     when 'note' then
       insert into public.day_notes as n (trip_id, day, body) values (p_trip, v_id::date, coalesce(op ->> 'text', ''))
       on conflict (trip_id, day) do update set body = private.both_texts(op ->> 'base', n.body, excluded.body);
+      return;
+    when 'star' then
+      insert into public.idea_stars as s (trip_id, idea_id, member_key, starred)
+      values (p_trip, v_id, coalesce(op ->> 'who', private.my_key(p_trip)), coalesce((op ->> 'on')::boolean, true))
+      on conflict (trip_id, idea_id, member_key) do update set starred = excluded.starred;
       return;
     when 'chat' then
       insert into public.chat_messages (trip_id, id, who, body, sent_at)

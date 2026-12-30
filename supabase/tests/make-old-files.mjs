@@ -19,6 +19,7 @@ w('trip-test-2027.json', {
   customActs: [{ id: 'custom-100', e: '', name: 'Pier walk', type: 'custom', dur: 2, cost: 3.5, cl: ['tue'], n: 'Custom activity', createdBy: 'ben', isCustom: true, addr: '2 Example Way', url: 'https://example.com/a?b=c&d=e', lat: 21.1, lng: -157.2 }, { id: 'custom-101', e: '🎣', name: 'Fishing <3', type: 'custom', dur: 4, cost: 0, cl: [], n: '', createdBy: 'ana', isCustom: true }],
   hiddenBase: ['hi-pcc'], enrichment: { 'custom-100': { menuUrl: null, hours: ['Mo-Fr 9-5'], tips: [{ label: 'Parking', snippet: '…free' }], driveMinutes: 12, fetchedAt: 1 } },
   ratings: { 'hi-luau': { checked: '2026-12-28', sites: [{ site: 'Example', score: 4.5, outOf: 5, count: 120 }] } },
+  starred: { 'hi-luau': { ana: true, ben: true }, 'custom-101': { ben: true }, 'hi-pcc': {} },
   shelved: { 'custom-101': { span: 4, who: 'ana', attendees: ['ana', 'ben'], from: 'mon1', fromSlot: 20, meal: 'lunch' } },
   condoInfo: { address: '1 Example Way', doorCode: '0000#', wifi: 'example-net', wifiPw: 'example pw', checkIn: '4 PM', checkOut: '', notes: 'Gate 9999', lat: 21.5, lng: -158, name: 'House', stayCount: 2, name_2: 'Second place', address_2: '3 Example Way', wifi_2: 'net-2', link_2: 'https://example.com/listing/1?x=%20y' },
   chat: [{ who: 'ana', text: 'hi & bye', ts: 1700000001000 }, { who: 'ben', text: 'ok', ts: 1700000002000 }, { who: 'ben', text: 'ok', ts: 1700000003000 }],

@@ -191,6 +191,17 @@ section('Bad values');
   ok(r.slice(0, bad.length).every(x => !x.ok), 'each is refused', r); ok(r.at(-1).ok, 'and does not take the good one down with it');
   ok(!(await rpc(ben, 'trip_snapshot', { p_trip: 'not-a-uuid' })).ok, 'a nonsense trip id is refused');
 }
+section('Stars');
+{
+  const T = await crewTrip(), star = (id, who, on = true) => ({ t: 'star', id, who, on }), stars = async w => JSON.stringify((await rpc(w, 'trip_snapshot', { p_trip: T.id })).data.idea_stars.map(s => `${s.idea} ${s.who} ${s.on}`));
+  const both = await Promise.all([apply(T.ana, T.id, [star('hi-a', 'ana')]), apply(T.ben, T.id, [star('hi-a', 'ben'), star('hi-b')])]);
+  ok(both.flat().every(r => r.ok) && await stars(T.cora) === '["hi-a ana true","hi-a ben true","hi-b ben true"]', 'two people starring at once both count, and everyone sees them', await stars(T.cora));
+  ok(!(await apply(T.ben, T.id, [star('hi-a', 'ana', false)]))[0].ok && !(await apply(T.ben, T.id, [star('hi-c', 'cora')]))[0].ok, 'nobody stars for someone else, or takes theirs off');
+  await rest(T.ben, `idea_stars?trip_id=eq.${T.id}&member_key=eq.ana`, { method: 'PATCH', body: { starred: false } }); ok((await stars(T.ana)).includes('hi-a ana true'), 'not at the data API either');
+  ok(!(await apply(T.cora, T.id, [star('hi-a', 'cora')]))[0].ok, 'Read Only looks');
+  await apply(T.ben, T.id, [star('hi-b', 'ben', false)]); ok((await stars(T.ana)).includes('hi-b ben false'), 'a star taken off is known to be off');
+}
+
 section('One seat, several people');
 {
   const S = await crewTrip(), link = () => sql(`select private.first_invite('${S.slug}', 'dev')`), mine = async w => (await rpc(w, 'my_private_items', { p_trip: S.id })).data.map(i => i.body).sort().join();

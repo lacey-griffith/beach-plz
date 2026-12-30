@@ -163,6 +163,19 @@ create table public.idea_state (
   primary key (trip_id, id)
 );
 
+-- Who starred which idea: built-in ideas too, so no reference to ideas. A star
+-- that is taken off stays as a row that says so. Without it, another phone could
+-- not tell "taken off" from "never heard of", and would keep or drop the wrong one.
+create table public.idea_stars (
+  trip_id     uuid not null,
+  idea_id     public.row_key not null,
+  member_key  public.row_key not null,
+  starred     boolean not null default true,
+  primary key (trip_id, idea_id, member_key),
+  foreign key (trip_id, member_key) references public.trip_members (trip_id, key) on delete cascade
+);
+create index idea_stars_member on public.idea_stars (trip_id, member_key);
+
 create table public.flights (
   trip_id     uuid not null references public.trips (id) on delete cascade,
   id          public.row_key not null,
