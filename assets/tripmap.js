@@ -9,9 +9,9 @@
 // one not yet counted, so neighbours sit together in the list.
 //
 // The planner hands over plain data (BeachMap.setup, at the end of index.html)
-// and this file only reads it. It can change two things, both through the
-// planner: where the stay is marked (host.placeStay), and which day an idea is
-// on (host.addToDay).
+// and this file only reads it. It can change three things, all through the
+// planner: where the stay is marked (host.placeStay), which day an idea is on
+// (host.addToDay), and whether the person using it has starred it (host.star).
 //
 // What leaves the phone: the background is pictures from OpenStreetMap, so its
 // server sees the phone's internet address, this site's address, and which part
@@ -453,6 +453,7 @@
     const b = el(it.pinned ? 'button' : 'div', 'tmap-row'), words = el('span', 'tmap-words');
     words.appendChild(el('b', '', it.name));
     words.appendChild(el('span', '', isPlanned(it) ? it.on.map(whenLine).join('; ') : 'Idea'));
+    if (it.starredBy) words.appendChild(el('span', 'tmap-starred', it.starredBy));
     if (!it.pinned) words.appendChild(el('span', 'tmap-why', `Not on the map: ${WHY[it.why] || WHY.unsure}`));
     b.append(mark(it), words);
     if (far !== undefined) b.appendChild(el('span', 'tmap-far', miles(far)));
@@ -504,7 +505,9 @@
       b.setAttribute('aria-label', full ? 'Show the map' : 'Make the list bigger');
       b.addEventListener('click', () => setPos(pos === 'half' ? 'up' : 'half'));
     }
-    els.head.append(title, b);
+    els.head.append(title);
+    if (it && !it.stay && !adding) els.head.append(starButton(it));
+    els.head.append(b);
 
     els.aim.hidden = !spot;
     if (spot) els.body.append(placeCard(spot));
@@ -566,6 +569,16 @@
     box.appendChild(say);
     return box;
   }
+  // Your own star on an idea, beside its name.
+  function starButton(it) {
+    const b = el('button', 'tmap-x small tmap-star');
+    b.innerHTML = host.starIcon(it.starredByMe);
+    b.dataset.act = 'star';
+    b.setAttribute('aria-pressed', String(it.starredByMe));
+    b.setAttribute('aria-label', `Star ${it.name}`);
+    b.addEventListener('click', () => host.star(it.id, !it.starredByMe));
+    return b;
+  }
   function card(it) {
     const box = el('div', 'tmap-card');
     if (it.stay) box.appendChild(el('p', 'tmap-when', 'Where you\'re staying'));
@@ -623,6 +636,7 @@
     const line = el('p', 'tmap-facts');
     line.append(...facts);
     out.push(line);
+    if (it.starredBy) out.push(el('p', 'tmap-starred', it.starredBy));
     if (it.note) out.push(el('p', 'tmap-info', it.note));
     return out;
   }

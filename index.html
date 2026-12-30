@@ -211,6 +211,19 @@ body {
 .ac-rate-score .pr-own { font-weight: 600; color: var(--muted); }
 .ac-rate-n { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
 .ac-rate-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--sand-d); color: var(--muted); font-size: 11px; line-height: 1.35; }
+/* A star of your own on an idea. Pink and in a ring, with names in words, so it
+   is never taken for the gold review score. */
+.ac-star { width: 34px; height: 34px; padding: 0; border-radius: 999px; background: #fffdf7; color: #964261; border: 1.5px solid var(--sand-d); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
+.ac-star[aria-pressed="true"] { background: #f8e6ec; border-color: #c96f8a; }
+.ac-star:focus-visible, .ideas-tabs button:focus-visible { outline: 3px solid var(--ocean-d); outline-offset: 2px; }
+.pst { background: #f8e6ec; color: #964261; white-space: normal; }
+/* In the narrow side list the star sits beside the name, so the rest of the card keeps its width. */
+.sidebar .ac { position: relative; }
+.sidebar .ac-star { position: absolute; left: 7px; top: 7px; width: 28px; height: 28px; border-color: transparent; background: none; }
+.sidebar .ac-star + .ac-left .ac-name { padding-left: 24px; }
+.ideas-tabs { display: flex; gap: 4px; margin: 0 0 10px; padding: 4px; border-radius: 18px; background: var(--btn-white); box-shadow: 0 3px 9px rgba(15,90,106,.16); }
+.ideas-tabs button { flex: 1; min-height: 44px; border: 0; border-radius: 14px; background: none; cursor: pointer; font-family: inherit; font-size: 15px; font-weight: 800; color: var(--ocean-d); -webkit-tap-highlight-color: transparent; }
+.ideas-tabs button[aria-pressed="true"] { background: var(--ocean); color: #fff; }
 .ac-add { width: 34px; height: 34px; border-radius: 999px; background: var(--teal); color: #fff; border: none; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: background .12s; }
 .ac-add:hover { background: var(--teal-hover); }
 .hidden-ideas { margin-top: 12px; }
@@ -895,6 +908,9 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   .ideas-below .ac-del { display: none; }
   /* On the left, clear of the floating + at the right edge of the screen. */
   .ideas-below .ac-add { width: 44px; height: 44px; font-size: 22px; order: -1; margin-right: 12px; }
+  .ideas-below .ac-star, .sheet .ac-star { width: 44px; height: 44px; order: 1; }
+  .sheet .ac-star { order: 0; }
+  .sheet .ac { gap: 6px; }
   .checklist-outer { margin-top: 8px; }
   .drag-hint { display: none; }
   .hdr { padding: 7px 12px; gap: 6px; }
@@ -1329,6 +1345,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       <div class="ideas-side-hdr"><h2>Activities</h2><button type="button" class="map-btn" onclick="BeachMap.open()" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button></div>
       <div class="ftabs" id="ftabs">
         <div class="ftab on" data-f="all">All</div>
+        <div class="ftab" data-f="starred">Starred</div>
         <div class="ftab" data-f="custom">Custom</div>
         <div class="ftab" data-f="hidden" title="Removed activities">Hidden</div>
       </div>
@@ -1355,6 +1372,10 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       <h3 id="ideasBelowTitle">Ideas</h3>
       <span class="ideas-below-day" id="ideasBelowDay"></span>
       <button type="button" class="map-btn" onclick="BeachMap.open()" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button>
+    </div>
+    <div class="ideas-tabs" role="group" aria-label="Which ideas to show">
+      <button type="button" id="ideasTabAll" aria-pressed="true" onclick="showStarredIdeas(false)">All</button>
+      <button type="button" id="ideasTabStarred" aria-pressed="false" onclick="showStarredIdeas(true)">Starred</button>
     </div>
     <div id="ideasBelowList"></div>
     <button type="button" class="ideas-below-more" id="ideasBelowMore" hidden></button>
@@ -1921,6 +1942,11 @@ let state = {
   // list, so putting it on a day again brings its settings with it.
   // { [actId]: { span, who, attendees, from, fromSlot, ...meal/drive/override } }
   shelved: {},
+  // Who has starred which idea. Kept apart from the idea and its days, so it
+  // stays when the idea goes on a day and comes back. One entry per person, so
+  // two people starring at once never undo each other.
+  // { [actId]: { [personId]: true } }
+  starred: {},
   takeWith: {}, // { [dayId]: [{id, text, done}] } — what to grab before heading out that day
 };
 let ui = {
@@ -2364,13 +2390,13 @@ let _unsaved = false;      // a change has not reached the server yet
 let _writeGen = 0;         // counts our completed writes; a read begun before one is stale
 let _renderPending = false;
 
-const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved'];
+const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred'];
 function plannerFields() {
-  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved };
+  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved, starred: state.starred };
 }
 function setPlannerFields(f) {
   // `trip` is not here on purpose: it is read from this device's trip list.
-  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved']
+  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred']
     .forEach(k => { if (f[k] !== undefined) state[k] = f[k]; });
 }
 function withoutPlannerKeys(rec) {
@@ -2686,6 +2712,7 @@ function applyRecordToState(record) {
   if (record.masterChecklist) state.masterChecklist = migrateBuyThere(record.masterChecklist);
   if (record.takeWith) state.takeWith = record.takeWith;
   if (record.shelved && typeof record.shelved === 'object' && !Array.isArray(record.shelved)) state.shelved = record.shelved;
+  if (record.starred && typeof record.starred === 'object' && !Array.isArray(record.starred)) state.starred = record.starred;
   if (record.ratings && typeof record.ratings === 'object') state.ratings = record.ratings;
   if (record.dayNotes) {
     // Don't blow away what someone is typing right now: the poll runs every
@@ -3157,6 +3184,75 @@ function ratingDetailHtml(actId) {
   return `<div class="ac-rate" hidden>${rows}<div class="ac-rate-foot">${how}${checked ? `Checked ${checked}.` : ''}</div></div>`;
 }
 
+// ── STARRING AN IDEA ──────────────────────────────────────────────
+// Everyone has their own star and sees who else starred what. A star is on or
+// off for one person only: nobody can take off somebody else's.
+function starredBy(actId) {
+  const by = state.starred && state.starred[actId];
+  if (!by || typeof by !== 'object') return [];
+  const ids = state.people.map(p => p.id).filter(id => by[id] === true);
+  return ids.includes(ui.currentWho) ? [ui.currentWho, ...ids.filter(id => id !== ui.currentWho)] : ids;
+}
+function isStarredByMe(actId) { return !!ui.currentWho && starredBy(actId)[0] === ui.currentWho; }
+function starredByText(actId) {
+  const names = starredBy(actId).map(id => (id === ui.currentWho ? 'you' : personName(id)));
+  if (!names.length) return '';
+  if (names.length > 3) return `Starred by ${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  return `Starred by ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}`;
+}
+function starIconHtml(on) {
+  return `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.4l2.65 5.4 5.95.85-4.3 4.2 1 5.9L12 16.95l-5.3 2.8 1-5.9-4.3-4.2 5.95-.85z"/></svg>`;
+}
+// Your own star already shows it, so the words are for when others did too.
+function starPillHtml(actId) {
+  return starredBy(actId).some(id => id !== ui.currentWho) ? `<span class="pill pst">${escHtml(starredByText(actId))}</span>` : '';
+}
+function setStar(actId, on) {
+  if (!getAct(actId)) return;
+  // A star belongs to someone, so the app has to know who is holding the phone.
+  if (!personById(ui.currentWho)) {
+    BeachMap.close();
+    renderLoginGate();
+    document.getElementById('loginGate').style.display = 'flex';
+    return;
+  }
+  if (!state.starred || typeof state.starred !== 'object' || Array.isArray(state.starred)) state.starred = {};
+  // The idea's entry stays when its last star goes: removing it would read as a
+  // deletion, and lose out to somebody else's star saved at the same moment.
+  const by = { ...(state.starred[actId] || {}) };
+  if (on) by[ui.currentWho] = true; else delete by[ui.currentWho];
+  state.starred[actId] = by;
+  paintStar(actId);
+  BeachMap.refresh();
+  saveBin();
+}
+// Changes the star where it is. Redrawing the list would sort the idea to the
+// top at once, out from under the finger; it moves there the next time.
+function paintStar(actId) {
+  document.querySelectorAll('.ac').forEach(card => {
+    if (card.dataset.idea !== actId) return;
+    const b = card.querySelector('.ac-star'), on = isStarredByMe(actId);
+    if (b) { b.setAttribute('aria-pressed', String(on)); b.innerHTML = starIconHtml(on); }
+    card.querySelector('.pst')?.remove();
+    card.querySelector('.ac-meta')?.insertAdjacentHTML('beforeend', starPillHtml(actId));
+  });
+  syncIdeasTabs();
+}
+// Starred ideas still waiting for a day come first, most stars at the top.
+function starRank(a) { return daysWithAct(a.id).length ? 0 : starredBy(a.id).length; }
+function starredFirst(acts) {
+  return acts.map((a, i) => ({ a, i, n: starRank(a) })).sort((x, y) => y.n - x.n || x.i - y.i).map(x => x.a);
+}
+function showStarredIdeas(on) { ui.starredOnly = on; renderIdeasBelow(); }
+function syncIdeasTabs() {
+  const acts = allActs(), all = document.getElementById('ideasTabAll'), starred = document.getElementById('ideasTabStarred');
+  if (!all || !starred) return;
+  all.textContent = `All ${acts.length}`;
+  starred.textContent = `Starred ${acts.filter(a => starredBy(a.id).length).length}`;
+  all.setAttribute('aria-pressed', String(!ui.starredOnly));
+  starred.setAttribute('aria-pressed', String(!!ui.starredOnly));
+}
+
 function buildActCard(a, forSheet = false, opts = {}) {
   const used = isUsed(a.id);
   const closed = isClosed(a.id, ui.curDay);
@@ -3166,21 +3262,27 @@ function buildActCard(a, forSheet = false, opts = {}) {
   const dur = kept && Number(kept.span) >= 1 ? Math.round(Number(kept.span)) : a.dur;
   const div = document.createElement('div');
   div.className = `ac${a.isCustom ? ' custom-card' : ''}${used ? ' used' : ''}`;
+  div.dataset.idea = a.id;
+  const mine = isStarredByMe(a.id);
   const cp = a.cost === 0 ? `<span class="pill pf">Free</span>` : `<span class="pill pc">~$${a.cost}/p</span>`;
   const closedText = closed
     ? `<div class="ac-closed">⚠ Closed ${DAYS.find(d=>d.id===ui.curDay)?.name}</div>`
     : a.cl?.length ? `<div class="ac-closed">⚠ Closed: ${closedDayNames(a.cl)}</div>` : '';
   const badge = a.isCustom ? `<span class="pill" style="background:var(--mint-l);color:var(--ocean-d)">${personName(a.createdBy)}</span>` : '';
   div.innerHTML = `
+    <button type="button" class="ac-star" aria-pressed="${mine}" aria-label="${escAttr(`Star ${name}`)}">${starIconHtml(mine)}</button>
     <div class="ac-left">
       <div class="ac-name">${name}</div>
-      <div class="ac-meta">${cp}<span class="pill pt">~${dur*30}min</span>${ratingPillHtml(a.id)}${badge}${ideaStatusHtml(a.id)}</div>
+      <div class="ac-meta">${cp}<span class="pill pt">~${dur*30}min</span>${ratingPillHtml(a.id)}${badge}${ideaStatusHtml(a.id)}${starPillHtml(a.id)}</div>
       ${closedText}
       ${ratingDetailHtml(a.id)}
     </div>
     ${!used && !closed ? `<button class="ac-add" data-aid="${a.id}" title="Add — or drag onto the calendar">＋</button>` : ''}
     <button class="ac-del" data-del="${a.id}" title="${a.isCustom ? 'Delete' : 'Remove from list'}">✕</button>
   `;
+  const star = div.querySelector('.ac-star');
+  star.addEventListener('click', e => { e.stopPropagation(); setStar(a.id, !isStarredByMe(a.id)); });
+  star.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });   // a tap, not the start of a drag
   // The star rating opens each site's own score, inside the card.
   const ratePill = div.querySelector('.pr'), rateBox = div.querySelector('.ac-rate');
   if (ratePill && rateBox) {
@@ -3217,23 +3319,27 @@ function buildActCard(a, forSheet = false, opts = {}) {
 
 // The ideas list under the calendar on phones. Same cards as behind +. Ideas
 // that are not on any day come first, the family's own before the built-in
-// ones, because those are the ones still to be decided. It starts short.
+// ones, because those are the ones still to be decided, and starred ones lead.
+// It starts short.
 const IDEAS_BELOW_SHORT = 5;
 function renderIdeasBelow() {
   const list = document.getElementById('ideasBelowList');
   if (!list) return;
   const acts = allActs();
   const rank = a => (daysWithAct(a.id).length ? 2 : a.isCustom ? 0 : 1);
-  const ordered = acts.map((a, i) => ({ a, i, r: rank(a) })).sort((x, y) => x.r - y.r || x.i - y.i).map(x => x.a);
-  const shown = ui.ideasBelowAll ? ordered : ordered.slice(0, IDEAS_BELOW_SHORT);
+  const ordered = acts.map((a, i) => ({ a, i, r: rank(a) })).sort((x, y) => starRank(y.a) - starRank(x.a) || x.r - y.r || x.i - y.i).map(x => x.a);
+  const starred = ordered.filter(a => starredBy(a.id).length);
+  const shown = ui.starredOnly ? starred : ui.ideasBelowAll ? ordered : ordered.slice(0, IDEAS_BELOW_SHORT);
   list.innerHTML = '';
   if (!ordered.length) list.innerHTML = '<div style="padding:14px 4px;color:var(--muted);font-size:13px">No ideas yet. Tap + to add one.</div>';
+  else if (!shown.length) list.innerHTML = '<div class="ac" style="cursor:default"><div class="ac-left">Nothing is starred yet. Tap the star on any idea, and everyone on the trip will see it here.</div></div>';
   shown.forEach(a => list.appendChild(buildActCard(a, true, { touchDrag: false })));
   const more = document.getElementById('ideasBelowMore');
-  more.hidden = ordered.length <= IDEAS_BELOW_SHORT;
+  more.hidden = !!ui.starredOnly || ordered.length <= IDEAS_BELOW_SHORT;
   more.textContent = ui.ideasBelowAll ? 'Show fewer' : `Show all ${ordered.length} ideas`;
   more.setAttribute('aria-expanded', String(!!ui.ideasBelowAll));
   more.onclick = () => { ui.ideasBelowAll = !ui.ideasBelowAll; renderIdeasBelow(); };
+  syncIdeasTabs();
   syncIdeasDay();
 }
 function syncIdeasDay() {
@@ -3263,9 +3369,10 @@ function renderSidebar() {
     if (sheetList) { sheetList.innerHTML = ''; hidden.length ? hidden.forEach(a => sheetList.appendChild(build(a))) : sheetList.innerHTML = empty; }
     return;
   }
-  const acts = ui.curFilter === 'all' ? allActs()
+  const acts = starredFirst(ui.curFilter === 'all' ? allActs()
+    : ui.curFilter === 'starred' ? allActs().filter(a => starredBy(a.id).length)
     : ui.curFilter === 'custom' ? state.customActs
-    : allActs().filter(a => a.type === ui.curFilter);
+    : allActs().filter(a => a.type === ui.curFilter));
   const empty = '<div style="text-align:center;padding:20px;color:var(--muted);font-size:11px">No activities here</div>';
   if (list) { list.innerHTML = ''; acts.length ? acts.forEach(a => list.appendChild(buildActCard(a))) : list.innerHTML = empty; }
   if (sheetList) {
@@ -5447,6 +5554,7 @@ function mapItems() {
       // a cost of 0 is what an idea has when nobody has entered a price.
       note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url,
       takes: durLabel(kept && Number(kept.span) >= 1 ? Math.round(Number(kept.span)) : a.dur), closed: closedDayNames(a.cl),
+      starredBy: starredByText(a.id), starredByMe: isStarredByMe(a.id),   // the crew's own stars
       stars: stars && { avg: stars.avg.toFixed(1), total: stars.total, sites: stars.sites.length } };
   });
 }
@@ -5475,6 +5583,8 @@ BeachMap.setup({
   days: () => DAYS.map(d => ({ id: d.id, name: d.name, date: d.date })),
   today: () => (DAYS.some(d => d.id === ui.curDay) ? ui.curDay : defaultDayId()),
   dayPlan: mapDayPlan,
+  star: setStar,
+  starIcon: starIconHtml,
   // placeAct makes its own checks and says what went wrong. True only when the
   // idea really is on the day.
   addToDay: (actId, dayId, slot) => {
@@ -6198,6 +6308,7 @@ function completeLogin(who) {
   setWho(who);
   TripKeys.set('onboarded', 'true', _activeTrip.id);
   document.getElementById('loginGate').style.display = 'none';
+  renderSidebar();   // which stars are filled depends on who this is
 }
 
 // ── TRIPS HOME SCREEN ─────────────────────────────────────────────
