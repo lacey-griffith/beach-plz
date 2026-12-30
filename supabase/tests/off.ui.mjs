@@ -33,9 +33,10 @@ async function run(root, steps) {
 const asks = l => JSON.stringify([[...new Set(l.filter(x => !x.startsWith('body')))].sort(), l.filter(x => x.startsWith('body')).pop()]);
 const look = p => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').replace(/\d+ (HRS|MIN|SEC)/g, '').replace(/\d+:\d\d[ap]/g, ''));
 // Once the page has stopped changing: how fast it loads is not what is compared.
+// A message that shows for two seconds is read on its own, then waited out.
 const words = async p => { let last = ''; for (let i = 0; i < 20; i++) { const now = await look(p); if (now === last) return now; last = now; await p.waitForTimeout(500); } return last; };
 const flows = {
-  'index.html': async p => { await p.waitForFunction(() => typeof _snap !== 'undefined' && !!_snap, null, { timeout: 25000 }).catch(async e => { console.log(p.url(), (await words(p)).slice(0, 300)); throw e; }); const w = [await words(p)]; await p.evaluate(() => { ui.currentWho = 'ana'; placeAct('thu4', 6, 'hi-waimea'); return saveBin(); }); await p.evaluate(() => { openTripSettings(); }); w.push(await words(p)); return w; },
+  'index.html': async p => { await p.waitForFunction(() => typeof _snap !== 'undefined' && !!_snap, null, { timeout: 25000 }).catch(async e => { console.log(p.url(), (await words(p)).slice(0, 300)); throw e; }); const w = [await words(p)]; await p.evaluate(() => { ui.currentWho = 'ana'; placeAct('thu4', 6, 'hi-waimea'); return saveBin(); }); w.push(await p.textContent('#toastContainer')); await p.waitForFunction(() => !document.getElementById('toastContainer').children.length); await p.evaluate(() => { openTripSettings(); }); w.push(await words(p)); return w; },
   'lists.html': async p => { await p.waitForTimeout(1200); return [await words(p)]; },
   'home.html': async p => { await p.waitForTimeout(700); return [await words(p)]; },
   'profile.html': async p => { await p.waitForTimeout(900); return [await words(p)]; },
@@ -47,7 +48,7 @@ await Promise.all(Object.entries(flows).map(async ([name, f]) => {
   const steps = async p => { await p.goto(`${BASE}/${name}`); await p.waitForTimeout(400); return f(p); };
   const [live, mine] = await Promise.all([run('/shots/live', steps), run('/site', steps)]);
   ok(asks(live.log) === asks(mine.log), `${name}: the same requests`, [live.log.map(x => x.slice(0, 120)), mine.log.map(x => x.slice(0, 120))]);
-  ok(JSON.stringify(live.out) === JSON.stringify(mine.out) && live.out[0].length > 40, `${name}: the same words`, [live.out[0].slice(0, 200), mine.out[0].slice(0, 200)]);
+  ok(JSON.stringify(live.out) === JSON.stringify(mine.out) && live.out[0].length > 40, `${name}: the same words`, live.out.map((x, i) => { const y = mine.out[i]; let k = 0; while (k < x.length && x[k] === y[k]) k++; return x === y ? 'same' : [x, y].map(t => t.slice(Math.max(0, k - 40), k + 120)); }));
   ok(JSON.stringify(live.store) === JSON.stringify(mine.store), `${name}: the same things kept on the phone`, [Object.keys(live.store), Object.keys(mine.store)]);
   ok(live.errors.length === mine.errors.length, `${name}: no new errors`, mine.errors);
   if (name === 'index.html') ok(mine.log.some(l => l.startsWith('PUT')) && mine.log.some(l => l.startsWith('body') && l.includes('hi-waimea')), 'and a save really was compared');
