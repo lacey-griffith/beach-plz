@@ -112,6 +112,9 @@ p.tmap-starred { margin-top: 5px; font-size: 14px; }
 .tmap-acts { display: flex; gap: 8px; margin-top: 10px; }
 .tmap-acts > * { flex: 1; min-height: 46px; display: flex; align-items: center; justify-content: center; border-radius: 14px; border: 1.5px solid var(--line); background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; text-decoration: none; cursor: pointer; }
 .tmap-acts > .main { background: var(--ocean); color: #fff; }
+/* Four buttons are too many for one row on a phone: two rows of two. */
+.tmap-acts.many { flex-wrap: wrap; }
+.tmap-acts.many > * { flex: 1 1 calc(50% - 4px); }
 .tmap-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 5px; font-size: 14px; color: var(--text); }
 .tmap-stars i { margin-right: 3px; color: var(--amber-d); font-style: normal; }
 .tmap-info { margin-top: 6px; font-size: 14px; line-height: 1.4; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }

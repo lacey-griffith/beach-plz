@@ -61,4 +61,17 @@ ok(ops.length === 1 && ops[0].id === 'a' && ops[0].set.start_min === null && ops
 ops = diff(mixed, r => { r.anytime['st-new'] = { day: 'tue2', pos: 721, actId: 'hi-pcc', span: 2, who: 'ana', attendees: ['ana'] }; }); ok(ops.length === 1 && ops[0].id === 'st-new' && ops[0].set.start_min === null && ops[0].set.pos === 721 && ops[0].people_add.join() === 'ana', 'a new one', ops);
 ops = diff(mixed, r => { delete r.anytime.g; }); ok(ops.length === 1 && ops[0].id === 'g' && ops[0].del, 'taken off', ops);
 ops = diff(mixed, r => { delete r.anytime; }); ok(ops.length === 0, 'a page that has never heard of them takes none off', ops);
+
+// A place's social page is kept with the idea, and with one event's own edits.
+const idea = more => ({ id: 'custom-9', name: 'Bakery', kind: 'custom', emoji: '', length_min: 60, cost: 0, note: '', address: null, url: null, lat: null, lng: null, closed_days: [], added_by: 'ana', position: 1, extra: {}, ...more });
+ops = diff(snap(), r => { r.customActs.push({ id: 'custom-9', name: 'Bakery', dur: 2, n: '', socialUrl: 'https://www.instagram.com/bakery/' }); });
+ok(ops.length === 1 && ops[0].t === 'idea' && ops[0].set.extra.socialUrl === 'https://www.instagram.com/bakery/', 'a social page is saved with its idea', ops);
+rec = D.toRecord(snap({ ideas: [idea({ extra: { socialUrl: 'https://www.instagram.com/bakery/' } })] }));
+ok(rec.customActs[0].socialUrl === 'https://www.instagram.com/bakery/' && diff(snap({ ideas: [idea({ extra: { socialUrl: 'https://www.instagram.com/bakery/' } })] }), () => {}).length === 0, 'and comes back as it went');
+rec = D.toRecord(snap({ ideas: [idea({ extra: { socialUrl: 'javascript:alert(1)' } })], stops: [stop('a', '2027-03-01', 600, 60, { override: { socialUrl: 'x" onclick="1' } })] }));
+ok(rec.customActs[0].socialUrl === '' && rec.placed.mon1[4].override.socialUrl === '', 'a social page that is not a web address is dropped on the way in', [rec.customActs[0].socialUrl, rec.placed.mon1[4].override.socialUrl]);
+ops = diff(snap(), r => { r.placed.mon1[4].override = { socialUrl: 'instagram.com/bakery' }; r.placed.mon1[5].override = { socialUrl: 'instagram.com/bakery' }; });
+ok(ops.length === 1 && ops[0].set.override.socialUrl === 'https://instagram.com/bakery', 'one typed on an event is saved as a whole address', ops);
+ops = diff(snap(), r => { r.customActs.push({ id: 'custom-9', name: 'Bakery', dur: 2, n: '', socialUrl: 'https://e.com/' + 'x'.repeat(3000) }); });
+ok(ops[0].set.extra.socialUrl === '' && ops[0].set.name === 'Bakery', 'and one too long to be real does not cost the rest', ops);
 console.log(`${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);
