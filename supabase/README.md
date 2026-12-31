@@ -31,10 +31,12 @@ can read everything; that is true of any database.)
 ## Setting up the project
 
 Done on Dec 30, 2026 for the project named in `assets/accounts-config.js`, up to
-step 2. The three files in `migrations/` have been run there, so they are fixed
-from now on: any change to a table or a rule goes in a new file.
+step 2. The three files of Dec 28 in `migrations/` have been run there, so they are
+fixed from now on: any change to a table or a rule goes in a new file. Not run there
+yet: `20261231000001_untimed.sql` (stops with no time). Until it is, a trip on the
+new storage refuses a stop with no time and says it wasn't saved.
 
-1. Run the three files in `migrations/` in order.
+1. Run the files in `migrations/` in order.
 2. Authentication settings:
    - Email on, **Confirm email off**. Nobody can sign up without an invite link, and
      the link already says who they are.

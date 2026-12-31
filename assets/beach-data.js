@@ -149,11 +149,13 @@
     // clash never pushes the rest of the day along; only then do the others take
     // the next free time. Nothing is written, and `_shifted` says which moved.
     const shifted = [], here = new Set(members.map(m => m.key)), everyone = members.map(m => m.key), waiting = [];
+    rec.anytime = {};
     (snap.stops || []).forEach(s => {
       if (/^custom-/.test(s.act_id) && !known.has(s.act_id)) {
         known.add(s.act_id);
         rec.customActs.push({ id: s.act_id, e: '', name: clean(s.title || (s.override || {}).name || 'Activity'), type: 'custom', dur: Math.max(1, Math.round(s.length_min / SLOT)), cost: 0, cl: [], n: '', createdBy: s.who || null, isCustom: true });
       }
+      const loose = s.start_min === null || s.start_min === undefined;   // no time: a place in the day's list instead
       const id = dayId(s.day, trip), day = rec.placed[id] || (rec.placed[id] = {});
       let span = Math.max(1, Math.min(SLOTS, Math.round(s.length_min / SLOT)));
       const want = Math.max(0, Math.min(SLOTS - 1, Math.floor((s.start_min - DAY_START) / SLOT)));
@@ -171,6 +173,11 @@
       if (isObj(s.override) && Object.keys(s.override).length) {
         entry.override = cleanDeep(s.override);
         if (has(entry.override, 'cost')) entry.override.cost = Number(entry.override.cost) || 0;
+      }
+      if (loose) {
+        const { isStart: _start, sid: _sid, ...plain } = entry;
+        rec.anytime[s.id] = Object.assign(plain, { day: id, pos: Number(s.pos) || 0, span: Math.max(1, Math.round(s.length_min / SLOT)) });
+        return;
       }
       const put = at => { for (let i = at.slot; i < at.slot + at.span; i++) day[i] = Object.assign({}, entry, { span: exact && at.span === span ? whole : at.span, isStart: i === at.slot }); };
       const free = room(day, want, span, true);
@@ -280,8 +287,16 @@
   }
 
   const ENTRY = ['actId', 'isStart', 'span', 'who', 'attendees', 'sid', 'meal', 'drive', 'done', 'override'];
-  function starts(placed) {
+  // `anytime`: the stops with no time (assets/dayorder.js). They come out with a
+  // null slot and a `pos`, and are otherwise the same row.
+  function starts(placed, anytime) {
     const out = [];
+    Object.keys(isObj(anytime) ? anytime : {}).forEach(sid => {
+      const e = anytime[sid];
+      if (!isObj(e) || !e.actId || !KEY_OK.test(sid)) return;
+      const { day, pos, ...rest } = e;
+      out.push({ day, slot: null, pos: isFinite(pos) && pos !== null ? Number(pos) : 720, e: Object.assign(rest, { sid }) });
+    });
     Object.keys(placed || {}).forEach(day => Object.keys(placed[day] || {}).map(Number).sort((a, b) => a - b).forEach(slot => {
       const e = placed[day][slot];
       if (e && e.isStart && e.actId) out.push({ day, slot, e });
@@ -297,7 +312,7 @@
     return now.filter(x => {
       if (!(n.get(x.e.sid) > 1)) return true;
       const w = was.find(y => y.e.sid === x.e.sid);
-      if (!w || w.day !== x.day || w.slot !== x.slot) return true;
+      if (!w || w.day !== x.day || w.slot !== x.slot || w.pos !== x.pos) return true;
       n.set(x.e.sid, 1); return false;
     });
   }
@@ -350,7 +365,10 @@
 
     // Stops.
     if (isObj(sent.placed)) {
-      const was = starts(base.placed), now = once(starts(sent.placed), was);
+      // A page from before stops could go without a time sends none and has not
+      // taken any off, so theirs are left out of it altogether.
+      const any = isObj(sent.anytime);
+      const was = starts(base.placed, any && base.anytime), now = once(starts(sent.placed, any && sent.anytime), was);
       const bySid = new Map(was.map(x => [x.e.sid, x])), used = new Set(), pairs = [];
       const take = (n, w) => { used.add(w.e.sid); pairs.push([n, w]); };
       const left = now.filter(n => {
@@ -376,7 +394,8 @@
         if (n.day !== w.day) { const d = dayIso(n.day, tripAfter(trip, sent.trip)); if (d) set.day = d; }
         // New dates can give a day's name to another date: the plan goes with it.
         else if (after !== trip) { const d = dayIso(n.day, after), row = rowDay.get(w.e.sid); if (d && row && d !== row && !(row >= after.start_date && row <= after.end_date)) set.day = d; }
-        if (n.day !== w.day || n.slot !== w.slot) set.start_min = min(n.slot);
+        if (n.slot === null) { if (w.slot !== null) set.start_min = null; if (n.pos !== w.pos) set.pos = n.pos; }
+        else if (n.day !== w.day || n.slot !== w.slot) { set.start_min = min(n.slot); if (w.slot === null) set.pos = null; }
         if (a.span !== b.span) set.length_min = Math.max(1, a.span) * SLOT;
         if (a.actId !== b.actId) set.act_id = a.actId;
         if (!eq(a.who, b.who)) set.who = who(a.who);
@@ -392,9 +411,9 @@
         const e = n.e, day = dayIso(n.day, tripAfter(trip, sent.trip));
         if (!day || !KEY_OK.test(e.actId)) return;
         const taken = e.sid && (bySid.has(e.sid) || used.has(e.sid));
-        const sid = e.sid && KEY_OK.test(e.sid) && !taken ? e.sid : id('st-', day, n.slot, e.actId);
+        const sid = e.sid && KEY_OK.test(e.sid) && !taken ? e.sid : id('st-', day, n.slot === null ? 'any' : n.slot, e.actId);
         used.add(sid);
-        const set = { day, start_min: min(n.slot), length_min: Math.max(1, Number(e.span) || 1) * SLOT, act_id: e.actId, title: text(nameOf && nameOf(e.actId)).slice(0, 200), who: who(e.who),
+        const set = { day, ...(n.slot === null ? { start_min: null, pos: n.pos } : { start_min: min(n.slot) }), length_min: Math.max(1, Number(e.span) || 1) * SLOT, act_id: e.actId, title: text(nameOf && nameOf(e.actId)).slice(0, 200), who: who(e.who),
           meal: MEALS.concat('none').includes(e.meal) ? e.meal : null, drive: typeof e.drive === 'boolean' ? e.drive : null, done: !!e.done };
         const o = own(e.override); if (Object.keys(o).length) set.override = o;
         withExtra(set, {}, e, ENTRY);
@@ -402,7 +421,7 @@
       });
       // Gone from a day this page was showing means taken off. A day the page
       // does not have at all says nothing about what is on it.
-      const gone = was.filter(w => !used.has(w.e.sid) && isObj(sent.placed[w.day]));
+      const gone = was.filter(w => !used.has(w.e.sid) && (w.slot === null || isObj(sent.placed[w.day])));
       gone.forEach(w => ops.push({ t: 'stop', id: w.e.sid, del: true }));
     }
 
@@ -532,7 +551,7 @@
     return op;
   }
   const goodLink = u => (u.length <= 2000 && /^https?:\/\/[^\s"'<>`]+$/i.test(u) ? u : '');
-  const HANDLED = ['trip', 'people', 'members', 'placed', 'customActs', 'hiddenBase', 'enrichment', 'ratings', 'shelved', 'starred', 'masterChecklist', 'takeWith', 'meals', 'condoInfo', 'dayNotes', 'flights', 'chat',
+  const HANDLED = ['trip', 'people', 'members', 'placed', 'anytime', 'customActs', 'hiddenBase', 'enrichment', 'ratings', 'shelved', 'starred', 'masterChecklist', 'takeWith', 'meals', 'condoInfo', 'dayNotes', 'flights', 'chat',
     'inviteToken', 'inviteEnabled', 'tokenVersion', 'personalLists', 'condo'];
   // Dates this very save is changing decide what its days mean.
   function tripAfter(trip, meta) {

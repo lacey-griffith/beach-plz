@@ -76,6 +76,7 @@ body{
 
 <div class="footer">🌊 beach-plz · <a href="home.html">Plan your own trip</a></div>
 
+<script src="assets/dayorder.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
 const DATA_PATH = params.get('data');
@@ -137,6 +138,7 @@ async function load() {
 function renderAll(record) {
   const ci = record.condoInfo || {};
   const placed = record.placed || {};
+  const loose = BeachOrder.loose(record.anytime);   // stops with no time: assets/dayorder.js
   let html = '';
 
   // --- CONDO CARD ---
@@ -171,25 +173,22 @@ function renderAll(record) {
   const tripDays = (record.trip && Array.isArray(record.trip.days)) ? record.trip.days : [];
   const orderOf = id => { const i = tripDays.findIndex(d => d.id === id); return i !== -1 ? i : 100 + DAYS_ORDER.indexOf(id); };
   // Days cut from the trip keep their plans in the file but are not on it.
-  const dayKeys = Object.keys(placed).filter(id => !tripDays.length || tripDays.some(d => d.id === id)).sort((a,b) => orderOf(a) - orderOf(b));
+  const dayKeys = [...new Set([...Object.keys(placed), ...loose.map(x => x.e.day)])].filter(id => !tripDays.length || tripDays.some(d => d.id === id)).sort((a,b) => orderOf(a) - orderOf(b));
   const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const nameOf = id => {
     const own = (record.customActs || []).find(a => a && a.id === id);
     if (own) return own.name;
     return BUILT_IN_NAMES[id] || (/^custom-/.test(id) ? 'Activity' : String(id || 'Activity').replace(/^hi-/, '').replace(/-/g, ' ').replace(/^./, c => c.toUpperCase()));
   };
-  const hasAny = dayKeys.some(d => Object.keys(placed[d]).length > 0);
+  const planOf = d => BeachOrder.line(placed[d], record.anytime, d);
+  const hasAny = dayKeys.some(d => planOf(d).length > 0);
   if (hasAny) {
     html += `<div class="section"><div class="section-title">The plan</div>`;
     dayKeys.forEach(dayId => {
-      const daySlots = placed[dayId];
       const acts = [];
-      Object.keys(daySlots).sort((a,b)=>Number(a)-Number(b)).forEach(s => {
-        const e = daySlots[s];
-        if (e?.isStart) {
-          const eff = e.override || {};
-          acts.push({ slot: Number(s), name: esc(eff.name || nameOf(e.actId)), span: e.span||1, cost: eff.cost!==undefined?eff.cost:null, e: eff.e||'📅' });
-        }
+      planOf(dayId).forEach(({ at, timed, entry: e }) => {
+        const eff = e.override || {};
+        acts.push({ slot: timed ? at : null, name: esc(eff.name || nameOf(e.actId)), span: e.span||1, cost: eff.cost!==undefined?eff.cost:null, e: eff.e||'📅' });
       });
       if (!acts.length) return;
       const td = tripDays.find(d => d.id === dayId);
@@ -198,7 +197,7 @@ function renderAll(record) {
         <div class="day-hdr"><div class="day-name">${dayName}</div></div>`;
       acts.forEach(a => {
         html += `<div class="act-row">
-          <div class="act-time">${slotToTime(a.slot)}</div>
+          <div class="act-time">${a.slot === null ? '' : slotToTime(a.slot)}</div>
           <div class="act-name">${a.e} ${a.name}</div>
           <div class="act-cost">${a.cost===0||a.cost==='0'?'Free':a.cost?'$'+a.cost+'/p':''}</div>
         </div>`;

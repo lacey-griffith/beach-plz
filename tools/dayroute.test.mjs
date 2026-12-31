@@ -136,6 +136,64 @@ check('nobody waiting, nothing asked', async () => {
   assert.equal(sent.length, n);
 });
 
+// ── Stops with no time ──
+const any = (name, pos, x = {}) => ({ key: `${name}@id`, name, slot: null, pos, span: 2, at: x.nopin ? null : spot(name), held: false, ...x });
+const LOOSE = () => [any('Hanauma Bay', 720), any('Lanikai Beach', 721), any('Makapuu Lookout', 722), any('Halona Blowhole', 723), any('Kailua Beach', 724)];
+const reads = p => p.better.all.map(s => s.name).join(', ');
+
+check('a day with no times is driven in its order, and offered a shorter one', () => {
+  const s = LOOSE(), p = R.plan(day(s), {});
+  assert.deepEqual(names(p.parts.map(x => x.stops)), s.map(x => x.name));
+  assert.equal(p.legs[0].length, 6);
+  assert.ok(p.legs.flat().every(l => l.gap === null), 'it does not know when anything is, so nothing is late');
+  assert.ok(p.better.saves >= 20 && p.better.moves.length === 0 && p.better.places.length > 0);
+  assert.deepEqual(names(p.better.order), p.better.all.map(x => x.name));
+});
+check('the places it gives read in the order it offered, and today\'s are left alone', () => {
+  const s = LOOSE(), p = R.plan(day(s), {});
+  p.better.all.forEach((x, i, a) => { if (i) assert.ok(x.pos > a[i - 1].pos); });
+  assert.deepEqual(s.map(x => x.pos), [720, 721, 722, 723, 724]);
+  p.better.places.forEach(m => assert.equal(m.from, s.find(x => x.key === m.key).pos));
+});
+check('times are kept while the ones without go round them', () => {
+  const s = [any('Lanikai Beach', 481), stop('Hanauma Bay', 9, 2), any('Kailua Beach', 541), any('Halona Blowhole', 542), stop('Lunch somewhere', 13, 1, { nopin: true })];
+  const p = R.plan(day(s), {});
+  if (p.better) { assert.equal(p.better.moves.length, 0); assert.equal(p.better.all.find(x => x.name === 'Hanauma Bay').slot, 2); assert.equal(p.better.all.find(x => x.name === 'Lunch somewhere').slot, 10); }
+});
+check('one that is held keeps its place', () => {
+  const s = LOOSE(); s[4].held = true; s[0].held = true;
+  const p = R.plan(day(s), {});
+  assert.ok(p.better);
+  assert.equal(p.better.all[0].name, 'Hanauma Bay'); assert.equal(p.better.all[4].name, 'Kailua Beach');
+});
+check('nothing is sent past dinner, or past a place with no pin, just because it costs no driving', () => {
+  const s = LOOSE().concat(any('Shell shop somewhere', 725, { nopin: true }), stop('Dinner somewhere', 19, 1.5, { held: true, nopin: true }));
+  assert.equal(reads(R.plan(day(s), {})).split(', ').slice(-2).join(), 'Shell shop somewhere,Dinner somewhere');
+});
+check('a flight still splits the day, and the far side of it is put back whole', () => {
+  const s = [any('Rainbow Falls', 536), any('Volcano National Park', 537), any('Somewhere', 538, { nopin: true })];
+  const p = R.plan(day(s, { flights: [{ at: 535, from: 'HNL', to: 'ITO' }] }), {});
+  assert.equal(p.parts.length, 1); assert.equal(p.parts[0].start.code, 'ITO');
+  assert.equal(p.parts[0].stops.length, 3);
+});
+check('mixed days: whatever is offered, nothing is lost and times stay in order', () => {
+  let seed = 11; const rnd = n => (seed = (seed * 48271) % 2147483647) % n;
+  const NAMES = ['Hanauma Bay', 'Lanikai Beach', 'Makapuu Lookout', 'Halona Blowhole', 'Kailua Beach', 'Sunset Beach', 'Kualoa Ranch', 'Waimea Bay'];
+  let offered = 0;
+  for (let t = 0; t < 150; t++) {
+    const s = NAMES.filter(() => rnd(3)).map((n, i) => (rnd(2) ? any(n, 480 + rnd(800), { held: !rnd(4) }) : stop(n, 8 + i * 1.5, 1, { held: !rnd(4) })));
+    const p = R.plan(day(s), {});
+    if (!p.better) continue;
+    offered++;
+    assert.deepEqual(p.better.all.map(x => x.key).sort(), s.map(x => x.key).sort());
+    const timed = p.better.all.filter(x => x.slot !== null);
+    timed.forEach((x, i) => { if (i) assert.ok(x.slot >= timed[i - 1].slot + timed[i - 1].span, `try ${t}`); });
+    s.filter(x => x.held && x.slot !== null).forEach(x => assert.equal(p.better.all.find(y => y.key === x.key).slot, x.slot));
+    p.better.all.forEach((x, i, a) => { if (i) { const m = y => (y.slot === null ? y.pos : 480 + y.slot * 30); assert.ok(m(x) >= m(a[i - 1]), `try ${t}`); } });
+  }
+  assert.ok(offered > 30, `only ${offered} offers`);
+});
+
 for (const [name, fn] of waits) {
   try { await fn(); pass++; console.log('  ok  ' + name); }
   catch (e) { console.log('  FAIL ' + name + ': ' + e.message); process.exitCode = 1; }

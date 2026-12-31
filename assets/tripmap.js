@@ -67,7 +67,7 @@
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const still = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-  function whenLine(o) { return `${o.day}, ${o.date} at ${o.time}${o.done ? ' · Done' : ''}`; }
+  function whenLine(o) { return `${o.day}, ${o.date}${o.time ? ` at ${o.time}` : ''}${o.done ? ' · Done' : ''}`; }
 
   // Beside the map, not over it (the same rule is in tripmap.css).
   const WIDE = '(min-width: 768px), (orientation: landscape) and (max-height: 500px)';
@@ -104,7 +104,7 @@
     const seen = new Set();
     today.stops.forEach(s => {
       const it = byAct.get(s.act);
-      s.key = `${s.act}@${s.slot}`;
+      s.key = `${s.act}@${s.ref}`;   // ref: its half hour, or its id when it has no time
       s.id = seen.has(s.act) ? s.key : s.act;   // the same place twice in a day
       seen.add(s.act);
       s.it = it;
@@ -122,8 +122,9 @@
   // Each part of the day in the order on screen: as planned, or the other one.
   const orders = () => (trying ? route.better.order : route.parts.map(x => x.stops));
   function inOrder() {
-    const to = new Map(trying ? route.better.moves.map(m => [m.key, m.to]) : []);
-    return today.stops.map(s => Object.assign({}, s, { slot: to.has(s.key) ? to.get(s.key) : s.slot, was: to.has(s.key) ? s : null })).sort((a, b) => a.slot - b.slot);
+    if (!trying) return today.stops.map(s => Object.assign({}, s, { was: null }));
+    const was = new Map(today.stops.map(s => [s.key, s]));
+    return route.better.all.map(s => { const o = was.get(s.key); return Object.assign({}, s, { pos: s.slot === null ? s.pos : today.dayStart + s.slot * 30, was: s.slot !== o.slot ? o : null }); });
   }
   // The day's pins take the place of the trip's, numbered in the order driven.
   function listDay() {
@@ -131,7 +132,7 @@
     listPorts();
     items = inOrder().filter(s => s.at).map(s => Object.assign({}, s.it, {
       id: s.id, act: s.act, n: ++n, stop: s,
-      on: s.it.on.filter(o => o.dayId === day && o.slot === (s.was || s).slot),
+      on: s.it.on.filter(o => o.dayId === day && o.slot === s.ref),
     }));
     const pins = items.slice();
     near = !pins.length ? [] : every.filter(x => x.pinned && !isPlanned(x))
@@ -162,9 +163,11 @@
     want();
   }
   function useOther() {
-    const moves = route.better.moves.map(m => ({ act: today.stops.find(s => s.key === m.key).act, from: m.from, to: m.to }));
+    const of = m => today.stops.find(s => s.key === m.key);
+    const moves = route.better.moves.map(m => ({ act: of(m).act, from: m.from, to: m.to }));
+    const places = route.better.places.map(m => ({ act: of(m).act, id: of(m).ref, from: m.from, to: m.to }));
     trying = false;
-    host.reorder(day, moves);   // it says what happened, and offers to undo it
+    host.reorder(day, moves, places);   // it says what happened, and offers to undo it
     read();
     els.body.scrollTop = 0;
     draw(true);
@@ -785,7 +788,7 @@
   function stopRow(s) {
     const it = items.find(x => x.stop && x.stop.key === s.key);
     const box = el('div', 'tmap-stoprow'), b = el(it ? 'button' : 'div', 'tmap-row'), words = el('span', 'tmap-words');
-    words.append(el('b', '', s.name), el('span', '', `${host.clock(s.slot)}, ${s.takes}`));
+    words.append(el('b', '', s.name), el('span', '', s.slot === null ? `About ${s.takes}` : `${host.clock(s.slot)}, ${s.takes}`));
     if (!it) words.append(el('span', 'tmap-why', 'No pin, so the route skips it'));
     b.append(mark(it || { on: [] }), words);
     if (it) { b.dataset.row = it.id; b.addEventListener('click', () => goTo(it.id)); }
@@ -799,8 +802,8 @@
         k.innerHTML = LOCK(s.held);
         k.dataset.act = `keep-${s.key}`;
         k.setAttribute('aria-pressed', String(!!s.held));
-        k.setAttribute('aria-label', `Keep ${s.name} at ${host.clock(s.slot)}`);
-        k.addEventListener('click', () => host.keep(day, s.slot, s.act, !s.held));
+        k.setAttribute('aria-label', s.slot === null ? `Keep ${s.name} at this place in the day` : `Keep ${s.name} at ${host.clock(s.slot)}`);
+        k.addEventListener('click', () => host.keep(day, s.ref, s.act, !s.held));
         box.append(k);
       }
     }
@@ -841,7 +844,7 @@
     const flights = today.flights.filter(f => !told.has(f));
     const fly = until => { while (flights.length && (flights[0].at === null ? -1 : flights[0].at) < until) out.append(flightRow(flights.shift())); };
     stops.forEach(s => {
-      fly(today.dayStart + s.slot * 30 + 1);
+      fly(s.pos + 0.001);
       if (first.has(s.key)) out.append(first.get(s.key));
       if (to.has(s.key)) out.append(legRow(to.get(s.key), set.get(s.key)));
       out.append(stopRow(s));
@@ -862,7 +865,7 @@
     if (busy) hints.push('Getting the roads…');
     else if (trouble) hints.push("Couldn't get the roads, so the drives are a rough guess.");
     if (all.some(l => !l.walk)) hints.push("Times don't count traffic.");
-    if (!trying && !today.past && stops.filter(s => s.at && !s.done && !s.past).length > 1) hints.push('A closed lock keeps a stop at its time.');
+    if (!trying && !today.past && stops.filter(s => s.at && !s.done && !s.past).length > 1) hints.push('A closed lock keeps a stop where it is.');
     if (hints.length) { const h = el('p', 'tmap-hint', hints.join(' ')); h.setAttribute('role', 'status'); out.append(h); }
     if (trouble && !busy) {
       const b = el('button', 'tmap-back', 'Try the roads again');
@@ -1032,12 +1035,19 @@
     if (plan.stops.length) has.append(el('b', '', `Already on ${plan.day}: `), plan.stops.join(', '));
     else has.textContent = `Nothing on ${plan.day} yet.`;
     box.appendChild(has);
-    const free = plan.times.some(t => t.free);
-    if (plan.closed || !free) {
-      box.appendChild(el('p', 'tmap-when tmap-stop', plan.closed ? `Closed on ${plan.day}. Pick another day.` : `No room for ${it.takes} on ${plan.day}. Pick another day.`));
+    if (plan.closed) {
+      box.appendChild(el('p', 'tmap-when tmap-stop', `Closed on ${plan.day}. Pick another day.`));
       return box;
     }
-    box.appendChild(el('h4', '', `Pick a start time. It takes about ${it.takes}`));
+    const acts = el('div', 'tmap-acts'), put = el('button', 'main', `Add to ${plan.day}`);
+    put.dataset.act = 'put-on';
+    put.addEventListener('click', () => addAt(it.id, adding.day, null));
+    acts.appendChild(put);
+    box.appendChild(acts);
+    const who = plan.going.length ? `Going: ${plan.going.join(', ')}. You can change that once it's on the day.` : '';
+    if (who) box.appendChild(el('p', 'tmap-hint', who));
+    if (!plan.times.some(t => t.free)) return box;
+    box.appendChild(el('h4', '', `Booked for a time? Pick it. It takes about ${it.takes}`));
     const grid = el('div', 'tmap-times');
     plan.times.forEach(t => {
       const b = el('button', '', t.label);
@@ -1048,7 +1058,7 @@
       grid.appendChild(b);
     });
     box.appendChild(grid);
-    box.appendChild(el('p', 'tmap-hint', `Crossed-out times don't fit.${plan.going.length ? ` Going: ${plan.going.join(', ')}. You can change that once it's on the day.` : ''}`));
+    box.appendChild(el('p', 'tmap-hint', "Crossed-out times don't fit."));
     return box;
   }
   function addAt(id, day, slot) {
