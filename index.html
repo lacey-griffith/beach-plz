@@ -87,6 +87,7 @@
 <script src="assets/refresh.js"></script>
 <link rel="stylesheet" href="assets/refresh.css">
 <script src="assets/places.js"></script>
+<script src="assets/dayroute.js"></script>
 <script src="assets/tripmap.js"></script>
 <link rel="stylesheet" href="assets/tripmap.css">
 <script src="assets/calviews.js"></script>
@@ -2308,14 +2309,14 @@ function flightPlaceName(v) {
   const t = String(v || '').trim();
   return /^[a-z]{3,4}$/i.test(t) ? t.toUpperCase() : t;
 }
-function flightsForDay(dayId) {
+function flightsForDay(dayId, everyone) {
   const iso = dayIso(DAYS.findIndex(d => d.id === dayId));
   const all = _fullRecord && Array.isArray(_fullRecord.flights) ? _fullRecord.flights : [];
   if (!iso) return [];
   return all
     .filter(f => f && f.date === iso)
     .map(f => ({ f, who: (Array.isArray(f.who) ? f.who : []).filter(id => state.people.some(p => p.id === id)) }))
-    .filter(x => !ui.visibleIds || x.who.some(id => ui.visibleIds.has(id)))
+    .filter(x => everyone || !ui.visibleIds || x.who.some(id => ui.visibleIds.has(id)))
     .sort((a, b) => (flightMinutes(a.f.dep) ?? -1) - (flightMinutes(b.f.dep) ?? -1));
 }
 function flightTitle(f) {
@@ -4341,6 +4342,15 @@ function renderCardCalendar(grid) {
       });
       body.appendChild(card);
     }
+    if (count > 0) {
+      const map = document.createElement('button');
+      map.type = 'button';
+      map.className = 'map-btn cc-daymap';
+      map.setAttribute('aria-label', `See ${day.name}, ${day.date} on the map`);
+      map.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>See this day on the map';
+      map.addEventListener('click', () => BeachMap.open(day.id));
+      body.children[0].after(map);
+    }
     addFlightsBefore(Infinity);
     if (count === 0) {
       const empty = document.createElement('div');
@@ -5649,7 +5659,7 @@ function mapItems() {
     const one = on.length === 1 ? state.placed[on[0].dayId][on[0].slot] : kept || {};
     const { name, n, cost, url } = getEffective(one, a);
     const stars = ratingFor(a.id);
-    return { id: a.id, name, addr: a.addr, lat: a.lat, lng: a.lng, approx: a.approx, on,
+    return { id: a.id, name, addr: a.addr, lat: a.lat, lng: a.lng, approx: a.approx, atStay: !!a.addr && isStayAddress(a.addr), on,
       // "Custom activity" is what a note says when nobody has written one, and
       // a cost of 0 is what an idea has when nobody has entered a price.
       note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url,
@@ -5678,8 +5688,74 @@ function mapDayPlan(actId, dayId) {
     times: Array.from({ length: TOTAL_SLOTS }, (_, s) => ({ slot: s, label: slotToTime(s), free: s + a.dur <= TOTAL_SLOTS && !hasConflict(dayId, s, a.dur) })),
   };
 }
+// One day, for the map to drive through. A stop is `held` when it should keep
+// its time: someone locked it, it is the day's lunch or dinner, it is done, or
+// it is already behind us. Flights are never moved.
+function mapDay(dayId) {
+  const i = DAYS.findIndex(d => d.id === dayId), slots = state.placed[dayId];
+  if (i < 0 || !slots) return null;
+  const when = BeachViews.when(i), n = new Date(), now = n.getHours() * 60 + n.getMinutes();
+  return {
+    id: dayId, name: DAYS[i].name, past: when === 'past', dayStart: H_START * 60,
+    stops: Object.entries(slots).filter(([, e]) => e && e.isStart && getAct(e.actId)).map(([s, e]) => {
+      const slot = Number(s), past = when === 'past' || (when === 'today' && H_START * 60 + slot * 30 <= now), done = isEventDone(e);
+      return { act: e.actId, slot, span: Number(e.span) || 1, name: getEffective(e, getAct(e.actId)).name, takes: durLabel(Number(e.span) || 1), done, past,
+        held: done || past || (typeof e.keep === 'boolean' ? e.keep : !!eventMeal(dayId, slot, e)) };
+    }).sort((a, b) => a.slot - b.slot),
+    flights: flightsForDay(dayId, true).map(({ f }) => {
+      const at = flightMinutes(f.dep), c = flightClock(f.dep);
+      return { at, from: f.from, to: f.to, title: flightTitle(f), time: c ? `${c.h}${c.ap.toLowerCase()}` : 'No time yet' };
+    }),
+  };
+}
+// Puts a day's stops in another order. All of it or none: if anybody changed
+// one of these stops since it was worked out, nothing moves. `moves` is
+// [{ act, from, to }], in half-hour slots.
+function reorderDay(dayId, moves, undoing) {
+  const slots = state.placed[dayId], next = { ...slots };
+  const there = m => { const e = slots && slots[m.from]; return !!e && e.isStart && e.actId === m.act; };
+  let ok = !!slots && moves.length > 0 && moves.every(there);
+  if (ok) {
+    const taken = moves.map(m => ({ m, e: slots[m.from], span: Number(slots[m.from].span) || 1 }));
+    taken.forEach(({ m, span }) => { for (let i = m.from; i < m.from + span; i++) delete next[i]; });
+    taken.forEach(({ m, e, span }) => {
+      for (let i = m.to; i < m.to + span; i++) {
+        if (next[i] || i < 0 || i >= TOTAL_SLOTS) { ok = false; return; }
+        next[i] = { ...e, isStart: i === m.to };
+      }
+    });
+  }
+  if (!ok) { toast('That day was just changed, so nothing was moved.', 'w', 5000); renderAll(); return false; }
+  state.placed[dayId] = next;
+  renderAll();
+  saveBin();
+  const name = DAYS.find(d => d.id === dayId).name;
+  if (undoing) toast(`${name} is back as it was`, 's', 2500);
+  else toast(`${name} is in the new order`, 's', 9000, { label: 'Undo', fn: () => reorderDay(dayId, moves.map(m => ({ act: m.act, from: m.to, to: m.from })), true) });
+  return true;
+}
+// A stop that keeps its time when the map looks for a shorter way round.
+function keepStop(dayId, slot, actId, on) {
+  if (!stopStillThere(dayId, slot, actId)) return;
+  const span = state.placed[dayId][slot].span;
+  for (let i = slot; i < slot + span; i++) if (state.placed[dayId][i]) state.placed[dayId][i] = { ...state.placed[dayId][i], keep: !!on };
+  BeachMap.refresh();
+  saveBin();
+}
+// Several stops in a row, from wherever the phone is. A phone's browser takes
+// three on the way and one to end at.
+function driveThroughUrl(actIds) {
+  const at = actIds.map(getAct).filter(Boolean).map(a => eventAddress(a) || `${a.name}, ${_activeTrip.location || ''}`);
+  const way = at.slice(0, -1);
+  return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(at[at.length - 1])}${way.length ? `&waypoints=${encodeURIComponent(way.join('|'))}` : ''}`;
+}
 BeachMap.setup({
   items: mapItems,
+  day: mapDay,
+  clock: slotToTime,
+  reorder: (dayId, moves) => reorderDay(dayId, moves),
+  keep: keepStop,
+  driveThrough: driveThroughUrl,
   days: () => DAYS.map(d => ({ id: d.id, name: d.name, date: d.date })),
   today: () => (DAYS.some(d => d.id === ui.curDay) ? ui.curDay : defaultDayId()),
   dayPlan: mapDayPlan,
@@ -5698,7 +5774,7 @@ BeachMap.setup({
   flights: () => (_fullRecord && Array.isArray(_fullRecord.flights) ? _fullRecord.flights : []).filter(f => f && f.date).length,
   directions: it => it.stay
     ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(condoAddressText(it.i) || `${it.lat},${it.lng}`)}`
-    : directionsUrl({}, getAct(it.id) || it),
+    : directionsUrl({}, getAct(it.act || it.id) || it),
   // Where the family is staying, once there is an address or a marker.
   stays: () => Array.from({ length: stayCount() }, (_, i) => ({
     id: `stay-${i}`, i, name: stayVal(i, 'name').trim() || (stayCount() > 1 ? `Place ${i + 1}` : 'Our stay'),

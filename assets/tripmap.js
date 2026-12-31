@@ -8,15 +8,22 @@
 // row carry the same number, and numbers run from each place to the nearest
 // one not yet counted, so neighbours sit together in the list.
 //
+// Picking a day shows that day alone: its stops in order, the drive between
+// them, and another order when one means less driving (assets/dayroute.js works
+// that out). The other order is only looked at until someone taps to use it.
+//
 // The planner hands over plain data (BeachMap.setup, at the end of index.html)
-// and this file only reads it. It can change three things, all through the
+// and this file only reads it. What it can change, it changes through the
 // planner: where the stay is marked (host.placeStay), which day an idea is on
-// (host.addToDay), and whether the person using it has starred it (host.star).
+// (host.addToDay), whether the person using it has starred it (host.star), a
+// day's order (host.reorder) and which stops keep their time (host.keep).
 //
 // What leaves the phone: the background is pictures from OpenStreetMap, so its
 // server sees the phone's internet address, this site's address, and which part
 // of the world is on screen. Names, dates, people, notes and addresses are
 // drawn on the phone and never sent. Nothing is asked for until the map opens.
+// Opening a day also asks a route server about that day's stops: see the top of
+// assets/dayroute.js for what it is and is not sent.
 //
 // Where the family is staying has its own marker. Its address is never looked
 // up: someone on the trip moves the map until the house is under the marker, or
@@ -28,17 +35,25 @@
   'use strict';
   const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   const LEAFLET = { js: 'assets/vendor/leaflet-1.9.4.js', css: 'assets/vendor/leaflet-1.9.4.css' };
+  const CREDIT = 'Routes: <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">OSRM, FOSSGIS</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Fix the map</a>';
   const PIN = 44;            // a thumb's width
   const APART = 42;          // closer than this on screen, pins cover each other
-  const P = window.BeachPlaces;
+  const P = window.BeachPlaces, R = window.BeachRoute;
 
   let host = null;           // { items, trip, flights, directions, openEvent }
-  let root, els, map, layer, tiles, opener = null;
+  let root, els, map, layer, lines, tiles, opener = null;
   let show = 'all', picked = null, crowd = null, leftOpen = false, fitted = false;
   let stays = [], placing = null, finding = false, findNote = '';   // placing: the stay being marked
   let adding = null;         // { id, day }: the idea being put on a day
   let items = [], drawn = '', listed = '', tilesFailed = false;
   let pos = 'half', cover = 0;   // the panel's position, and how much of the map it hides
+  // The day being looked at, or null for the whole trip.
+  let day = null, today = null;  // its id, and what the planner says is on it
+  let every = [];                // the whole trip's items, while the day's are on the map
+  let route = null;              // BeachRoute.plan for it
+  let trying = false;            // looking at the other order
+  let nearby = false, near = []; // ideas close to the day's stops
+  let asked = '', asking = 0, busy = false, trouble = false, lined = '', credited = false;
 
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -71,10 +86,133 @@
       const centre = { lat: mid('lat'), lng: mid('lng') };
       pins.forEach(x => { if (P.metres(centre, x) > 1500000) { x.pinned = false; x.why = 'unsure'; } });
     }
-    number();
     const ok = v => typeof v === 'number' && isFinite(v);
     stays = host.stays().map(x => Object.assign({}, x, { stay: true, on: [], pinned: ok(x.lat) && ok(x.lng) }));
     if (placing && !stays.some(x => x.id === placing)) { placing = null; pos = 'half'; }
+    if (day) readDay(); else number();
+  }
+
+  // ── One day ──────────────────────────────────────────────────────────
+  const marked = () => stays.filter(x => x.pinned);
+  function readDay() {
+    today = host.day(day);
+    if (!today) { day = route = null; trying = false; number(); return; }
+    every = items;
+    const byAct = new Map(every.map(x => [x.id, x]));
+    const seen = new Set();
+    today.stops.forEach(s => {
+      const it = byAct.get(s.act);
+      s.key = `${s.act}@${s.slot}`;
+      s.id = seen.has(s.act) ? s.key : s.act;   // the same place twice in a day
+      seen.add(s.act);
+      s.it = it;
+      // Anything at the house is as private as the house.
+      s.at = it && it.pinned ? { lat: it.lat, lng: it.lng, priv: !!it.atStay || marked().some(h => P.metres(h, it) < 150) } : null;
+    });
+    think();
+    if (trying && !route.better) trying = false;
+    listDay();
+    want();
+  }
+  function think() {
+    route = R.plan({ stops: today.stops, flights: today.flights, homes: marked().map(h => ({ lat: h.lat, lng: h.lng, priv: true })), dayStart: today.dayStart }, R.known());
+  }
+  // Each part of the day in the order on screen: as planned, or the other one.
+  const orders = () => (trying ? route.better.order : route.parts.map(x => x.stops));
+  function inOrder() {
+    const to = new Map(trying ? route.better.moves.map(m => [m.key, m.to]) : []);
+    return today.stops.map(s => Object.assign({}, s, { slot: to.has(s.key) ? to.get(s.key) : s.slot, was: to.has(s.key) ? s : null })).sort((a, b) => a.slot - b.slot);
+  }
+  // The day's pins take the place of the trip's, numbered in the order driven.
+  function listDay() {
+    let n = 0;
+    items = inOrder().filter(s => s.at).map(s => Object.assign({}, s.it, {
+      id: s.id, act: s.act, n: ++n, stop: s,
+      on: s.it.on.filter(o => o.dayId === day && o.slot === (s.was || s).slot),
+    }));
+    const pins = items.slice();
+    near = !pins.length ? [] : every.filter(x => x.pinned && !isPlanned(x))
+      .map(x => [Math.min(...pins.map(s => P.metres(s, x))), x]).filter(x => x[0] < 3000)
+      .sort((a, b) => a[0] - b[0]).map(([, x], i) => Object.assign({}, x, { n: 1000 + i, tag: '+' }));
+    if (nearby) items = items.concat(near);
+    // An idea that is open on its card stays, even with the others put away.
+    else if (picked && !items.some(x => x.id === picked)) { const x = near.find(v => v.id === picked); if (x) items.push(x); }
+  }
+  function pickDay(id) {
+    day = id;
+    picked = crowd = placing = adding = null;
+    trying = nearby = trouble = false;
+    asked = '';
+    if (pos === 'up') pos = 'half';
+    read();
+    els.body.scrollTop = 0;
+    draw(true);
+    fit();
+  }
+  function tryOther(on) {
+    trying = on;
+    picked = crowd = null;
+    if (pos === 'up') pos = 'half';
+    listDay();
+    els.body.scrollTop = 0;
+    draw(true);
+    want();
+  }
+  function useOther() {
+    const moves = route.better.moves.map(m => ({ act: today.stops.find(s => s.key === m.key).act, from: m.from, to: m.to }));
+    trying = false;
+    host.reorder(day, moves);   // it says what happened, and offers to undo it
+    read();
+    els.body.scrollTop = 0;
+    draw(true);
+  }
+
+  // Asks for what is not on the phone yet: the minutes between the day's stops,
+  // then the line for the order on screen. The day is already drawn by then,
+  // with rough times, so a slow answer or none leaves something to look at.
+  function want() {
+    const parts = route.parts;
+    const key = JSON.stringify([day, orders().map((o, i) => [parts[i].start, o.map(s => s.at), parts[i].end])]);
+    if (key === asked) return;
+    asked = key;
+    const turn = ++asking, still = () => turn === asking && !!day && isOpen();
+    const again = () => { think(); if (trying && !route.better) trying = false; listDay(); draw(true); };
+    busy = true; trouble = false;
+    (async () => {
+      try {
+        for (const x of parts) await R.learn([x.start, ...x.stops.map(s => s.at), x.end].filter(Boolean), still);
+        if (!still()) return;
+        const before = JSON.stringify(orders().map(o => o.map(s => s.key)));
+        again();
+        if (JSON.stringify(orders().map(o => o.map(s => s.key))) !== before) { asked = ''; want(); return; }
+        const list = orders();
+        for (let i = 0; i < route.parts.length; i++) for (const run of R.runs(route.parts[i], list[i])) if (run.road) await R.trace(run.ps, still);
+      } catch (e) {
+        if (still()) trouble = true;
+      }
+      if (!still()) return;
+      busy = false;
+      again();
+    })();
+  }
+
+  // The road, in the trip's own colour; dashes where it is only a rough line.
+  function drawLines() {
+    const L = window.L;
+    const list = day && route ? route.parts.flatMap((x, i) => R.runs(x, orders()[i]).map(run => ({ run, road: run.road ? R.drawn(run.ps) : null }))) : [];
+    const ports = day && route ? route.parts.flatMap(x => [x.start, x.end]).filter(x => x && x.code) : [];
+    const sig = JSON.stringify([!!day, list, ports]);
+    if (sig === lined) return;
+    lined = sig;
+    lines.clearLayers();
+    if (!!day !== credited) { credited = !!day; map.attributionControl[credited ? 'addAttribution' : 'removeAttribution'](CREDIT); }
+    const put = (at, cls, weight, dash) => L.polyline(at, { className: cls, weight, dashArray: dash || null, interactive: false, lineCap: dash ? 'butt' : 'round', lineJoin: 'round' }).addTo(lines);
+    list.forEach(x => {
+      const at = x.road || x.run.ps.map(p => [p.lat, p.lng]);
+      put(at, 'tline edge', 9);
+      put(at, 'tline', 5, x.road ? null : '10 7');
+    });
+    ports.forEach(x => L.circleMarker([x.lat, x.lng], { className: 'tline port', radius: 7, weight: 4, interactive: false }).addTo(lines));
   }
   const byId = id => items.find(x => x.id === id) || stays.find(x => x.id === id);
   const homes = () => stays.filter(x => x.pinned && x.id !== placing);
@@ -93,9 +231,9 @@
       }
     });
   }
-  const wanted = x => show === 'all' || (show === 'planned') === isPlanned(x);
+  const wanted = x => !!day || show === 'all' || (show === 'planned') === isPlanned(x);
   const shown = () => items.filter(x => x.pinned && wanted(x)).sort((a, b) => a.n - b.n);
-  const unpinned = () => items.filter(x => !x.pinned && wanted(x));
+  const unpinned = () => (day ? [] : items.filter(x => !x.pinned && wanted(x)));
 
   // ── The page ─────────────────────────────────────────────────────────
   const HOUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2L2.8 11h2.7v9h5v-5.6h3V20h5v-9h2.7z"/></svg>';
@@ -129,6 +267,10 @@
     });
     pick.append(...tabs);
 
+    const dates = el('div', 'tmap-days tmap-dates');
+    dates.setAttribute('role', 'group');
+    dates.setAttribute('aria-label', 'Which day to show');
+
     const stage = el('div', 'tmap-stage');
     const note = el('div', 'tmap-note');
     note.setAttribute('role', 'status');
@@ -142,10 +284,14 @@
     aim.setAttribute('aria-hidden', 'true');
     aim.innerHTML = `<span class="tpin stay">${HOUSE}</span>`;
     aim.hidden = true;
-    stage.append(box, aim, note, sheet);
-    root.append(bar, pick, stage);
+    const by = el('button', 'tmap-near');
+    by.innerHTML = '<i aria-hidden="true"></i><span></span>';
+    by.hidden = true;
+    by.addEventListener('click', () => { nearby = !nearby; picked = crowd = null; read(); draw(true); });
+    stage.append(box, aim, by, note, sheet);
+    root.append(bar, dates, pick, stage);
     document.body.appendChild(root);
-    els = { shut, tabs, jump, stage, box, aim, note, sheet, head, body };
+    els = { shut, tabs, jump, dates, pick, by, stage, box, aim, note, sheet, head, body };
     dragging(head);
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && isOpen()) close();
@@ -204,6 +350,7 @@
     tiles.on('loading', () => { ok = bad = 0; });
     tiles.on('tileload', () => { ok++; if (tilesFailed) { tilesFailed = false; say(); } });
     tiles.on('tileerror', () => { bad++; if (!ok && bad > 2 && !tilesFailed) { tilesFailed = true; say(); } });
+    lines = L.layerGroup().addTo(map);
     layer = L.layerGroup().addTo(map);
     map.on('click', () => { if (picked || crowd) unpick(); });
   }
@@ -211,7 +358,7 @@
   function say() {
     const n = shown().length;
     const text = tilesFailed ? 'The background needs signal. Pins are in the right place.'
-      : n ? '' : show === 'all' ? 'Nothing here has a place yet.' : show === 'planned' ? 'No planned events with a place yet.' : 'No ideas with a place yet.';
+      : n ? '' : day ? 'Nothing on this day has a place yet.' : show === 'all' ? 'Nothing here has a place yet.' : show === 'planned' ? 'No planned events with a place yet.' : 'No ideas with a place yet.';
     els.note.textContent = text;
     els.note.hidden = !text;
   }
@@ -232,10 +379,11 @@
   function pinHtml(it) {
     if (it.stay) return `<span class="tpin stay">${HOUSE}</span>`;
     const kind = isPlanned(it) ? `planned${it.on.every(o => o.done) ? ' done' : ''}` : 'idea';
-    return `<span class="tpin ${kind}"><i>${it.n}</i></span>`;
+    return `<span class="tpin ${kind}"><i>${it.tag || it.n}</i></span>`;
   }
   function pinLabel(it) {
     if (it.stay) return `${it.name}. Where you're staying`;
+    if (it.tag) return `${it.name}. Idea near this day's stops`;
     return `${it.n}. ${it.name}. ${isPlanned(it) ? `Planned, ${it.on.map(whenLine).join('; ')}` : 'Idea, not on a day yet'}`;
   }
 
@@ -282,12 +430,14 @@
   }
 
   function draw(force) {
+    drawDates(); drawNear();
     if (!map) { drawTabs(); drawJump(); drawList(); return; }
+    drawLines();
     const L = window.L, pins = shown();
     if (picked && !(byId(picked) || {}).pinned) picked = null;
     if (crowd && !crowd.every(id => pins.some(x => x.id === id))) crowd = null;
     // Redrawing under a finger would drop the tap, so only when something changed.
-    const sig = JSON.stringify([map.getZoom(), show, picked, homes(), pins.map(x => [x.id, x.n, x.name, x.lat, x.lng, x.on])]);
+    const sig = JSON.stringify([map.getZoom(), show, picked, day, homes(), pins.map(x => [x.id, x.n, x.name, x.lat, x.lng, x.on])]);
     if (force || sig !== drawn) {
       drawn = sig;
       const had = document.activeElement && els.box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
@@ -309,7 +459,10 @@
           icon: L.divIcon({
             className: `tpin-wrap${on ? ' on' : ''}`,
             iconSize: [PIN, PIN], iconAnchor: [PIN / 2, teardrop ? PIN : PIN / 2],
-            html: one ? pinHtml(one) : `<span class="tpin many ${mix}"><i>${g.pins.length}<small>spots</small></i></span>`,
+            // On a day the numbers are the order, so a bubble says which they are.
+            html: one ? pinHtml(one) : day && g.pins.length < 4 && g.pins.every(x => !x.tag)
+              ? `<span class="tpin many ${mix} nums"><i>${g.pins.map(x => x.n).join('·')}</i></span>`
+              : `<span class="tpin many ${mix}"><i>${g.pins.length}<small>spots</small></i></span>`,
           }),
         });
         const act = () => (one ? choose(one.id) : openGroup(g.pins));
@@ -332,6 +485,33 @@
     drawTabs(); drawJump(); drawList(); say();
   }
 
+  let dated = '';
+  function drawDates() {
+    els.pick.hidden = !!day;
+    const days = host.days(), sig = JSON.stringify([days, day]);
+    if (sig === dated) return;
+    dated = sig;
+    const had = els.dates.contains(document.activeElement);
+    els.dates.textContent = '';
+    [{ id: null, name: 'Whole', date: 'trip' }].concat(days).forEach(d => {
+      const b = el('button');
+      b.append(el('b', '', d.name), el('span', '', d.date));
+      b.dataset.day = d.id || '';
+      b.setAttribute('aria-pressed', String(d.id === day));
+      b.addEventListener('click', () => { if (d.id !== day) pickDay(d.id); });
+      els.dates.appendChild(b);
+    });
+    const on = els.dates.querySelector('[aria-pressed="true"]');
+    if (on) {
+      els.dates.scrollLeft = on.offsetLeft - els.dates.offsetLeft - (els.dates.clientWidth - on.offsetWidth) / 2;
+      if (had) on.focus({ preventScroll: true });
+    }
+  }
+  function drawNear() {
+    els.by.hidden = !day || !near.length || !!placing || trying;
+    els.by.setAttribute('aria-pressed', String(nearby));
+    els.by.querySelector('span').textContent = `${plural(near.length, 'idea', 'ideas')} nearby`;
+  }
   function drawTabs() {
     const pins = items.filter(x => x.pinned), n = { all: pins.length, planned: pins.filter(isPlanned).length };
     n.ideas = n.all - n.planned;
@@ -435,7 +615,7 @@
       return m;
     }
     const m = el('i', `tmap-mark ${it.pinned ? (isPlanned(it) ? 'planned' : 'idea') : 'off'}${isPlanned(it) && it.on.every(o => o.done) ? ' done' : ''}`);
-    m.appendChild(el('span', '', it.pinned ? String(it.n) : ''));
+    m.appendChild(el('span', '', it.pinned ? String(it.tag || it.n) : ''));
     m.setAttribute('aria-hidden', 'true');
     return m;
   }
@@ -471,7 +651,7 @@
     // The map settles many times a minute; the list is rebuilt only when it would read differently.
     if (adding && (!it || adding.id !== it.id)) adding = null;
     const plan = adding && host.dayPlan(adding.id, adding.day);
-    const sig = JSON.stringify([picked, crowd, adding, plan, full, wide(), leftOpen, show, some.map(x => x.id), near0.map(x => x.id), stays, placing, finding, findNote, spot && map ? map.getZoom() >= CLOSE : 0, items, host.flights()]);
+    const sig = JSON.stringify([day && [day, trying, busy, trouble, nearby, near.length, today, route], picked, crowd, adding, plan, full, wide(), leftOpen, show, some.map(x => x.id), near0.map(x => x.id), stays, placing, finding, findNote, spot && map ? map.getZoom() >= CLOSE : 0, items, host.flights()]);
     if (sig === listed) { place(); return; }
     listed = sig;
     const had = document.activeElement, was = had && els.sheet.contains(had) ? had.dataset.row || had.dataset.act : null;
@@ -481,6 +661,12 @@
     const title = el('h3');
     if (spot) title.append(mark(spot), el('span', '', stays.length > 1 ? `Mark ${spot.name}` : "Mark where you're staying"));
     else if (it) title.append(mark(it), el('span', '', it.name));
+    else if (day && !crowd) {
+      const n = today.stops.length, min = trying ? route.better.min : route.min;
+      title.append(el('span', '', `${today.name}, ${plural(n, 'stop', 'stops')}`));
+      if (min >= 1) title.append(el('small', '', `About ${lasts(min)} driving`));
+      title.classList.add('tmap-day');
+    }
     else title.textContent = crowd ? `${crowd.length} in the same spot` : full ? `${plural(some.length, 'place', 'places')} on the map` : `${some.length} in view`;
     const b = el('button', 'tmap-x small');
     if (spot) {
@@ -521,7 +707,8 @@
       }
     } else if (crowd) {
       crowd.map(id => items.find(x => x.id === id)).forEach(x => els.body.append(row(x)));
-    } else {
+    } else if (day) dayList();
+    else {
       near0.concat(stays.filter(x => !x.pinned)).forEach(x => els.body.append(row(x)));
       some.forEach(x => els.body.append(row(x)));
       if (!some.length && shown().length) {
@@ -538,6 +725,115 @@
     }
     place();
   }
+  // ── A day's list ─────────────────────────────────────────────────────
+  // To five minutes: closer than that would promise more than it knows.
+  function lasts(min) {
+    const m = min < 20 ? Math.round(min) : Math.round(min / 5) * 5, h = Math.floor(m / 60);
+    return !h ? `${m} min` : `${h} hr${m % 60 ? ` ${m % 60} min` : ''}`;
+  }
+  const LOCK = shut => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${shut ? 'M8 10.500V7.500a4 4 0 0 1 8 0v3' : 'M8 10.500V7a4 4 0 0 1 7.600-1.700'}" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/><rect x="5" y="10.500" width="14" height="10" rx="2.500" fill="${shut ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.200"/></svg>`;
+  function legRow(l, home) {
+    const row = el('div', 'tmap-leg');
+    const how = l.walk ? `${l.min} min walk` : `${l.rough ? 'About ' : ''}${lasts(l.min)} drive`;
+    const tight = l.gap !== null && l.min > l.gap + 4;
+    row.append(el('i'), el('span', '', `${how}${home || ''}`));
+    if (tight) row.append(el('b', '', l.gap > 0 ? `only ${l.gap} min for it` : 'no time left for it'));
+    return row;
+  }
+  function stopRow(s) {
+    const it = items.find(x => x.stop && x.stop.key === s.key);
+    const box = el('div', 'tmap-stoprow'), b = el(it ? 'button' : 'div', 'tmap-row'), words = el('span', 'tmap-words');
+    words.append(el('b', '', s.name), el('span', '', `${host.clock(s.slot)}, ${s.takes}`));
+    if (!it) words.append(el('span', 'tmap-why', 'No pin, so the route skips it'));
+    b.append(mark(it || { on: [] }), words);
+    if (it) { b.dataset.row = it.id; b.addEventListener('click', () => goTo(it.id)); }
+    box.append(b);
+    if (s.was) box.append(el('span', 'tmap-tag was', `was ${host.clock(s.was.slot)}`));
+    else if (s.done) box.append(el('span', 'tmap-tag', 'Done'));
+    else if (it && !s.past) {
+      if (trying) { if (s.held) box.append(el('span', 'tmap-tag', 'Stays')); }
+      else {
+        const k = el('button', 'tmap-x small tmap-keep');
+        k.innerHTML = LOCK(s.held);
+        k.dataset.act = `keep-${s.key}`;
+        k.setAttribute('aria-pressed', String(!!s.held));
+        k.setAttribute('aria-label', `Keep ${s.name} at ${host.clock(s.slot)}`);
+        k.addEventListener('click', () => host.keep(day, s.slot, s.act, !s.held));
+        box.append(k);
+      }
+    }
+    return box;
+  }
+  function dayList() {
+    const out = els.body, stops = inOrder(), better = route.better;
+    if (better) {
+      const tip = el('div', 'tmap-tip');
+      tip.append(el('b', '', `${trying ? 'This order' : 'Another order'} saves about ${lasts(better.saves)} of travel`));
+      if (trying) tip.append(el('span', '', "The app doesn't know opening hours, so check those first."));
+      const acts = el('div', 'tmap-acts');
+      const add = (text, act, main, fn) => { const b = el('button', main ? 'main' : '', text); b.dataset.act = act; b.addEventListener('click', fn); acts.append(b); };
+      if (trying) { add('Use this order', 'use', true, useOther); add('Keep mine', 'mine', false, () => { tryOther(false); focusAct('try'); }); }
+      else add('See it', 'try', true, () => { tryOther(true); focusAct('use'); });
+      tip.append(acts);
+      out.append(tip);
+    }
+    if (!stops.length && !today.flights.length) out.append(el('p', 'tmap-empty', `Nothing on ${today.name} yet.`));
+
+    const all = (trying ? better.legs : route.legs).flat(), to = new Map(all.filter(l => l.to).map(l => [l.to, l]));
+    // Where each part sets off from and ends, by its first and last pinned stop.
+    const set = new Map(), over = new Map();
+    route.parts.forEach((x, i) => {
+      const pins = orders()[i].filter(s => s.at);
+      const say = (p, way) => (p ? (p.code ? ` ${way} ${p.code} airport` : ` ${way} where you're staying`) : '');
+      set.set(pins[0].key, say(x.start, 'from'));
+      const last = (trying ? better.legs : route.legs)[i].find(l => !l.to);
+      if (last) over.set(orders()[i][orders()[i].length - 1].key, [last, say(x.end, 'to')]);
+    });
+    const flights = today.flights.slice();
+    const fly = until => { while (flights.length && (flights[0].at === null ? -1 : flights[0].at) < until) out.append(flightRow(flights.shift())); };
+    stops.forEach(s => {
+      fly(today.dayStart + s.slot * 30 + 1);
+      if (to.has(s.key)) out.append(legRow(to.get(s.key), set.get(s.key)));
+      out.append(stopRow(s));
+      if (over.has(s.key)) out.append(legRow(...over.get(s.key)));
+    });
+    fly(Infinity);
+
+    const go = trying ? [] : stops.filter(s => !s.done && !s.past && s.it).slice(0, 4), rest = stops.filter(s => !s.done && !s.past && s.it).length;
+    if (go.length > 1) {
+      const a = el('a', 'tmap-drive', rest > go.length ? `Next ${go.length} stops in Google Maps` : 'This route in Google Maps');
+      a.href = host.driveThrough(go.map(s => s.act));
+      a.target = '_blank';
+      a.rel = 'noopener';
+      out.append(a);
+    }
+    const hints = [];
+    if (busy) hints.push('Getting the roads…');
+    else if (trouble) hints.push("Couldn't get the roads, so the drives are a rough guess.");
+    if (all.some(l => !l.walk)) hints.push("Times don't count traffic.");
+    if (!trying && !today.past && stops.filter(s => s.at && !s.done && !s.past).length > 1) hints.push('A closed lock keeps a stop at its time.');
+    if (hints.length) { const h = el('p', 'tmap-hint', hints.join(' ')); h.setAttribute('role', 'status'); out.append(h); }
+    if (trouble && !busy) {
+      const b = el('button', 'tmap-back', 'Try the roads again');
+      b.dataset.act = 'roads';
+      b.addEventListener('click', () => { asked = ''; want(); drawList(); });
+      out.append(b);
+    }
+    stays.filter(x => !x.pinned).forEach(x => out.append(row(x)));
+    if (nearby && near.length && !trying) {
+      out.append(el('h4', '', "Ideas near this day's stops"));
+      near.forEach(x => out.append(row(x)));
+    }
+  }
+  function flightRow(f) {
+    const b = el('div', 'tmap-row tmap-fly'), words = el('span', 'tmap-words'), m = el('i', 'tmap-mark fly');
+    m.innerHTML = PLANE;
+    m.setAttribute('aria-hidden', 'true');
+    words.append(el('b', '', f.title), el('span', '', f.time));
+    b.append(m, words);
+    return b;
+  }
+  const PLANE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15.500v-2l-7.500-4.700V3.700a1.500 1.500 0 0 0-3 0v5.100L3 13.500v2l7.500-2.300v4.600L8.500 19.300V21l3.500-1 3.500 1v-1.700l-2-1.500v-4.600z"/></svg>';
   function placeCard(it) {
     const box = el('div', 'tmap-card'), near = !!map && map.getZoom() >= CLOSE;
     box.appendChild(el('p', 'tmap-when', near ? 'Move the map until the house is under the marker.' : 'Move the map to the right area, then zoom in.'));
@@ -576,7 +872,7 @@
     b.dataset.act = 'star';
     b.setAttribute('aria-pressed', String(it.starredByMe));
     b.setAttribute('aria-label', `Star ${it.name}`);
-    b.addEventListener('click', () => host.star(it.id, !it.starredByMe));
+    b.addEventListener('click', () => host.star(it.act || it.id, !it.starredByMe));
     return b;
   }
   function card(it) {
@@ -606,7 +902,7 @@
       const o = it.on.find(v => !v.done) || it.on[0];
       const b = el('button', '', `Open on ${o.day}`);
       b.dataset.act = 'open';
-      b.addEventListener('click', () => { close({ keepFocus: true }); host.openEvent(it.id, o); });
+      b.addEventListener('click', () => { close({ keepFocus: true }); host.openEvent(it.act || it.id, o); });
       acts.appendChild(b);
     }
     if (it.url) {
@@ -647,7 +943,7 @@
     if (b) b.focus({ preventScroll: true });
   }
   function startAdding(id) {
-    adding = { id, day: host.today() };
+    adding = { id, day: day || host.today() };
     pos = 'up';   // a day's worth of times needs the room
     els.body.scrollTop = 0;
     drawList();
@@ -795,6 +1091,7 @@
   function startPlacing(id) {
     if (!map) return;
     const it = byId(id);
+    trying = false;
     placing = id; picked = crowd = null; findNote = ''; finding = false;
     pos = 'low';   // just the buttons, so there is more map to aim with
     els.body.scrollTop = 0;
@@ -838,7 +1135,8 @@
 
   // ── Open, close, keep up ─────────────────────────────────────────────
   function isOpen() { return !!root && root.style.display !== 'none'; }
-  function open() {
+  // With a day's id it opens on that day, otherwise on the whole trip.
+  function open(on) {
     if (!host) return;
     if (!root) build();
     opener = document.activeElement;
@@ -848,8 +1146,13 @@
     listed = '';
     if (placing) { placing = null; pos = 'half'; }
     adding = null;
+    const was = day;
+    day = typeof on === 'string' && host.days().some(d => d.id === on) ? on : null;
+    if (day !== was) { fitted = false; picked = crowd = null; }
+    trying = nearby = false;
+    asked = '';
     read();
-    drawTabs(); drawList();
+    drawDates(); drawNear(); drawTabs(); drawList();
     els.shut.focus({ preventScroll: true });
     if (map) { map.invalidateSize({ pan: false }); draw(true); if (!fitted) { fit(); fitted = shown().length > 0; } return; }
     els.note.textContent = 'Opening the map…';
@@ -873,6 +1176,8 @@
   function close(opt) {
     if (!isOpen()) return;
     root.style.display = 'none';
+    asking++;   // nobody is waiting for the roads any more
+    busy = false;
     document.documentElement.classList.remove('tmap-on');
     if (!(opt && opt.keepFocus) && opener && opener.isConnected) opener.focus({ preventScroll: true });
     opener = null;
