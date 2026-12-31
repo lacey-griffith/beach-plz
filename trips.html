@@ -123,9 +123,9 @@ function newTrip() {
     if (v('nEnd') < v('nStart')) return say(out, 'It can’t end before it starts.');
     if ((new Date(v('nEnd')) - new Date(v('nStart'))) / 864e5 > 30) return say(out, 'A trip can be up to 31 days.');
     b.disabled = true; say(out, '');
-    try { const r = await A.rpc('create_trip', { p: { name: v('nName'), start_date: v('nStart'), end_date: v('nEnd'), location: v('nPlace'), crew: v('nCrew').split(',').map(s => s.trim()).filter(Boolean) } }); await A.refreshTrips(); A.openTrip(r.slug); }
+    try { const r = await A.rpc('create_trip', { p: { name: v('nName'), start_date: v('nStart'), end_date: v('nEnd'), location: v('nPlace'), crew: v('nCrew').split(',').map(s => s.trim()).filter(Boolean) } }); await A.startIdeas(r.id); await A.refreshTrips(); A.openTrip(r.slug); }
     catch (x) { say(out, A.words(x)); b.disabled = false; }
-  } }, ...f('nName', 'Name', { required: true, maxLength: 120 }), ...f('nStart', 'First day', { type: 'date', required: true }), ...f('nEnd', 'Last day', { type: 'date', required: true }), ...f('nPlace', 'Where', { maxLength: 200 }), ...f('nCrew', 'Who’s coming? Names, with commas', {}), b, out));
+  } }, ...f('nName', 'Name', { required: true, maxLength: 120 }), ...f('nStart', 'First day', { type: 'date', required: true }), ...f('nEnd', 'Last day', { type: 'date', required: true }), ...f('nPlace', 'Which town? Local spots near it are added to your ideas', { maxLength: 200, placeholder: 'e.g. Galveston, TX' }), ...f('nCrew', 'Who’s coming? Names, with commas', {}), b, out));
   c.scrollIntoView({ block: 'nearest' }); document.getElementById('nName').focus();
 }
 

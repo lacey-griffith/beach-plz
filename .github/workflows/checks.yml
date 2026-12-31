@@ -42,6 +42,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 tools/check_pages.py
 
+  local-ideas:
+    name: Local ideas tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      # Local ideas for a new trip, with both look-ups stood in for.
+      - run: node tools/localideas.test.mjs
+
   themes:
     name: Themes can be read
     runs-on: ubuntu-latest

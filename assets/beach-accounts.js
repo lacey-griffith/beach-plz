@@ -153,6 +153,13 @@
     return t;
   };
   A.openAfter = slug => put(OPEN_KEY, slug);
+  // Marks a trip that was just made, so the planner looks up local spots near
+  // its town (assets/localideas.js). A trip without the mark is never added to.
+  // Laid over what is there: asking twice for one trip must not start it over.
+  A.startIdeas = async function (tripId) {
+    try { await A.rpc('apply_changes', { p_trip: tripId, p_ops: [{ t: 'page', id: 'localIdeas', patch: { on: true } }] }); }
+    catch (e) { /* the trip is made all the same, without local spots */ }
+  };
   A.openTrip = function (slug) { put(OPEN_KEY, slug); location.href = 'index.html'; };
   A.signOut = async function ({ keep = false } = {}) {
     try { const c = await A.ready; await c.auth.signOut({ scope: 'local' }); } catch (e) { /* offline: still signed out here */ }
@@ -276,6 +283,7 @@
   async function create(slug, sent) {
     const m = sent.trip || {};
     const made = await A.rpc('create_trip', { p: { slug, name: m.name, emoji: m.emoji || '', theme: m.theme || 'ocean', location: m.location || '', address: m.address || '', start_date: m.startDate, end_date: m.endDate, acts_key: m.actsKey || null, crew: m.crew || [] } });
+    if (sent.localIdeas && sent.localIdeas.on) await A.startIdeas(made.id);
     await A.refreshTrips();
     put(OPEN_KEY, made.slug);
     return reply(200, { ok: true });
