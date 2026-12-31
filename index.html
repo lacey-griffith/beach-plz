@@ -122,6 +122,7 @@
   --card-glass-grad: linear-gradient(160deg, rgba(255,255,255,.92), rgba(255,255,255,.78));
   --col-body-grad: linear-gradient(160deg, rgba(255,255,255,.55), rgba(212,245,234,.35));
   --safety-bg: rgba(255,247,242,.94); --safety-border: rgba(232,137,106,.32);
+  --hdr-bg: linear-gradient(135deg, var(--fill-d), var(--ocean), var(--ocean-l)); --hdr-ink: #fff;
   --fill-d: #0b5f5f; --line: #0e7a6d; --pop: #A8FFE8; --veil: rgba(27,60,70,.55); --chip: rgba(15,90,106,.12);
   --card-shadow: 0 3px 9px rgba(15,90,106,.13), inset 0 1px 0 var(--glass-line); --bar-shadow: 0 3px 9px rgba(15,90,106,.16);
   --card: rgba(255,253,247,.88); --glass-line: rgba(255,255,255,.6);
@@ -155,7 +156,7 @@ body {
 }
 
 /* ── HEADER ── */
-.hdr { background: linear-gradient(135deg, var(--fill-d), var(--ocean), var(--ocean-l)); color: #fff; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; position: relative; z-index: 2; overflow: hidden; flex-shrink: 0; }
+.hdr { background: var(--hdr-bg); color: var(--hdr-ink); padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; position: relative; z-index: 2; overflow: hidden; flex-shrink: 0; }
 .hdr::before { content: ''; position: absolute; top: -30px; right: -20px; width: 120px; height: 120px; background: rgba(255,255,255,.06); border-radius: 50%; pointer-events: none; }
 .hdr h1 { font-family: var(--font-heading); font-size: 19px; display: flex; align-items: center; gap: 6px; }
 .hdr-left { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
@@ -1042,7 +1043,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .trips-new-btn:active { background: var(--btn-white); }
 .trips-party-btn { display: block; text-align: center; text-decoration: none; margin-top: 12px; border-color: var(--berry); color: var(--berry-d); }
 .trips-toggle-btn { background: rgba(255,255,255,.16); border: 1.5px solid rgba(255,255,255,.3);
-  border-radius: 999px; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 6px 12px; cursor: pointer; font-family: var(--font-body);
+  border-radius: 999px; color: var(--hdr-ink); font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 6px 12px; cursor: pointer; font-family: var(--font-body);
   flex-shrink: 0; text-decoration: none; display: inline-flex; align-items: center; }
 .trips-toggle-btn:hover { background: rgba(255,255,255,.26); }
 .hdr-logo-tile { width: 48px; height: 48px; border-radius: 14px; background: rgba(255,255,255,.16); box-shadow: inset 0 1px 0 rgba(255,255,255,.28); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -1553,6 +1554,8 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 //   words      --text --muted and every name ending in -d (--ocean-d, --coral-d ...).
 //              "-d" is the readable shade: dark in a light theme, LIGHT in a dark one.
 //   fills      --ocean --ocean-l --teal --teal-hover --fill-d. White sits on these.
+//   header     --hdr-bg, and --hdr-ink for its words. The fills and white, unless a theme's
+//              own colour is too pale for white: then its words are dark.
 //   lines      --line marks what is chosen or can be tapped. --border is only decoration.
 //   surfaces   --white --sand --sand-d --sky-l --mint-l --btn-white --card and the glass.
 //   shadows    --elev-shadow and -soft for big panels, --card-shadow for cards, --bar-shadow for bars.
@@ -1607,6 +1610,7 @@ const THEMES = {
       '--safety-bg': 'rgba(66,26,58,.95)', '--safety-border': 'rgba(201,162,77,.35)',
       '--home-bg': 'radial-gradient(ellipse 420px 260px at 10% 15%, rgba(122,32,72,.28), transparent 60%), radial-gradient(ellipse 460px 280px at 90% 30%, rgba(92,47,107,.4), transparent 65%), radial-gradient(ellipse 400px 260px at 60% 88%, rgba(92,47,107,.28), transparent 65%)',
       // the dimming behind a sheet, shadows, and the wave under the title
+      '--hdr-bg': 'linear-gradient(135deg, var(--fill-d), var(--ocean), var(--ocean-l))', '--hdr-ink': '#fff',
       '--veil': 'rgba(13,7,20,.68)', '--chip': 'rgba(10,7,15,.35)',
       '--card-shadow': '0 3px 9px rgba(0,0,0,.35), inset 0 1px 0 var(--glass-line)', '--bar-shadow': '0 3px 9px rgba(0,0,0,.35)',
       '--elev-shadow': '0 16px 44px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.04)',

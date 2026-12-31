@@ -22,7 +22,7 @@
 
 /* Planner: at the end of the header, without making the header any taller. */
 .hdr .refresh-btn { margin: -6px -5px -6px 0; }
-.hdr .refresh-btn span { background: rgba(255,255,255,.16); border: 1.5px solid rgba(255,255,255,.3); color: #fff; }
+.hdr .refresh-btn span { background: rgba(255,255,255,.16); border: 1.5px solid rgba(255,255,255,.3); color: var(--hdr-ink); }
 
 /* A phone's header was already full, so its other buttons close up a little to
    leave the trip's name its place. With the bottom bar there is room anyway. */
