@@ -73,7 +73,23 @@ await test('only the town and its middle are sent', async () => {
   assert.equal(new URL(w.sent[0].u).searchParams.get('q'), 'Shell Cove, OR');
   assert.equal(w.sent[1].u, 'https://overpass.private.coffee/api/interpreter');
   const body = decodeURIComponent(w.sent[1].o.body);
-  assert.ok(body.includes('45.000,-123.900') && !/Shell/.test(body));
+  assert.ok(body.includes('(44.865,-124.091,45.135,-123.709)') && !/Shell|45\.0,|OR/.test(body), body.slice(0, 200));
+});
+await test('every question to the map names one exact kind of place', () => {
+  // A key matched by pattern, or "every shop", made the real map give no answer in 50 seconds.
+  const q = L.query({ lat: 45, lng: -123.9 }), asks = q.match(/nwr[^;]*/g);
+  assert.ok(asks.length > 20 && asks.every(a => /^nwr\[\w+=\w+\]/.test(a) && !a.includes('[~"') && !a.includes('around')), q);
+});
+await test('what the real map calls things is read for what it is', () => {
+  const kind = t => L.kindOf(t);
+  assert.equal(kind({ shop: 'herbalist', name: 'Green Leaf Hemp Co.' }), null);
+  assert.equal(kind({ shop: 'herbalist', name: 'Moss Herbs' }), 'magic');
+  assert.equal(kind({ shop: 'coffee', name: 'Corner Cup' }), 'coffee');
+  assert.equal(kind({ shop: 'coffee', name: 'Harbor Coffee Roasters' }), 'roaster');
+  assert.equal(kind({ amenity: 'cafe', name: 'Dune Roasters' }), 'roaster');
+  for (const name of ['Sunny Gelato', 'Reef Kava Bar', 'Lotus Tea']) assert.equal(kind({ amenity: 'cafe', name }), null, name);
+  const far = L.pick([el(30, { shop: 'books', name: 'Next County Books' }, { dy: 0.2 }), el(31, { shop: 'books', name: 'Shut Books', disused: 'yes' }), el(32, { shop: 'books', name: 'Members Books', access: 'private' })], { lat: 45, lng: -123.9, name: 'Shell Cove' }, 3);
+  assert.deepEqual(far, {});
 });
 await test('a street address is never sent', async () => {
   for (const t of ['91-123 Example St, Kapolei', '12 Ocean Ave', 'Unit 14, Beachcomber', 'Shell Cove, OR / 5 Main St']) {

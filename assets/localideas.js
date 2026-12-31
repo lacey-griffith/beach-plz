@@ -82,42 +82,54 @@
   // ── The kinds ────────────────────────────────────────────────────────
   // `ask` goes to the map, with how far out to look: a coffee shop has to be
   // close, a coffee farm is worth the drive. `slots` is a half-hour count.
-  const NAMED = '[~"^(shop|craft|tourism|amenity|landuse|healthcare)$"~"."]';
+  // Only plain [key=value] questions: anything looser makes the map read every
+  // object for miles, and it then gives no answer at all.
+  const each = (key, values, rest, km) => values.map(v => [`[${key}=${v}]${rest}`, km]);
+  const ODD = '[name~"crystal|metaphysic|apothecar|mystic|witch|tarot|occult|botanica",i]', GROWN = '[name~"coffee",i]';
   const KINDS = [
     { key: 'books', label: 'Book store', type: 'other', slots: 2, ask: [['[shop=books]', 15]] },
-    { key: 'coffee', label: 'Coffee shop', type: 'food', slots: 2, ask: [['[amenity=cafe][~"^(website|contact:website|opening_hours)$"~"."]', 8]] },
+    { key: 'coffee', label: 'Coffee shop', type: 'food', slots: 2, ask: [['[amenity=cafe][website]', 8], ['[amenity=cafe][opening_hours]', 8], ['[shop=coffee]', 8]] },
     { key: 'market', label: 'Market', type: 'food', slots: 3, ask: [['[amenity=marketplace]', 25], ['[shop=farm]', 25]] },
     { key: 'magic', label: 'Metaphysical shop', type: 'other', slots: 2,
       // Few are marked as what they are, so their names are looked at too.
-      ask: [['[shop~"^(esoteric|new_age|psychic|herbalist)$"]', 25], ['[shop][name~"crystal|metaphysic|apothecar|mystic|witch|tarot|occult|botanica",i]', 25]] },
+      ask: [...each('shop', ['esoteric', 'new_age', 'psychic', 'herbalist'], '', 25), ...each('shop', ['gift', 'jewelry', 'variety_store', 'health_food', 'nutrition_supplements', 'cosmetics', 'yes'], ODD, 25)] },
     { key: 'museum', label: 'Museum', type: 'other', slots: 4, ask: [['[tourism=museum]', 20]] },
     { key: 'roaster', label: 'Coffee roaster', type: 'food', slots: 2,
-      ask: [['[craft=coffee_roaster]', 30], ['[shop=coffee]', 20], [`${NAMED}[name~"coffee.*(farm|plantation|estate|mill)|kona coffee",i]`, 40]] },
+      ask: [['[craft=coffee_roaster]', 30], ['[shop=coffee]', 20], ...each('landuse', ['orchard', 'farmland', 'farmyard'], GROWN, 40), ['[tourism=attraction]' + GROWN, 40]] },
     { key: 'beer', label: 'Brewery', type: 'bar', slots: 3, ask: [['[craft=brewery]', 20], ['[microbrewery=yes]', 20]] },
     { key: 'art', label: 'Art', type: 'other', slots: 2, ask: [['[tourism=gallery]', 15], ['[shop=art]', 15], ['[amenity=arts_centre]', 15]] },
     { key: 'spirits', label: 'Distillery', type: 'bar', slots: 3, ask: [['[craft=distillery]', 35]] },
   ];
-  // `brand` marks a chain. Closed and private places are left out.
-  const SKIP = '[name][!brand][!"brand:wikidata"][!"disused"][access!~"^(private|no)$"]';
+  // `brand` marks a chain. Closed and private places are left out in pick().
+  const SKIP = '[name][!brand]';
+  const BOX = (town, km) => {   // a square is far quicker for the map to look in than a circle
+    const up = km / 111, over = km / (111 * Math.max(0.2, Math.cos(town.lat * Math.PI / 180)));
+    return [town.lat - up, town.lng - over, town.lat + up, town.lng + over].map(n => n.toFixed(3)).join(',');
+  };
+  const FAR = {};
+  KINDS.forEach(k => { FAR[k.key] = Math.max(...k.ask.map(a => a[1])); });
   function query(town) {
-    const at = `${town.lat.toFixed(3)},${town.lng.toFixed(3)}`;   // about a football field: a town, not a door
-    const lines = KINDS.map(k => `(${k.ask.map(([f, km]) => `nwr${f}${SKIP}(around:${km * 1000},${at});`).join('')});out tags center 90;`);
-    return `[out:json][timeout:30];${lines.join('')}`;
+    const lines = KINDS.map(k => `(${k.ask.map(([f, km]) => `nwr${f}${SKIP}(${BOX(town, km)});`).join('')});out tags center 150;`);
+    return `[out:json][timeout:25];${lines.join('')}`;
   }
 
   const CHAIN = /\b(starbucks|dunkin|peet'?s|caribou coffee|tim hortons|costa coffee|barnes|books a million|half price books|panera|krispy kreme|mcdonald'?s|einstein bros|hobby lobby|michaels|total wine|whole foods|walmart|target|costco|scooter'?s coffee|dutch bros|7 ?brew|black rifle|bj'?s (restaurant|brewhouse)|gordon biersch|rock bottom)\b/i;
+  const WEED = /hemp|cbd|cannabis|dispensary|farmacy|kratom|vape|smoke/i;   // often marked as herb shops
+  const NOT_COFFEE = /gelato|ice ?cream|kava|\bboba\b|bubble tea|\btea\b|juice|smoothie|board ?game/i;
   function kindOf(t) {
     const name = String(t.name || '');
     if (t.shop === 'books') return 'books';
     if (t.amenity === 'marketplace' || t.shop === 'farm') return 'market';
-    if (/^(esoteric|new_age|psychic|herbalist)$/.test(t.shop || '')) return 'magic';
+    if (/^(esoteric|new_age|psychic|herbalist)$/.test(t.shop || '')) return WEED.test(name) ? null : 'magic';
     if (t.craft === 'distillery') return 'spirits';
     if (t.craft === 'brewery' || t.microbrewery === 'yes') return 'beer';
-    if (t.craft === 'coffee_roaster' || t.shop === 'coffee' || /coffee.*(farm|plantation|estate|mill)|kona coffee/i.test(name)) return 'roaster';
+    if (t.craft === 'coffee_roaster' || /coffee.*(farm|plantation|estate|mill)|kona coffee/i.test(name)
+      || ((t.shop === 'coffee' || t.amenity === 'cafe') && /roast/i.test(name))) return 'roaster';
     if (t.tourism === 'museum') return 'museum';
     if (t.tourism === 'gallery' || t.shop === 'art' || t.amenity === 'arts_centre') return 'art';
-    if (t.amenity === 'cafe') return 'coffee';
-    if (t.shop && /crystal|metaphysic|apothecar|mystic|witch|tarot|occult|botanica/i.test(name)) return 'magic';
+    // Ice cream, tea and kava bars are marked as cafes too.
+    if (t.shop === 'coffee' || (t.amenity === 'cafe' && !NOT_COFFEE.test(name))) return 'coffee';
+    if (t.shop && !WEED.test(name) && /crystal|metaphysic|apothecar|mystic|witch|tarot|occult|botanica/i.test(name)) return 'magic';
     return null;
   }
   function labelOf(key, t) {
@@ -152,11 +164,13 @@
       times[plain(name)] = (times[plain(name)] || 0) + 1;
       if (!isFinite(at.lat) || !isFinite(at.lon) || CHAIN.test(name.replace(/\u2019/g, "'"))) return;
       if (/^(closed|off)$/i.test(t.opening_hours || '') || t.end_date) return;
+      if (t['brand:wikidata'] || (t.disused && t.disused !== 'no') || /^(private|no)$/.test(t.access || '')) return;
       const km = metres(town.lat, town.lng, at.lat, at.lon) / 1000;
+      if (km > FAR[key]) return;
       const url = link(t.website || t['contact:website'] || t.url), open = hours(t.opening_hours);
-      const street = t['addr:street'] && t['addr:housenumber'] ? clean(`${t['addr:housenumber']} ${t['addr:street']}`, 90) : '';
+      const street = t['addr:street'] && t['addr:housenumber'] ? clean(`${String(t['addr:housenumber']).split(';')[0]} ${String(t['addr:street']).split(';')[0]}`, 90) : '';
       const score = (url ? 3 : 0) + (open ? 2 : 0) + (street ? 1 : 0) + (t.wikidata || t.wikipedia ? 2 : 0)
-        + (key === 'market' && /farm/i.test(name) ? 2 : 0) + (key === 'coffee' && /coffee/.test(t.cuisine || '') ? 1 : 0)
+        + (key === 'market' && /farm/i.test(name) ? 2 : 0) + (key === 'coffee' && (/coffee/i.test(t.cuisine || '') || /coffee|espresso|java/i.test(name)) ? 2 : 0)
         + (key === 'magic' && /^(esoteric|new_age|herbalist)$/.test(t.shop || '') ? 2 : 0) - km * 0.15;
       found.push({ id, key, name, lat: at.lat, lng: at.lon, url, open, score, km,
         label: labelOf(key, t), addr: `${street || name}, ${clean(t['addr:city'], 60) || town.name}${town.wider ? `, ${town.wider}` : ''}` });
