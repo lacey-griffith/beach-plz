@@ -71,8 +71,9 @@ await test('only the town and its middle are sent', async () => {
   const w = net(); await find('Shell Cove, OR', w);
   assert.equal(w.sent.length, 2);
   assert.equal(new URL(w.sent[0].u).searchParams.get('q'), 'Shell Cove, OR');
-  assert.equal(w.sent[1].u, 'https://overpass.private.coffee/api/interpreter');
-  const body = decodeURIComponent(w.sent[1].o.body);
+  const [to, asked] = w.sent[1].u.split('?data=');
+  assert.equal(to, 'https://overpass.private.coffee/api/interpreter');
+  const body = decodeURIComponent(asked);
   assert.ok(body.includes('(44.865,-124.091,45.135,-123.709)') && !/Shell|45\.0,|OR/.test(body), body.slice(0, 200));
 });
 await test('every question to the map names one exact kind of place', () => {
@@ -126,6 +127,7 @@ await test('a busy map is asked once more, after a wait, and no more than that',
   const waits = [], wait = async ms => { waits.push(ms); }; let n = 0;
   const w = net({ places: async () => (n++ ? new Response(JSON.stringify({ elements: PLACES })) : new Response('busy', { status: 504 })) });
   assert.ok((await find('Shell Cove, OR', w, { wait })).acts.length > 9); assert.equal(w.places().length, 2); assert.deepEqual(waits, [20000]);
+  const [first, again] = w.places(); assert.equal(first.u.split('?')[1], again.o.body); assert.equal(again.o.method, 'POST');
   const b = net({ places: async () => new Response('busy', { status: 504 }) });
   assert.deepEqual(await find('Shell Cove, OR', b), { busy: true }); assert.equal(b.places().length, 2);
 });

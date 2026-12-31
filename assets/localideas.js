@@ -258,10 +258,16 @@
       const apart = towns.filter((t, i) => !towns.slice(0, i).some(x => metres(x.lat, x.lng, t.lat, t.lng) < 3000)).slice(0, MAX_TOWNS);
       const each = apart.length > 2 ? 1 : apart.length > 1 ? 2 : 3, lists = [];
       for (const t of apart) {
-        const places = () => ask(PLACES_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `data=${encodeURIComponent(query(t))}` }, 45000, get);
-        // "Too busy, wait 10 seconds" is common and passes. It is asked once
-        // more, after twice that. Being told to stop (429) is not.
-        const got = await places().catch(async e => { if (e.status !== 504) throw e; await pause(20000); return places(); });
+        // Asked in the address, as that is what got through when this was tried
+        // on real towns. "Too busy, wait 10 seconds" is common and passes, so it
+        // is asked once more after twice that, as a form, which the service may
+        // hand to another machine. Being told to stop (429) is not asked again.
+        const data = `data=${encodeURIComponent(query(t))}`;
+        const got = await ask(`${PLACES_URL}?${data}`, {}, 45000, get).catch(async e => {
+          if (e.status !== 504) throw e;
+          await pause(20000);
+          return ask(PLACES_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: data }, 45000, get);
+        });
         // A server that gave up half way still answers "200", with a remark.
         if (!got || !Array.isArray(got.elements) || /error|timed out/i.test(got.remark || '')) return { busy: true };
         lists.push(toActs(t, pick(got.elements, t, each)));
