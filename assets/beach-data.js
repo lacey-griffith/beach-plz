@@ -39,6 +39,8 @@
   const clean = s => (typeof s === 'string' ? s.replace(/</g, '\u2039').replace(/"/g, '\u201d') : s);
   // List items may carry the few tags the built-in packing list uses.
   const TAG = /(<\/?(?:strong|b|em|i)>|<span class="note">|<\/span>)/;
+  // The links a place or an event can carry.
+  const LINKS = ['url', 'socialUrl', 'menuUrl'];
   const cleanItem = s => (typeof s === 'string' ? s.split(TAG).map((x, i) => (i % 2 ? x : clean(x))).join('') : s);
   // Never shown as markup, and a door code or a password has to stay exactly
   // what was typed.
@@ -388,7 +390,7 @@
       const after = tripAfter(trip, sent.trip), rowDay = new Map((snap.stops || []).map(x => [x.id, x.day]));
       const min = s => DAY_START + s * SLOT, who = v => (KEY_OK.test(v || '') ? v : null);
       const people = e => [...new Set((Array.isArray(e.attendees) ? e.attendees : []).filter(k => KEY_OK.test(k || '')))];
-      const own = o => { if (!isObj(o)) return {}; const x = Object.assign({}, o); ['url', 'socialUrl'].forEach(k => { if (has(x, k)) x[k] = linkToSave(x[k]); }); return x; };
+      const own = o => { if (!isObj(o)) return {}; const x = Object.assign({}, o); LINKS.forEach(k => { if (has(x, k)) x[k] = linkToSave(x[k]); }); return x; };
       pairs.forEach(([n, w]) => {
         const set = {}, a = n.e, b = w.e;
         if (n.day !== w.day) { const d = dayIso(n.day, tripAfter(trip, sent.trip)); if (d) set.day = d; }
@@ -545,8 +547,8 @@
     if (!x || !most) return op;
     Object.keys(most).forEach(k => { if (typeof x[k] === 'string') x[k] = x[k].slice(0, most[k]); });
     ['url', 'link'].forEach(k => { if (typeof x[k] === 'string') x[k] = goodLink(x[k]); });
-    if (isObj(x.override)) ['url', 'socialUrl'].forEach(k => { if (typeof x.override[k] === 'string') x.override[k] = goodLink(x.override[k]); });
-    if (isObj(x.extra) && typeof x.extra.socialUrl === 'string') x.extra.socialUrl = goodLink(x.extra.socialUrl);
+    if (isObj(x.override)) LINKS.forEach(k => { if (typeof x.override[k] === 'string') x.override[k] = goodLink(x.override[k]); });
+    if (isObj(x.extra)) ['socialUrl', 'menuUrl'].forEach(k => { if (typeof x.extra[k] === 'string') x.extra[k] = goodLink(x.extra[k]); });
     ['cost'].forEach(k => { if (typeof x[k] === 'number') x[k] = Math.max(-9999999, Math.min(9999999, x[k])); });
     if (typeof x.length_min === 'number') x.length_min = Math.max(5, Math.min(1440, x.length_min));
     return op;

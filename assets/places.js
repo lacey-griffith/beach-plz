@@ -1,5 +1,5 @@
-// Where an idea or an event is, for the map (assets/tripmap.js), and its website
-// and social page for the buttons on its card.
+// Where an idea or an event is, for the map (assets/tripmap.js), and its website,
+// menu and social page for the buttons on its card.
 //
 // Most ideas carry an address and no coordinates. Asking a look-up service on
 // every phone would send the family's own list to a stranger each time, and a
@@ -157,6 +157,44 @@
     ['https://dlnr.hawaii.gov/dsp/parks/hawaii/akaka-falls-state-park/', ['ʻAkaka Falls State Park', 'ʻAkaka Falls']],
     ['https://dlnr.hawaii.gov/dsp/parks/hawaii/wailuku-river-state-park/', ['Rainbow Falls', 'Rainbow Falls, Hilo']],
   ];
+  // ── Menus ──────────────────────────────────────────────────────────────────
+  // The same for what a place serves. Each page was opened on Dec 31, 2026, and
+  // is that place's own menu for that branch: a page or file on its own website,
+  // or the ordering page it runs or links to when that is where its menu is.
+  // Never a review site's copy. Somewhere with branches that differ also has to
+  // be at its street.
+  const MENUS = [
+    // Oahu
+    ['https://maukawarriorsluau.com/dinner-menu/', ['Mauka Luau', 'Mauka Warriors Luau']],
+    ['https://konacoffeepurveyors.square.site/?location=AM2EY3R1692ZE', ['Kona Coffee Purveyors']],   // the pastries; it lists no drinks
+    ['https://menus.mbcrestaurants.com/menu/mbcrestaurants-waikiki', ['Maui Brewing Co. Waikiki', 'Maui Brewing Company Waikiki']],
+    ['https://www.waikikibrewing.com/waikiki-menu/', ['Waikiki Brewing Company'], '1945 kalakaua ave'],
+    ['https://restaurant604.com/menu', ['Restaurant 604']],
+    ['https://beachhouse604.com/food-menu/', ['The Beach House on 604', 'The Beach House by 604']],
+    ['https://giovannisshrimptruck.com/menu/', ["Giovanni's Shrimp Truck"]],
+    ['https://matsumotoshaveice.com/menu', ['Matsumoto Shave Ice']],
+    ['https://leonardshawaii.com/menu/', ["Leonard's Bakery"]],
+    ['https://www.lilihabakery.com/_files/ugd/eac7c2_435fe2f828754da6ae949e10d9c62c64.pdf', ['Liliha Bakery', 'Liliha Bakery, Waikiki'], '2330 kalakaua ave'],   // International Market Place
+    ['https://www.thebirdsnestcoffee.com/menu', ["The Bird's Nest - Craft Coffee", "The Bird's Nest Coffee"]],
+    ['https://kalapawaimarket.com/kapolei/#menu', ['Kalapawai Cafe & Deli', 'Kalapawai Cafe'], '711 kamokila blvd'],
+    ['https://be-kapolei.cloveronline.com/menu/all', ['BE.'], '1077 manawai st'],
+    ['https://www.toebeanshi.com/menu', ['Toe Beans & Dreams Adoption Cafe', 'Toe Beans & Dreams']],
+    // Big Island
+    ['https://www.kenshouseofpancakes.com/index.php/menu', ["Ken's House of Pancakes"]],
+    ['https://www.canva.com/design/DAGv6sINNYs/TgbZn0S4mlA9_IEWQDpOhA/view', ['Big Island Coffee Roasters']],   // the "Menu" link on its Hilo cafe page
+    ['https://www.perfectharmonyhawaii.com/tea-room', ['Perfect Harmony Boutique & Tea Room', 'Perfect Harmony']],
+    ['https://hilo-coffee-corner-hilo.cloveronline.com/menu/all', ['Hilo Coffee Corner']],
+    ['https://theboochbarhilo.com/menu/', ['The Booch Bar']],
+    ['https://www.hilopizzacompany.com/menu', ['Hilo Pizza Company']],
+    ['https://ksdrivein.com/food-menu', ["K's Drive-In"]],
+    ['https://cococantinahawaii.com/#menu', ['Coco Cantina']],
+    ['https://hiloburgerjoint.com/food-menu', ['Hilo Burger Joint']],
+    ['https://tacosjalis.co/menu.html', ['Tacos Jalisco'], '277 kekuanaoa st'],
+    ['https://www.donsgrillhilo.com/lunch-menu', ["Don's Grill"], '485 hinano st'],   // breakfast and lunch; dinner is a link on the page
+    ['https://www.toasttab.com/local/order/hawaiianstylecafe', ['Hawaiian Style Cafe'], '681 manono st'],   // Hilo, not Waimea
+    ['https://momshilo.com/menu.html', ['Moms Hilo']],
+    ['https://www.sweetcanecafe.com/s/MENU-2025-5.pdf', ['Sweet Cane Cafe']],
+  ];
   // The same for a place whose listing is its social page and nothing else.
   const SOCIALS = [
     ['https://www.instagram.com/hawaiistarbakery/', ['Hawaii Star Bakery']],
@@ -189,17 +227,76 @@
     return !!trip && (trip.actsKey === 'hawaii' || /\b(HI|Hawai.?i|Oahu|Maui|Kauai|Kona|Hilo|Honolulu)\b/i.test(plain(trip.location)));
   }
 
-  // { url, socialUrl }: what is known of a place the trip has no link for.
+  // { url, menuUrl, socialUrl }: what is known of a place the trip has no link for.
   const byName = rows => { const m = new Map(); rows.forEach(([url, names, at]) => names.forEach(n => m.set(plain(n), { url, at }))); return m; };
-  const SITE_OF = byName(SITES), SOCIAL_OF = byName(SOCIALS);
+  const SITE_OF = byName(SITES), MENU_OF = byName(MENUS), SOCIAL_OF = byName(SOCIALS);
   function links(item, trip) {
     const out = {};
     if (!item || !inHawaii(trip)) return out;
     const name = plain(item.name), line = street(item.addr);
-    const known = of => { const hit = of.get(name); return hit && (!hit.at || hit.at === line) ? hit.url : ''; };
-    const url = known(SITE_OF), socialUrl = known(SOCIAL_OF);
+    // "681 Manono St Ste 101" is at 681 Manono St.
+    const known = of => { const hit = of.get(name); return hit && (!hit.at || hit.at === line || line.startsWith(hit.at + ' ')) ? hit.url : ''; };
+    const url = known(SITE_OF), menuUrl = known(MENU_OF), socialUrl = known(SOCIAL_OF);
     if (url) out.url = url;
+    if (menuUrl) out.menuUrl = menuUrl;
     if (socialUrl) out.socialUrl = socialUrl;
+    return out;
+  }
+
+  // The look-up on an event's details reads the place's website for a link that
+  // says "menu". A site's own three-line Menu button says that too, so what it
+  // brings back counts only when the address itself is a menu's.
+  function menuFound(link) {
+    let u;
+    try { u = new URL(link); } catch (e) { return ''; }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    let path = u.pathname + u.hash;
+    try { path = decodeURIComponent(path); } catch (e) { /* as it came */ }
+    return /(^|[^a-z])menus?([^a-z]|$)/i.test(path) || /^menus?\./i.test(u.hostname) ? u.href : '';
+  }
+
+  // ── Opening hours ──────────────────────────────────────────────────────────
+  // What the look-up found, as lines to read: "Mon to Fri: 8:00am to 5:00pm".
+  // Websites write it two ways, as "Mo-Fr 08:00-17:00" or as a list with days,
+  // opens and closes. Anything else gives no lines rather than a wrong one.
+  const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const dayNo = d => WEEK.findIndex(w => w.slice(0, 2).toLowerCase() === String(d || '').replace(/^.*\//, '').slice(0, 2).toLowerCase());
+  function clock(t) {
+    const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+    if (!m || +m[1] > 24 || +m[2] > 59) return '';
+    return `${+m[1] % 12 || 12}:${m[2]}${+m[1] % 24 < 12 ? 'am' : 'pm'}`;
+  }
+  function hoursLines(found) {
+    const by = WEEK.map(() => []);
+    for (const x of [].concat(found || [])) {
+      let days, from, to;
+      if (typeof x === 'string') {
+        const m = /^([a-z, -]+?)\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/i.exec(x.trim());
+        if (!m) return [];
+        days = m[1].split(',').flatMap(part => {
+          const [a, b] = part.trim().split(/\s*-\s*/).map(dayNo);
+          return b === undefined ? [a] : a < 0 || b < 0 ? [-1] : Array.from({ length: (b - a + 7) % 7 + 1 }, (_, i) => (a + i) % 7);
+        });
+        [from, to] = [m[2], m[3]];
+      } else if (x && typeof x === 'object') {
+        if (x.validFrom || x.validThrough) continue;   // a holiday, or a season
+        days = [].concat(x.dayOfWeek || []).map(d => dayNo(d && d['@id'] || d));
+        [from, to] = [x.opens, x.closes];
+      } else return [];
+      if (!days.length || days.includes(-1)) return [];
+      const shut = !from && !to || from === to && /^00:00/.test(from);
+      if (!shut && !(clock(from) && clock(to))) return [];
+      days.forEach(d => { if (!shut) by[d].push(`${clock(from)} to ${clock(to)}`); });
+    }
+    const said = by.map(h => h.join(' and '));
+    if (!said.some(Boolean)) return [];
+    const out = [];
+    for (let i = 0; i < 7;) {
+      let j = i;
+      while (j < 6 && said[j + 1] === said[i]) j++;
+      out.push(`${i === 0 && j === 6 ? 'Every day' : i === j ? WEEK[i] : j === i + 1 ? `${WEEK[i]} and ${WEEK[j]}` : `${WEEK[i]} to ${WEEK[j]}`}: ${said[i] || 'closed'}`);
+      i = j + 1;
+    }
     return out;
   }
 
@@ -268,7 +365,7 @@
     return out.sort((a, b) => b.pins.length - a.pins.length);
   }
 
-  const api = { locate, areas, metres, plain, street, houseNumber, inHawaii, links, socialLink, socialName };
+  const api = { locate, areas, metres, plain, street, houseNumber, inHawaii, links, menuFound, hoursLines, socialLink, socialName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BeachPlaces = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

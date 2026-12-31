@@ -971,7 +971,7 @@
       acts.appendChild(b);
     }
     // The place's own pages, each named for where it goes.
-    [[it.url, 'Website'], [it.socialUrl, it.socialUrl && P.socialName(it.socialUrl)]].forEach(([to, says]) => {
+    [[it.url, 'Website'], [it.menuUrl, 'Menu'], [it.socialUrl, it.socialUrl && P.socialName(it.socialUrl)]].forEach(([to, says]) => {
       if (!/^https?:\/\//i.test(to || '')) return;
       const a = el('a', '', says);
       a.href = to;
