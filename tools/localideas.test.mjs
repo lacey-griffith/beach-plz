@@ -88,6 +88,9 @@ await test('what the real map calls things is read for what it is', () => {
   assert.equal(kind({ shop: 'coffee', name: 'Harbor Coffee Roasters' }), 'roaster');
   assert.equal(kind({ amenity: 'cafe', name: 'Dune Roasters' }), 'roaster');
   for (const name of ['Sunny Gelato', 'Reef Kava Bar', 'Lotus Tea']) assert.equal(kind({ amenity: 'cafe', name }), null, name);
+  assert.equal(kind({ amenity: 'cafe', name: 'Pearl Bar', cuisine: 'bubble_tea' }), null);
+  const parts = L.pick(['Food', 'Crafts'].map((x, i) => el(40 + i, { amenity: 'marketplace', name: `Cove Market - ${x}` })), { lat: 45, lng: -123.9, name: 'Shell Cove' }, 3);
+  assert.equal(parts.market.length, 1);
   const far = L.pick([el(30, { shop: 'books', name: 'Next County Books' }, { dy: 0.2 }), el(31, { shop: 'books', name: 'Shut Books', disused: 'yes' }), el(32, { shop: 'books', name: 'Members Books', access: 'private' })], { lat: 45, lng: -123.9, name: 'Shell Cove' }, 3);
   assert.deepEqual(far, {});
 });
@@ -118,6 +121,13 @@ await test('no answer, an error and a half answer all read as busy, asked once',
     const w = net({ places }); assert.deepEqual(await find('Shell Cove, OR', w), { busy: true }); assert.equal(w.places().length, 1);
   }
   assert.deepEqual(await find('Shell Cove, OR', net({ town: async () => new Response('', { status: 503 }) })), { busy: true });
+});
+await test('a busy map is asked once more, after a wait, and no more than that', async () => {
+  const waits = [], wait = async ms => { waits.push(ms); }; let n = 0;
+  const w = net({ places: async () => (n++ ? new Response(JSON.stringify({ elements: PLACES })) : new Response('busy', { status: 504 })) });
+  assert.ok((await find('Shell Cove, OR', w, { wait })).acts.length > 9); assert.equal(w.places().length, 2); assert.deepEqual(waits, [20000]);
+  const b = net({ places: async () => new Response('busy', { status: 504 }) });
+  assert.deepEqual(await find('Shell Cove, OR', b), { busy: true }); assert.equal(b.places().length, 2);
 });
 await test('after a failure it waits: an hour by itself, a minute by hand', () => {
   assert.ok(L.mayTry(0, false)); assert.ok(!L.mayTry(1000, false, 1000 + 3599000)); assert.ok(L.mayTry(1000, false, 1000 + 3600000));

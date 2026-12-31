@@ -128,7 +128,7 @@
     if (t.tourism === 'museum') return 'museum';
     if (t.tourism === 'gallery' || t.shop === 'art' || t.amenity === 'arts_centre') return 'art';
     // Ice cream, tea and kava bars are marked as cafes too.
-    if (t.shop === 'coffee' || (t.amenity === 'cafe' && !NOT_COFFEE.test(name))) return 'coffee';
+    if (t.shop === 'coffee' || (t.amenity === 'cafe' && !NOT_COFFEE.test(name) && (/coffee/i.test(t.cuisine || '') || !/tea|ice_cream|kava|juice/i.test(t.cuisine || '')))) return 'coffee';
     if (t.shop && !WEED.test(name) && /crystal|metaphysic|apothecar|mystic|witch|tarot|occult|botanica/i.test(name)) return 'magic';
     return null;
   }
@@ -151,6 +151,7 @@
       .replace(/\s*;\s*/g, ', ').replace(/,(?=\S)/g, ', '), 140);
   }
 
+  const stem = name => plain(String(name).split(/\s[-\u2013]\s/)[0]);
   // The best few of each kind. The map has no scores, so "best" is the places
   // somebody has written most about (a site, hours, an address) and the nearer
   // ones. A name that turns up three times is a chain, whatever its tags say.
@@ -179,8 +180,9 @@
     found.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1)).forEach(p => {
       const list = out[p.key] || (out[p.key] = []);
       if (list.length >= each || times[plain(p.name)] > 2) return;
-      // One place is often drawn twice, as a dot and as a building.
-      if (Object.values(out).some(l => l.some(q => plain(q.name) === plain(p.name)))) return;
+      // One place is often drawn twice, as a dot and as a building, or in
+      // parts: "Town Market - Food" and "Town Market - Crafts".
+      if (Object.values(out).some(l => l.some(q => stem(q.name) === stem(p.name)))) return;
       list.push(p);
     });
     return out;
@@ -210,7 +212,7 @@
     const timer = stop && setTimeout(() => stop.abort(), ms);
     try {
       const r = await get(url, Object.assign({}, opts, stop ? { signal: stop.signal } : {}));
-      if (!r.ok) throw new Error(`answer ${r.status}`);
+      if (!r.ok) throw Object.assign(new Error(`answer ${r.status}`), { status: r.status });
       return await r.json();
     } finally { clearTimeout(timer); }
   }
@@ -256,7 +258,10 @@
       const apart = towns.filter((t, i) => !towns.slice(0, i).some(x => metres(x.lat, x.lng, t.lat, t.lng) < 3000)).slice(0, MAX_TOWNS);
       const each = apart.length > 2 ? 1 : apart.length > 1 ? 2 : 3, lists = [];
       for (const t of apart) {
-        const got = await ask(PLACES_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `data=${encodeURIComponent(query(t))}` }, 45000, get);
+        const places = () => ask(PLACES_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `data=${encodeURIComponent(query(t))}` }, 45000, get);
+        // "Too busy, wait 10 seconds" is common and passes. It is asked once
+        // more, after twice that. Being told to stop (429) is not.
+        const got = await places().catch(async e => { if (e.status !== 504) throw e; await pause(20000); return places(); });
         // A server that gave up half way still answers "200", with a remark.
         if (!got || !Array.isArray(got.elements) || /error|timed out/i.test(got.remark || '')) return { busy: true };
         lists.push(toActs(t, pick(got.elements, t, each)));
