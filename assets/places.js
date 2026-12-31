@@ -131,6 +131,7 @@
     ['https://dlnr.hawaii.gov/dsp/parks/oahu/puu-ualakaa-state-wayside/', ['Tantalus Lookout', 'Tantalus Lookout (Puʻu ʻUalakaʻa)', 'Puʻu ʻUalakaʻa State Wayside']],
     // Big Island
     ['https://www.kenshouseofpancakes.com/', ["Ken's House of Pancakes"]],
+    ['https://www.kulakaicavern.com/', ['Kula Kai Cavern', 'Kula Kai Caverns']],
     ['http://www.basicallybooks.com/', ['Basically Books']],
     ['https://bigislandcoffeeroasters.com/', ['Big Island Coffee Roasters']],
     ['https://wildcraftedhawaii.com/', ['Wild Crafted Hawaii']],

@@ -118,6 +118,7 @@ check('an idea saved without a website gets the place\'s own', () => {
   assert.equal(link("Ken's House of Pancakes", '1730 Kamehameha Ave, Hilo, HI 96720').url, 'https://www.kenshouseofpancakes.com/');
   assert.equal(link('KEN’S HOUSE OF PANCAKES').url, 'https://www.kenshouseofpancakes.com/');
   assert.equal(link('Laʻakea Healing & Apothecary').url, 'https://laakeahealing.com/');
+  assert.equal(link('Kula Kai Caverns', '92-8864 Lauhala Dr, Ocean View, HI 96704').url, 'https://www.kulakaicavern.com/');
   assert.equal(link('Volcano National Park', 'Hawaiʻi Volcanoes National Park, HI').url, 'https://www.nps.gov/havo/index.htm');
 });
 check('three businesses at one address each get their own website', () => {

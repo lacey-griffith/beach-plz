@@ -194,7 +194,7 @@
   /* No time: the name takes the room the time would have. */
   .cc-any { grid-template-columns: 24px 27px 4px minmax(0, 1fr); }
   .cc-any .cc-body, .cc-any .cc-who { grid-column: 4; }
-  a.cc-flight { padding-left: 9px; }
+  .cc-flight, .cc-flight.no-tick { padding-left: 9px; }
   .cc-flight .cc-who { max-width: none; flex-wrap: nowrap; }
   .cc-time .h { font-size: 15px; }
   .cc-time .m { font-size: 12px; }

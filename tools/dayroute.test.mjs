@@ -176,6 +176,23 @@ check('a flight still splits the day, and the far side of it is put back whole',
   assert.equal(p.parts.length, 1); assert.equal(p.parts[0].start.code, 'ITO');
   assert.equal(p.parts[0].stops.length, 3);
 });
+check('a flight that is done still splits the day, but nobody drives from or to its airport', () => {
+  const s = [stop('Hanauma Bay', 8, 1), stop('Rainbow Falls', 14, 1), stop('Volcano National Park', 16, 2)];
+  const was = R.plan(day(s, { flights: [{ at: 690, from: 'HNL', to: 'ITO' }] }), {});
+  const p = R.plan(day(s, { flights: [{ at: 690, from: 'HNL', to: 'ITO', done: true }] }), {});
+  assert.equal(p.parts.length, 2);                                     // still no line over the sea
+  assert.equal(p.parts[0].end, null); assert.equal(p.parts[1].start, null);
+  assert.ok(p.parts[0].start && p.parts[0].start.priv);                // the morning still sets off from the house
+  assert.deepEqual(p.legs[1].map(l => l.to), ['Volcano National Park@16']);   // one drive: falls to volcano
+  assert.ok(p.min < was.min, JSON.stringify([p.min, was.min]));
+});
+check('a stop that is done has no pin for the drive, so the route passes it', () => {
+  const s = LOOP(); s[1] = { ...s[1], at: null, held: true };   // as the map hands over one that is done
+  const p = R.plan(day(s), {}), driven = p.legs.flat().map(l => l.to);
+  assert.ok(!driven.some(k => k && k.startsWith('Lanikai')), driven.join());
+  assert.equal(driven.filter(Boolean).length, 4);
+  if (p.better) assert.ok(!p.better.moves.some(m => m.key.startsWith('Lanikai')));
+});
 check('mixed days: whatever is offered, nothing is lost and times stay in order', () => {
   let seed = 11; const rnd = n => (seed = (seed * 48271) % 2147483647) % n;
   const NAMES = ['Hanauma Bay', 'Lanikai Beach', 'Makapuu Lookout', 'Halona Blowhole', 'Kailua Beach', 'Sunset Beach', 'Kualoa Ranch', 'Waimea Bay'];
