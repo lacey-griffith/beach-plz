@@ -87,6 +87,7 @@
 <script src="assets/refresh.js"></script>
 <link rel="stylesheet" href="assets/refresh.css">
 <script src="assets/places.js"></script>
+<script src="assets/scores.js"></script>
 <script src="assets/tripmap.js"></script>
 <link rel="stylesheet" href="assets/tripmap.css">
 <script src="assets/calviews.js"></script>
@@ -226,10 +227,10 @@ body {
 .ac.custom-card { border-left: 3px solid var(--line); }
 .ac-left { flex: 1; min-width: 0; }
 .ac-name { font-weight: 700; font-size: 15px; color: var(--text); margin-bottom: 2px; }
-.ac-meta { display: flex; gap: 4px; flex-wrap: wrap; }
+.ac-meta { display: flex; align-items: center; gap: 3px 6px; flex-wrap: wrap; }
+.ac-by { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 11px; font-weight: 800; }
 .ac-closed { font-size: 9px; color: var(--coral-d); font-weight: 700; margin-top: 2px; }
 .pill { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; letter-spacing: .3px; white-space: nowrap; }
-.pf { background: var(--green-bg); color: var(--green-d); text-transform: uppercase; }
 .pc { background: var(--amber-bg); color: var(--amber-d); }
 .pt { font-size: 12px; font-weight: 600; color: var(--muted); background: none; padding: 0; }
 .ideas-below { display: none; }
@@ -949,7 +950,11 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   .ideas-below { display: block; margin: 18px 14px 0; position: relative; z-index: 2; }
   .ideas-below .ac-del { display: none; }
   /* On the left, clear of the floating + at the right edge of the screen. */
-  .ideas-below .ac-add { width: 44px; height: 44px; font-size: 22px; order: -1; margin-right: 12px; }
+  .ideas-below .ac { padding: 7px 10px; gap: 10px; margin-bottom: 7px; }
+  .ideas-below .ac-name { line-height: 1.25; }
+  .ideas-below .pback, .ideas-below .pon { background: none; padding: 0; }
+  .ideas-below .pback { color: var(--slate-d); }   /* straight on the card, --blue-d is a hair too light in Ocean */
+  .ideas-below .ac-add { width: 44px; height: 44px; font-size: 22px; order: -1; }
   .ideas-below .ac-star, .sheet .ac-star { width: 44px; height: 44px; order: 1; }
   .sheet .ac-star { order: 0; }
   .sheet .ac { gap: 6px; }
@@ -3212,9 +3217,10 @@ function highlightDayTab(dayId) {
 // the sites are averaged by how many reviews stand behind each, so a site with
 // thousands of reviews counts for more than one with a handful. If any site
 // gives no review count, the sites are averaged evenly instead.
-// No usable score means no rating at all, never a zero.
+// No usable score means no rating at all, never a zero. The trip's own scores
+// come first, then the list of known places (assets/scores.js).
 function ratingFor(actId) {
-  const r = state.ratings && state.ratings[actId];
+  const r = (state.ratings && state.ratings[actId]) || BeachScores.find(getAct(actId), _activeTrip);
   if (!r || !Array.isArray(r.sites)) return null;
   const sites = r.sites.map(x => {
     const score = Number(x && x.score), outOf = Number(x && x.outOf) || 5, count = Math.round(Number(x && x.count)) || 0;
@@ -3234,12 +3240,16 @@ function ratingCheckedLabel(iso) {
   if (!m) return '';
   return `${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2] - 1] || ''} ${+m[3]}, ${m[1]}`;
 }
+// 830, 1.4k, 13k: the full count is behind the tap.
+function shortCount(n) {
+  return n < 1000 ? String(n) : n < 9950 ? `${(n / 1000).toFixed(1).replace('.0', '')}k` : `${Math.round(n / 1000)}k`;
+}
 function ratingPillHtml(actId) {
   const r = ratingFor(actId);
   if (!r) return '';
   const n = r.total ? r.total.toLocaleString('en-US') : '';
   const label = `Rated ${r.avg.toFixed(1)} out of 5${n ? ` from ${n} reviews` : ''}. Show each site's score.`;
-  return `<button type="button" class="pill pr" aria-expanded="false" aria-label="${escAttr(label)}"><span class="pr-star" aria-hidden="true">★</span> ${r.avg.toFixed(1)}${n ? ` <span class="pr-n">(${n})</span>` : ''}</button>`;
+  return `<button type="button" class="pill pr" aria-expanded="false" aria-label="${escAttr(label)}"><span class="pr-star" aria-hidden="true">★</span> ${r.avg.toFixed(1)}${n ? ` <span class="pr-n">(${shortCount(r.total)})</span>` : ''}</button>`;
 }
 function ratingDetailHtml(actId) {
   const r = ratingFor(actId);
@@ -3334,16 +3344,19 @@ function buildActCard(a, forSheet = false, opts = {}) {
   div.className = `ac${a.isCustom ? ' custom-card' : ''}${used ? ' used' : ''}`;
   div.dataset.idea = a.id;
   const mine = isStarredByMe(a.id);
-  const cp = a.cost === 0 ? `<span class="pill pf">Free</span>` : `<span class="pill pc">~$${a.cost}/p</span>`;
+  // A cost of 0 is what an idea has when nobody has entered a price, so it says nothing.
+  const cp = a.cost > 0 ? `<span class="pill pc">~$${a.cost}/p</span>` : '';
   const closedText = closed
     ? `<div class="ac-closed">⚠ Closed ${DAYS.find(d=>d.id===ui.curDay)?.name}</div>`
     : a.cl?.length ? `<div class="ac-closed">⚠ Closed: ${closedDayNames(a.cl)}</div>` : '';
-  const badge = a.isCustom ? `<span class="pill" style="background:var(--mint-l);color:var(--ocean-d)">${personName(a.createdBy)}</span>` : '';
+  // Your own ideas need no name. Someone else's has their initial.
+  const by = a.isCustom && a.createdBy && a.createdBy !== ui.currentWho ? escAttr(`Added by ${personName(a.createdBy)}`) : '';
+  const badge = by ? `<span class="ac-by" role="img" title="${by}" aria-label="${by}" style="background:${personColor(a.createdBy)};color:${inkOn([a.createdBy])}">${escHtml(personInitial(a.createdBy))}</span>` : '';
   div.innerHTML = `
     <button type="button" class="ac-star" aria-pressed="${mine}" aria-label="${escAttr(`Star ${name}`)}">${starIconHtml(mine)}</button>
     <div class="ac-left">
       <div class="ac-name">${name}</div>
-      <div class="ac-meta">${cp}<span class="pill pt">~${dur*30}min</span>${ratingPillHtml(a.id)}${badge}${ideaStatusHtml(a.id)}${starPillHtml(a.id)}</div>
+      <div class="ac-meta">${ratingPillHtml(a.id)}<span class="pill pt">${durLabel(dur)}</span>${cp}${ideaStatusHtml(a.id)}${badge}${starPillHtml(a.id)}</div>
       ${closedText}
       ${ratingDetailHtml(a.id)}
     </div>
@@ -3680,7 +3693,7 @@ function ideaStatusHtml(actId) {
   const sets = shelfSetsIn(state.shelved, actId);
   const from = DAYS.filter(d => sets.some(x => x.from === d.id)).map(d => d.name);
   const names = from.slice(0, 3).join(', ') + (from.length > 3 ? ` +${from.length - 3}` : '');
-  return sets.length ? `<span class="pill pback">Moved back${from.length ? ` from ${names}` : ''}</span>` : '';
+  return sets.length ? `<span class="pill pback"${from.length ? ` title="Moved back from ${names}"` : ''}>${from.length ? `Was ${names}` : 'Moved back'}</span>` : '';
 }
 
 function moveAct(fromDay, fromSlot, toDay, toSlot, actId, span, who, attendees) {
