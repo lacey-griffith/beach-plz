@@ -943,7 +943,12 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
      right edge only collides with the floating + button. */
   .carousel-arrow { display: none; }
   .cc-col { width: 100%; max-width: none; scroll-snap-align: center; }
-  .cc-wrap { scroll-snap-type: x mandatory; padding: 6px 4px 8px; }
+  .cc-wrap { scroll-snap-type: x mandatory; padding: 6px 4px 8px; overflow-y: hidden; }
+  /* Every day sits side by side in one row, and a row is as tall as its tallest
+     day, so a quiet day had a screen of nothing under it. The days that are not
+     the one being looked at (fitDayCard) take up no height. While an event is
+     being dragged they all do, so it can be let go anywhere on another day. */
+  .cc-wrap:not(.cc-dragging) > .cc-off { height: 0; }
   .dinner-outer { margin-top: 22px; }
   .cal-carousel-wrap { margin-top: 22px; }
   .ideas-below { display: block; margin: 18px 14px 0; position: relative; z-index: 2; }
@@ -4040,7 +4045,7 @@ function startCardDrag(e, dayId, slot, entry, act) {
   // Scroll snap is turned off for the drag, otherwise each nudge snaps
   // straight back to a whole column.
   const wrap = document.querySelector('.cc-wrap');
-  if (wrap) wrap.style.scrollSnapType = 'none';
+  if (wrap) { wrap.style.scrollSnapType = 'none'; wrap.classList.add('cc-dragging'); }
 
   _drag = { dayId, slot, entry, act, card, ghost, wrap,
     offX: touch.clientX - rect.left, offY: touch.clientY - rect.top,
@@ -4126,7 +4131,7 @@ function _onDragEnd(e) {
   _drag.ghost.remove();
   _drag.card.classList.remove('dragging');
   document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
-  if (_drag.wrap) _drag.wrap.style.scrollSnapType = '';
+  if (_drag.wrap) { _drag.wrap.style.scrollSnapType = ''; _drag.wrap.classList.remove('cc-dragging'); }
 
   // A call or an alert ends the touch wherever the finger happened to be.
   // Nobody let go there on purpose, so the stop stays where it was.
@@ -4147,6 +4152,7 @@ function _onDragEnd(e) {
   }
   _drag = null;
   if (_renderPending && !isTypingInBoard()) { _renderPending = false; renderRemote(); }
+  showDayCard();
 }
 
 // A flight on a day card. It looks like an event but is not one that can be
@@ -4199,6 +4205,27 @@ function dayWishHtml(dayIndex) {
   return w ? `<div class="day-wish">${escHtml(w.text)}</div>`
     + (w.sparklers ? `<div class="day-sparklers" aria-hidden="true">${SPARKLER}${SPARKLER}</div>`
                    : `<div class="day-confetti" aria-hidden="true">${CONFETTI}</div>`) : '';
+}
+
+// The card is as tall as this day, not as the longest day of the trip. If the
+// day isn't there, every day keeps its height, so nothing can end up hidden.
+function fitDayCard(wrap, dayId) {
+  const cols = [...wrap.children];
+  const found = cols.some(c => c.dataset.dayId === dayId);
+  cols.forEach(c => c.classList.toggle('cc-off', found && c.dataset.dayId !== dayId));
+  // A field on the next day, reached with the keyboard's arrows, can pull the
+  // row down as well as across.
+  wrap.scrollTop = 0;
+}
+
+// Gone from far down a long day to a short one: go up to the day, or what shows
+// is whatever comes after it. Only for someone who just changed day, never on a
+// plain redraw, which would pull the page away from whoever is reading Ideas.
+function showDayCard() {
+  const wrap = document.querySelector('.cc-wrap');
+  if (wrap && wrap.getBoundingClientRect().bottom < window.innerHeight / 3) {
+    document.querySelector('.cv-bar')?.scrollIntoView({ block: 'start' });
+  }
 }
 
 function renderCardCalendar(grid) {
@@ -4330,6 +4357,7 @@ function renderCardCalendar(grid) {
     wrap.appendChild(col);
   });
 
+  fitDayCard(wrap, ui.curDay);
   grid.appendChild(wrap);
   // A note is measured while its column is still being built, off the page,
   // where it has no height. Measure again now it is on the page — otherwise
@@ -4343,7 +4371,9 @@ function renderCardCalendar(grid) {
     scrollTimer = setTimeout(() => {
       if (!wrap.isConnected) return;   // redrawn or switched to Trip since: nothing here is on screen
       const closest = findCenteredDay(wrap, '.cc-col');
+      fitDayCard(wrap, closest);
       if (closest && closest !== ui.curDay) {
+        if (!_drag) showDayCard();
         ui.curDay = closest;
         highlightDayTab(closest); updateCarouselArrows(); renderIdeasBelow(); syncFab();
         const dinnerEl = document.getElementById('dinnerSection');
