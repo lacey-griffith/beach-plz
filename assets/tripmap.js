@@ -960,13 +960,16 @@
       b.addEventListener('click', () => { close({ keepFocus: true }); host.openEvent(it.act || it.id, o); });
       acts.appendChild(b);
     }
-    if (it.url) {
-      const site = el('a', '', 'Website');
-      site.href = it.url;
-      site.target = '_blank';
-      site.rel = 'noopener';
-      acts.appendChild(site);
-    }
+    // The place's own pages, each named for where it goes.
+    [[it.url, 'Website'], [it.socialUrl, it.socialUrl && P.socialName(it.socialUrl)]].forEach(([to, says]) => {
+      if (!/^https?:\/\//i.test(to || '')) return;
+      const a = el('a', '', says);
+      a.href = to;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      acts.appendChild(a);
+    });
+    acts.classList.toggle('many', acts.children.length > 3);
     box.append(acts);
     if (it.addr) box.appendChild(el('p', 'tmap-addr', it.addr));
     return box;
