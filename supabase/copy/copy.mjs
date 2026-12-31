@@ -64,6 +64,8 @@ export function datesFrom(slug, days) {
   return null;
 }
 
+const loose = r => Object.entries(isObj(r.anytime) ? r.anytime : {}).filter(([, e]) => isObj(e) && e.actId);
+
 // Puts an old record in the shape the pages give it once they have loaded it:
 // the same small repairs, and an id on everything that needs one.
 export function tidy(file) {
@@ -114,6 +116,7 @@ export function tidy(file) {
   });
   if (moved.size) {
     Object.values(r.placed || {}).forEach(day => Object.values(day || {}).forEach(e => { if (e && moved.has(String(e.actId))) e.actId = moved.get(String(e.actId)); }));
+    loose(r).forEach(([, e]) => { if (moved.has(String(e.actId))) e.actId = moved.get(String(e.actId)); });
     ['enrichment', 'ratings', 'shelved'].forEach(k => moved.forEach((to, from) => { if (isObj(r[k]) && r[k][from] !== undefined) { r[k][to] = r[k][from]; delete r[k][from]; } }));
   }
   r.flights = (Array.isArray(r.flights) ? r.flights : []).filter(isObj).map(f => ({ ...f, id: KEY.test(String(f.id ?? '')) ? f.id : idFor(f, 'fl') }));
@@ -130,6 +133,8 @@ export function tidy(file) {
   });
   else (r.trip.crew || []).forEach(n => { if (![...people.values()].some(p => String(p.name || '').toLowerCase() === String(n).trim().toLowerCase())) notes.push('a name on the old crew list is not on the roster by that name, so it stays in the kept file only'); });
   const roster = new Set(people.keys()), named = new Set();
+  // Stops with no time sit beside the calendar, one entry each, and get the same care.
+  loose(r).forEach(([, e]) => [e.who, ...(Array.isArray(e.attendees) ? e.attendees : [])].forEach(k => named.add(k)));
   Object.values(r.placed || {}).forEach(day => Object.values(day || {}).forEach(e => { if (e && e.isStart) [e.who, ...(Array.isArray(e.attendees) ? e.attendees : [])].forEach(k => named.add(k)); }));
   r.flights.forEach(f => (Array.isArray(f.who) ? f.who : []).forEach(k => named.add(k)));
   (r.chat || []).forEach(c => named.add(c && c.who));
@@ -148,12 +153,23 @@ export function tidy(file) {
     delete r.placed[d][k];
   }));
 
+  loose(r).forEach(([id, e]) => {
+    if (ideas.has(e.actId)) return;
+    lost.push('stop');
+    notes.push(`${e.day}: a stop whose idea had been deleted, already invisible in the app, stays in the kept file only`);
+    delete r.anytime[id];
+  });
+
   // A stop's own people, the way the planner repairs them when it opens a trip.
   Object.values(r.placed || {}).forEach(day => Object.values(day || {}).forEach(e => {
     if (!e || !e.isStart) return;
     const a = (Array.isArray(e.attendees) ? e.attendees : []).filter(k => KEY.test(k || ''));
     e.attendees = e.who && a.length <= 1 ? [e.who] : [...new Set(a)];
   }));
+  loose(r).forEach(([, e]) => {
+    const a = (Array.isArray(e.attendees) ? e.attendees : []).filter(k => KEY.test(k || ''));
+    e.attendees = e.who && a.length <= 1 ? [e.who] : [...new Set(a)];
+  });
 
   const own = {};
   file.own.forEach(o => { if (!people.has(o.key)) lost.push(`private lists of "${o.key}"`); });
@@ -175,7 +191,7 @@ export function tidy(file) {
 export function count(file) {
   const r = file.record, n = a => (Array.isArray(a) ? a.length : 0), vals = o => Object.values(o || {});
   const own = file.own.reduce((t, o) => t + n(o.record.items) + n(o.record.souvenirs) + n(o.record.packing), 0);
-  return { stops: vals(r.placed).reduce((t, d) => t + vals(d).filter(e => e && e.isStart).length, 0), ideas: n(r.customActs), flights: n(r.flights), 'private items': own,
+  return { stops: vals(r.placed).reduce((t, d) => t + vals(d).filter(e => e && e.isStart).length, 0) + loose(r).length, ideas: n(r.customActs), flights: n(r.flights), 'private items': own,
     'list items': n(r.masterChecklist) + vals(r.takeWith).reduce((t, d) => t + n(d), 0) + vals(r.meals).reduce((t, d) => t + vals(d).reduce((u, m) => u + n(m && m.items), 0), 0),
     stars: vals(r.starred).reduce((t, by) => t + vals(by).filter(v => v === true).length, 0),
     messages: new Set((r.chat || []).map(c => `${c && c.who}|${c && c.ts}|${c && c.text}`)).size };
@@ -194,7 +210,7 @@ export function leftovers(record, copy) {
   walk(record, ''); return out;
 }
 // Worked out afresh, or of no use any more.
-const SPENT = /^(_|trip\.(days|dataPath|slug|createdAt)\b|inviteToken$|tokenVersion$|(people|members)\.\d+\.(role|userId|createdAt|claimedAt|color|phone)$|masterChecklist\.\d+\.column$|.*\.(id|actId|type)$)/;
+const SPENT = /^(_|trip\.(days|dataPath|slug|createdAt)\b|inviteToken$|tokenVersion$|(people|members)\.\d+\.(role|userId|createdAt|claimedAt|color|phone)$|masterChecklist\.\d+\.column$|anytime\.[^.]+\.(was\.)?day$|.*\.(id|actId|type)$)/;
 
 export function builtInNames() {
   const html = readFileSync(fileURLToPath(new URL('../../index.html', import.meta.url)), 'utf8'), out = new Map();
@@ -250,11 +266,12 @@ export function plain(rec, trip) {
   const c = D.clean, o = {}, put = (k, v) => { o[k] = v; };
   const strip = x => Object.fromEntries(Object.entries(x || {}).filter(([k, v]) => k !== 'sid' && v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).map(([k, v]) => [k, typeof v === 'string' ? c(v) : v]));
   const deep = v => (typeof v === 'string' ? c(v) : Array.isArray(v) ? v.map(deep) : isObj(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && x !== undefined).map(([k, x]) => [k, deep(x)])) : v);
-  Object.keys(rec.placed || {}).forEach(d => Object.keys(rec.placed[d] || {}).forEach(slot => {
-    const e = rec.placed[d][slot]; if (!e || !e.isStart) return;
+  const each = (d, slot, e) => {
     const { isStart, attendees, override, done, meal, drive, who, actId, span, sid, _shifted, ...x } = e, ov = override ? strip({ ...override, url: D.linkToSave(override.url), ...('cost' in override ? { cost: Number(override.cost) || 0 } : {}) }) : {};
     put(`stop ${D.dayIso(d, trip) || d} ${slot} ${actId}`, { span: span || 1, who: s(who), people: [...(attendees || [])].sort(), done: !!done, meal: s(meal), drive: typeof drive === 'boolean' ? drive : '', override: ov, more: strip(x) });
-  }));
+  };
+  Object.keys(rec.placed || {}).forEach(d => Object.keys(rec.placed[d] || {}).forEach(slot => { const e = rec.placed[d][slot]; if (e && e.isStart) each(d, slot, e); }));
+  loose(rec).forEach(([id, { day, ...e }]) => each(day, `no time, ${id},`, e));
   (rec.customActs || []).forEach(a => put(`idea ${a.id}`, strip({ ...a, url: D.linkToSave(a.url), e: a.e, cost: Number(a.cost) || 0, isCustom: true, n: a.n, dur: Number(a.dur) || 2, type: a.type || 'custom' })));
   put('hidden ideas', [...(rec.hiddenBase || [])].sort());
   ['enrichment', 'ratings', 'shelved'].forEach(k => Object.entries(rec[k] || {}).forEach(([id, v]) => put(`${k} ${id}`, deep(v))));
@@ -269,7 +286,7 @@ export function plain(rec, trip) {
   (rec.chat || []).forEach((x, i) => put(`chat ${x.ts} ${x.who} ${c(x.text)}`, 1));
   return o;
 }
-const BASIC = ['trip', 'people', 'members', 'placed', 'customActs', 'hiddenBase', 'enrichment', 'ratings', 'shelved', 'starred', 'masterChecklist', 'takeWith', 'meals', 'condoInfo', 'dayNotes', 'flights', 'chat', 'inviteToken', 'inviteEnabled', 'tokenVersion', 'personalLists'];
+const BASIC = ['trip', 'people', 'members', 'placed', 'anytime', 'customActs', 'hiddenBase', 'enrichment', 'ratings', 'shelved', 'starred', 'masterChecklist', 'takeWith', 'meals', 'condoInfo', 'dayNotes', 'flights', 'chat', 'inviteToken', 'inviteEnabled', 'tokenVersion', 'personalLists'];
 
 export function check(folder, snaps) {
   const report = [];
@@ -286,9 +303,9 @@ export function check(folder, snaps) {
     (got.snap.stops || []).forEach(x => { if (names.has(x.act_id) && x.title !== names.get(x.act_id)) wrong.push(`stop ${x.id}: its name is missing`); });
     (folder.orphans || []).forEach(o => { if (!wrong.length || !wrong.includes(`${o}: its trip is missing`)) wrong.push(`${o}: its trip is missing`); });
     // Explained already in a note, or never shown any more: said, not failed.
-    const told = p => (file.slug === 'port-a-2026' && /^trip\.crew\./.test(p)) || /^meals\..*\.(plan|venue)\b/.test(p) || (/^personalLists\./.test(p) && notes.some(n => n.includes('packing list'))) || (/^placed\./.test(p) && lost.includes('stop'));
+    const told = p => (file.slug === 'port-a-2026' && /^trip\.crew\./.test(p)) || /^meals\..*\.(plan|venue)\b/.test(p) || (/^personalLists\./.test(p) && notes.some(n => n.includes('packing list'))) || (/^(placed|anytime)\./.test(p) && lost.includes('stop'));
     const all = { ...got, names: [...names.values(), ...[...people].filter(([k]) => (seats.get(k) || {}).joined).map(([, p]) => p.name)] };
-    [['', file.record], ...file.own.map(o => [`${o.path}: `, o.record])].forEach(([w, rec]) => leftovers(rec, all).forEach(p => { if (!told(p)) wrong.push(`${w}${p}: this text is nowhere in the copy`); else if (/^placed/.test(p)) notes.push(`${p}: went with a stop that was left out`); }));
+    [['', file.record], ...file.own.map(o => [`${o.path}: `, o.record])].forEach(([w, rec]) => leftovers(rec, all).forEach(p => { if (!told(p)) wrong.push(`${w}${p}: this text is nowhere in the copy`); else if (/^(placed|anytime)/.test(p)) notes.push(`${p}: went with a stop that was left out`); }));
     // And the plain count, raw file against tables.
     const raw = count(file), out = n => lost.filter(l => n.includes(l)).length, S = got.snap, sum = Object.values(got.own || {}).reduce((t, a) => t + a.length, 0);
     lost.filter(l => l.startsWith('private lists')).forEach(l => wrong.push(`${l}: nobody on the trip has that name`));

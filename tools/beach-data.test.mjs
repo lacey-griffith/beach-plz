@@ -47,4 +47,18 @@ ok(ops.some(o => o.t === 'note' && o.id === '2027-03-01' && o.text === 'Note') &
 ok(D.toRecord(snap({ day_notes: [{ day: '2027-11-01', body: 'Stray' }, { day: '2027-03-01', body: 'Right' }] })).dayNotes.mon1 === 'Right', 'a stray note from other dates does not hide the real one');
 rec = D.toRecord(snap({ stops: [stop('a', '2027-03-01', 600, 60, { people: ['gone'], who: 'gone' })] })); ok(rec.placed.mon1[4].attendees.includes('ana'), 'a plan of someone who left still shows');
 ok(D.toRecord(snap({ stops: [stop('a', '2027-03-01', 600, 60, { people: ['gone'], who: 'gone' })] }), true).placed.mon1[4].attendees.join() === 'gone', 'and is copied as it is');
+// Stops with no time: the same rows, with a place in the list where the time was.
+const free = (id, day, pos, more = {}) => stop(id, day, null, 60, { pos, ...more }), mixed = snap({ stops: [stop('a', '2027-03-01', 600), free('f', '2027-03-01', 601), free('g', '2027-03-02', 720)] });
+rec = D.toRecord(mixed);
+ok(Object.keys(rec.anytime).join() === 'f,g' && rec.anytime.f.day === 'mon1' && rec.anytime.f.pos === 601 && rec.anytime.f.span === 2 && !('sid' in rec.anytime.f) && at(rec, 'mon1') === 'a@4', 'a stop with no time is not on the calendar', rec.anytime);
+ok(diff(mixed, () => {}).length === 0, 'and nothing changed is nothing sent');
+ops = diff(mixed, r => { r.anytime.f.pos = 599; }); ok(JSON.stringify(ops) === '[{"t":"stop","id":"f","set":{"pos":599}}]', 'moved in the list is one number', ops);
+ops = diff(mixed, r => { r.anytime.f.day = 'wed3'; r.anytime.f.pos = 720; r.anytime.f.done = true; }); ok(ops.length === 1 && ops[0].set.day === '2027-03-03' && ops[0].set.done && !('start_min' in ops[0].set), 'to another day, and done', ops);
+ops = diff(mixed, r => { const { day, pos, ...e } = r.anytime.f; delete r.anytime.f; r.placed.mon1[8] = { ...e, isStart: true, sid: 'f' }; r.placed.mon1[9] = { ...e, isStart: false, sid: 'f' }; });
+ok(ops.length === 1 && ops[0].id === 'f' && ops[0].set.start_min === 720 && ops[0].set.pos === null, 'given a time: the same row', ops);
+ops = diff(mixed, r => { const { isStart, sid, ...e } = r.placed.mon1[4]; r.placed.mon1 = {}; r.anytime.a = { ...e, day: 'mon1', pos: 600.5, was: { day: 'mon1', slot: 4 } }; });
+ok(ops.length === 1 && ops[0].id === 'a' && ops[0].set.start_min === null && ops[0].set.pos === 600.5 && ops[0].set.extra.was.slot === 4, 'its time taken off: the same row', ops);
+ops = diff(mixed, r => { r.anytime['st-new'] = { day: 'tue2', pos: 721, actId: 'hi-pcc', span: 2, who: 'ana', attendees: ['ana'] }; }); ok(ops.length === 1 && ops[0].id === 'st-new' && ops[0].set.start_min === null && ops[0].set.pos === 721 && ops[0].people_add.join() === 'ana', 'a new one', ops);
+ops = diff(mixed, r => { delete r.anytime.g; }); ok(ops.length === 1 && ops[0].id === 'g' && ops[0].del, 'taken off', ops);
+ops = diff(mixed, r => { delete r.anytime; }); ok(ops.length === 0, 'a page that has never heard of them takes none off', ops);
 console.log(`${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

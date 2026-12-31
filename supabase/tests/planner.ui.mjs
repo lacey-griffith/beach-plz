@@ -19,7 +19,7 @@ section('Each kind of change reaches its row');
 await a.evaluate(() => { placeAct('thu4', 6, 'hi-waimea'); }); await saved(a);
 let s = await truth(); ok(at(s, 'hi-waimea').length === 1 && at(s, 'hi-waimea')[0].day === '2027-03-04' && at(s, 'hi-waimea')[0].start_min === 660 && at(s, 'hi-waimea')[0].title.startsWith('Waimea'), 'a new stop', at(s, 'hi-waimea'));
 const sid = at(s, 'hi-waimea')[0].id; await sync(a);
-await a.evaluate(() => moveAct('thu4', 6, 'fri5', 10, 'hi-waimea', 6, 'ana', ['ana', 'ben'])); await saved(a);
+await a.evaluate(() => moveAct('thu4', 6, 'fri5', 10, 'hi-waimea')); await saved(a);
 s = await truth(); ok(at(s, 'hi-waimea').length === 1 && at(s, 'hi-waimea')[0].id === sid && at(s, 'hi-waimea')[0].day === '2027-03-05' && at(s, 'hi-waimea')[0].start_min === 780, 'moved: the same row, on its new day', at(s, 'hi-waimea'));
 await a.evaluate(() => { setEventDone('fri5', 10, true); }); await saved(a); s = await truth(); ok(at(s, 'hi-waimea')[0].done === true, 'marked done');
 await a.evaluate(() => { openEditMode('fri5', 10); document.getElementById('editName').value = 'Garden & falls'; document.getElementById('editUrl').value = 'example.com/falls'; document.getElementById('editNotes').value = 'Bring <water>'; document.getElementById('editLen').value = '2'; saveEdit('fri5', 10); closeDetailModal(); }); await saved(a);
@@ -33,6 +33,22 @@ ok(s.list_items.some(i => i.body === 'Tacos' && i.meal === 'lunch' && i.day === 
 ok(s.day_notes.some(n => n.day === '2027-03-06' && n.body === 'Be early') && s.stay_secrets[0].door_code === '1111#' && s.chat.at(-1).body === 'hello', 'a note, the door code, a message', [s.day_notes, s.chat.slice(-1)]);
 await a.evaluate(() => { deleteCustom('custom-900'); }); await settle(a, 300); await saved(a); s = await truth(); ok(!s.ideas.some(i => i.id === 'custom-900') && !at(s, 'custom-900').length, 'an idea deleted, with its stop');
 
+section('Stops with no time');
+{
+  const line = p => p.evaluate(() => dayLine('sun7').map(x => entryAt('sun7', x.at)?.actId).filter(Boolean).join(' ')), one = s => at(s, 'hi-haleiwa')[0];
+  await sync(a); const first = await line(a);
+  await a.evaluate(() => { addAnytime('sun7', 'hi-haleiwa'); addAnytime('sun7', 'hi-pcc'); }); await saved(a); s = await truth();
+  ok(at(s, 'hi-haleiwa').length === 1 && one(s).start_min === null && one(s).pos !== null && one(s).day === '2027-03-07', 'added to a day without one', at(s, 'hi-haleiwa'));
+  const id = one(s).id; await sync(a); await sync(c); ok((await line(a)) === (await line(c)) && (await line(a)).includes('hi-haleiwa hi-pcc'), 'both phones have the day in the same order', [first, await line(a), await line(c)]);
+  await a.evaluate(id => { nudgeStop('sun7', id, 1); }, id); await saved(a); await sync(c); ok((await line(c)).includes('hi-pcc hi-haleiwa'), 'moved down on one phone, and so on the other', await line(c));
+  await a.evaluate(id => { moveAct('sun7', id, 'sun7', 9, 'hi-haleiwa'); }, id); await saved(a); s = await truth(); ok(at(s, 'hi-haleiwa').length === 1 && one(s).id === id && one(s).start_min === 750, 'given a time: the same row', at(s, 'hi-haleiwa'));
+  await sync(a); await a.evaluate(() => { moveAnytime('sun7', 9, 'sun7', 'hi-haleiwa'); }); await saved(a); s = await truth(); ok(at(s, 'hi-haleiwa').length === 1 && one(s).id === id && one(s).start_min === null, 'and back to none: still the same row', at(s, 'hi-haleiwa'));
+  await sync(a); await sync(c);
+  await Promise.all([a.evaluate(id => { setEventDone('sun7', id, true); return saveBin(); }, id), c.evaluate(id => { moveAnytime('sun7', id, 'fri5', 'hi-haleiwa'); return saveBin(); }, id)]); await saved(a); await saved(c); s = await truth();
+  ok(at(s, 'hi-haleiwa').length === 1 && one(s).day === '2027-03-05' && one(s).done === true, 'ticked on one phone and moved on the other: one stop with both', at(s, 'hi-haleiwa'));
+  await sync(a); await a.evaluate(id => { removeAct('fri5', id, 1, 'hi-haleiwa'); const p = dayLine('sun7').find(x => entryAt('sun7', x.at)?.actId === 'hi-pcc'); removeAct('sun7', p.at, 1, 'hi-pcc'); }, id); await saved(a); s = await truth(); ok(!at(s, 'hi-haleiwa').length && !at(s, 'hi-pcc').length, 'taken off', [at(s, 'hi-haleiwa'), at(s, 'hi-pcc')]);
+}
+
 section('Two phones at once');
 await sync(a); await sync(c);
 await Promise.all([a.evaluate(() => { placeAct('wed3', 2, 'hi-haleiwa'); addMealItem('wed3', 'dinner', 'From Ana'); return saveBin(); }), c.evaluate(() => { placeAct('wed3', 2, 'hi-pcc'); addMealItem('wed3', 'dinner', 'From Ben'); return saveBin(); })]); await saved(a); await saved(c);
@@ -40,7 +56,7 @@ s = await truth(); ok(at(s, 'hi-haleiwa').length === 1 && at(s, 'hi-pcc').length
 await sync(a); await sync(c);
 const both = p => p.evaluate(() => BeachStops.read(state.placed).filter(x => x.day === 'wed3').map(x => `${x.actId}@${x.slot}`).sort().join()); ok((await both(a)) === (await both(c)) && (await both(a)).split(',').length === 2, 'both phones show both, at the same times', [await both(a), await both(c)]);
 { const pos = p => p.evaluate(() => { const x = BeachStops.read(state.placed).find(x => x.actId === 'hi-haleiwa'); return [x.day, x.slot]; }); const [d, sl] = await pos(a);
-  await Promise.all([a.evaluate(([d, s]) => { moveAct(d, s, 'thu4', 0, 'hi-haleiwa', 8, 'ana', ['ana']); return saveBin(); }, [d, sl]), c.evaluate(([d, s]) => { setEventMeal(d, s, 'lunch'); closeDetailModal(); return saveBin(); }, [d, sl])]); await saved(a); await saved(c);
+  await Promise.all([a.evaluate(([d, s]) => { moveAct(d, s, 'thu4', 0, 'hi-haleiwa'); return saveBin(); }, [d, sl]), c.evaluate(([d, s]) => { setEventMeal(d, s, 'lunch'); closeDetailModal(); return saveBin(); }, [d, sl])]); await saved(a); await saved(c);
   s = await truth(); const h = at(s, 'hi-haleiwa'); ok(h.length === 1 && h[0].day === '2027-03-04' && h[0].meal === 'lunch', 'moved on one and marked lunch on the other: one stop with both', h); }
 await sync(a); await sync(c);
 await Promise.all([a.evaluate(() => { state.dayNotes.sun7 = 'Ana: pack'; return saveBin(); }), c.evaluate(() => { state.dayNotes.sun7 = 'Ben: check out'; return saveBin(); })]); await saved(a); await saved(c);

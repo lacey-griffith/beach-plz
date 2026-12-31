@@ -19,7 +19,7 @@ async function run(root, steps) {
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { ...h, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     if (!/trip-test-2027\.json$/.test(u.pathname)) return r.fulfill({ status: 404, headers: h, json: { error: 'x' } });
     if (q.method() === 'GET') return r.fulfill({ headers: h, json: { record: rec, sha: String(n) } });
-    const sent = q.postDataJSON(); delete sent._sha; log.push('body ' + JSON.stringify(sent).replace(/1[78]\d{11}/g, 'TS')); rec = { ...rec, ...sent }; n++;
+    const sent = q.postDataJSON(); delete sent._sha; log.push('body ' + JSON.stringify(sent).replace(/1[78]\d{11}/g, 'TS').replace(/"sid":"st-[a-z0-9]+"/g, '"sid":"ID"')); rec = { ...rec, ...sent }; n++;
     return r.fulfill({ headers: { ...h, etag: `"${n}"` }, json: { ok: true, sha: String(n) } });
   });
   await ctx.addInitScript(m => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded', '1'); localStorage.setItem('beachplz_trips', JSON.stringify([m])); localStorage.setItem('beachplz_activeTrip', m.id); localStorage.setItem('beachplz_offered', '["trip-1798244629237"]'); localStorage.setItem(`bp_${m.id}_who`, 'ana'); localStorage.setItem(`bp_${m.id}_onboarded`, 'true'); }, { ...full.trip, dataPath: 'trip-test-2027.json' });

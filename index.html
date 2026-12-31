@@ -61,6 +61,7 @@
 })();
 </script>
 <script src="assets/merge3.js"></script>
+<script src="assets/dayorder.js"></script>
 <script src="assets/stops.js"></script>
 <script src="assets/pending.js"></script>
 <script src="assets/tripkeys.js"></script>
@@ -299,6 +300,15 @@ body.has-active .cal-wrap { box-shadow: var(--elev-shadow), 0 0 0 2px var(--acti
 .tslot { height: 40px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); background: var(--sky-l); position: relative; cursor: pointer; }
 .tslot:nth-child(even) { background: rgba(184,228,240,.22); }
 .tslot.occ { background: rgba(74,191,176,.12); cursor: default; }
+.any-label { height: auto; padding-top: 6px; line-height: 1.2; border-bottom: 2px solid var(--line); }
+.any-cell { min-height: 40px; padding: 3px 3px 12px; border-bottom: 2px solid var(--line); border-right: 1px solid var(--border); background: var(--surface); cursor: pointer; min-width: 0; }
+.any-cell.drag-over { background: var(--mint-l); outline: 2px dashed var(--line); outline-offset: -2px; }
+.any-stop { display: flex; align-items: center; gap: 4px; margin-bottom: 3px; padding: 5px 4px 5px 8px; border-radius: 9px; border-left: 4px solid; font-size: 12px; font-weight: 800; line-height: 1.2; cursor: grab; }
+.any-stop span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.any-stop button { flex: none; width: 24px; height: 24px; padding: 0 0 3px; border: 0; border-radius: 50%; background: var(--chip); color: inherit; font: inherit; line-height: 1; cursor: pointer; }
+.any-stop.done span { text-decoration: line-through; }
+.any-stop:focus-visible { outline: 2px solid var(--ocean-d); outline-offset: 1px; }
+.tslot.want { background: var(--mint-l) !important; outline: 2px solid var(--line); outline-offset: -2px; }
 .tslot.drag-over { background: var(--mint-l) !important; outline: 2px dashed var(--line); }
 
 /* ── SEA GLASS ACTIVITY BLOCKS ── */
@@ -459,12 +469,14 @@ a.cc-flight { text-decoration: none; color: inherit; padding-left: 39px; border-
 .tp-slot:hover { background: var(--teal); color: #fff; border-color: var(--teal); }
 .tp-slot.taken { background: var(--sand-d); color: var(--muted); pointer-events: none; opacity: .5; }
 .tp-slot.current { background: rgba(27,122,138,.12); border-color: var(--line); color: var(--ocean-d); pointer-events: none; }
+.tp-none { grid-column: 1 / -1; font-family: inherit; color: inherit; }
 .tp-cancel { width: 100%; margin-top: 12px; padding: 12px; border-radius: 10px; border: none; background: var(--sand-d); color: var(--muted); font-family: var(--font-body); font-size: 13px; font-weight: 800; cursor: pointer; }
 
 /* DRAG HANDLE + GHOST */
 .cc-drag-handle { display: flex; flex-direction: column; gap: 2.5px; padding: 6px 6px 6px 2px; cursor: grab; flex-shrink: 0; opacity: .45; }
 .cc-drag-handle span { display: block; width: 16px; height: 2px; border-radius: 2px; background: var(--muted); }
 .cc-card.dragging { opacity: .25; }
+.drop-line { position: fixed; z-index: 299; height: 4px; border-radius: 4px; background: var(--teal); pointer-events: none; }
 /* Marking an event off. The button is as tall as the card, so the circle is
    easy to hit; a tap on it never opens Maps or the details. */
 .cc-done { flex: none; align-self: stretch; width: 38px; margin: -8px -5px -8px -6px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; z-index: 1; -webkit-tap-highlight-color: transparent; }
@@ -486,6 +498,20 @@ a.cc-flight { text-decoration: none; color: inherit; padding-left: 39px; border-
 #dragGhost { position: fixed; pointer-events: none; z-index: 9998; transition: none !important; transform: scale(1.05) rotate(-1deg); box-shadow: 0 12px 30px rgba(0,0,0,.25) !important; }
 
 /* ── CUSTOM ACTIVITY MODAL ── */
+/* Which plans keep a time */
+button.dm-close { padding: 0; border: 0; font: inherit; font-weight: 800; }
+.times-card { max-width: 460px; max-height: calc(100dvh - 40px); display: flex; flex-direction: column; }
+#timesList { overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 4px; }
+#timesList h4 { margin: 12px 0 2px; font-size: 15px; font-weight: 800; color: var(--ocean-d); }
+.times-help { margin: 4px 0 0; font-size: 14px; line-height: 1.4; color: var(--text); }
+.times-row { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 700; color: var(--text); cursor: pointer; }
+.times-row input { flex: none; width: 22px; height: 22px; accent-color: var(--ocean); }
+.times-row span { flex: 1; min-width: 0; }
+.times-row b { flex: none; font-size: 14px; color: var(--ocean-d); }
+.times-row:not(:has(input:checked)) b { color: var(--muted); text-decoration: line-through; }
+.times-foot { padding-top: 12px; }
+.times-foot .dm-btn { width: 100%; min-height: 48px; border: 0; font-family: inherit; }
+.times-foot .dm-btn:disabled { opacity: .55; cursor: default; }
 .modal-overlay { position: fixed; inset: 0; background: var(--veil); z-index: 2100; display: flex; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; }
 body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
@@ -979,7 +1005,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 #acctModal { z-index: 5100; }
 /* Its glass is see-through, which suits a dimmed planner behind it but lets
    the card's own buttons show through the form. A solid layer underneath. */
-#acctModal .sea-glass-modal { background-color: var(--white); }
+#acctModal .sea-glass-modal, #timesModal .sea-glass-modal { background-color: var(--white); }
 .login-gate {
   position: fixed; inset: 0; z-index: 5000;
   background-color: var(--sand);
@@ -1210,6 +1236,10 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       <div class="edit-field">
         <label class="edit-lbl">Activity library</label>
         <select class="edit-inp" id="tsActs"></select>
+      </div>
+      <div class="edit-field">
+        <label class="edit-lbl">Plan times</label>
+        <button type="button" class="dm-btn edit-btn" style="font-family:inherit;min-height:44px" onclick="openTimes()">Choose which plans keep a time</button>
       </div>
       <!-- Inviting people comes first and gets the big buttons: it is what this
            part of the page is nearly always opened for. It used to sit below
@@ -1507,6 +1537,19 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 <!-- EVENT DETAIL MODAL -->
 <div class="modal-overlay" id="detailModal" style="display:none" onclick="if(event.target===this)closeDetailModal()">
   <div class="sea-glass-modal" id="detailModalBody"></div>
+</div>
+
+<!-- WHICH PLANS KEEP A TIME -->
+<div class="modal-overlay" id="timesModal" style="display:none" onclick="if(event.target===this)closeTimes()">
+  <div class="sea-glass-modal times-card" role="dialog" aria-labelledby="timesTitle">
+    <div class="dm-hdr">
+      <div class="dm-title"><h3 id="timesTitle">Which plans keep a time?</h3></div>
+      <button type="button" class="dm-close" onclick="closeTimes()" aria-label="Close">✕</button>
+    </div>
+    <p class="times-help">Ticked plans keep theirs. The rest stay on their day, in the same order.</p>
+    <div id="timesList"></div>
+    <div class="times-foot"><button type="button" class="dm-btn maps" id="timesGo" onclick="dropTimes()"></button></div>
+  </div>
 </div>
 
 <!-- CUSTOM ACTIVITY MODAL -->
@@ -1996,6 +2039,9 @@ function baseActsForTrip() {
 // ── STATE ─────────────────────────────────────────────────────────
 let state = {
   placed: Object.fromEntries(DAYS.map(d => [d.id, {}])),
+  // Stops with no time, by id: { day, pos, actId, span, who, attendees, ... }.
+  // How they and the timed ones make one list is in assets/dayorder.js.
+  anytime: {},
   customActs: [],
   hiddenBase: [],
   // Port A's coordinates seed only Port A. Any other trip starts with no pin,
@@ -2016,6 +2062,7 @@ let state = {
   // What an event had when it was moved off a day and back to the ideas
   // list, so putting it on a day again brings its settings with it.
   // { [actId]: { span, who, attendees, from, fromSlot, ...meal/drive/override } }
+  // fromSlot is left out when it had no time.
   shelved: {},
   // Who has starred which idea. Kept apart from the idea and its days, so it
   // stays when the idea goes on a day and comes back. One entry per person, so
@@ -2034,7 +2081,7 @@ let ui = {
   currentWho: TripKeys.get('who', _activeTrip.id) || null,
   visibleIds: null, // null = "everyone" until people load; then a Set of ids
   calView: BeachViews.start(_activeTrip.id), // 'day' or 'trip', on phones (assets/calviews.js)
-  pendingAct: null,
+  wantTime: null,   // { day, slot }: the empty time tapped on the wide calendar, for what is picked next
   lastEtag: null,
   pollTimer: null,
   chatOpen: false,
@@ -2156,6 +2203,41 @@ function slotToTime(s) {
   return `${h12}:${String(m).padStart(2,'0')}${ap}`;
 }
 
+// ── STOPS WITH AND WITHOUT A TIME ─────────────────────────────────
+// `at` says where a stop is on its day: the half-hour slot it starts in, or, for
+// one with no time, its id. Everything below that opens, changes or moves a stop
+// takes either.
+const isTimed = at => typeof at === 'number';
+function entryAt(dayId, at) {
+  if (isTimed(at)) return (state.placed[dayId] || {})[at];
+  const e = state.anytime[at];
+  return e && e.day === dayId ? e : undefined;
+}
+// Lays `change` over a stop, in every half hour it fills.
+function changeStop(dayId, at, change) {
+  const e = entryAt(dayId, at);
+  if (!e) return;
+  if (!isTimed(at)) { state.anytime[at] = { ...e, ...change }; return; }
+  for (let i = at; i < at + e.span; i++) {
+    if (state.placed[dayId][i]) state.placed[dayId][i] = { ...state.placed[dayId][i], ...change };
+  }
+}
+// As it goes into a button's onclick. Ids are letters, digits and - only (BeachOrder.ID).
+const atArg = at => (isTimed(at) ? String(at) : `'${at}'`);
+const atWords = at => (isTimed(at) ? ` at ${slotToTime(at)}` : '');
+// Everything on a day in order: { key, at, timed, pos, entry, act }, and with it
+// the day's flights: { key, flight, who, timed: true, pos }.
+function dayLine(dayId) {
+  const flights = flightsForDay(dayId, true).map(({ f, who }, i) => ({ key: `f:${f.id || i}`, flight: f, who, timed: true, pos: flightMinutes(f.dep) ?? -1 }));
+  return BeachOrder.line(state.placed[dayId], state.anytime, dayId, flights)
+    .filter(x => x.flight || (x.act = getAct(x.entry.actId)));
+}
+const dayStops = dayId => dayLine(dayId).filter(x => !x.flight);
+// Makes a day read in this order, by moving only stops that have no time.
+function settleDay(items) {
+  BeachOrder.settle(items).forEach((pos, id) => { state.anytime[id] = { ...state.anytime[id], pos }; });
+}
+
 function durLabel(slots) {
   const m = slots * 30;
   return m < 60 ? `${m}min` : m % 60 === 0 ? `${m/60}hr` : `${Math.floor(m/60)}hr ${m%60}min`;
@@ -2195,6 +2277,7 @@ function getMealActivity(dayId, slotKey) {
 // the time-of-day guess above, which only ever picks food-type activities.
 // That guess never fits something added by hand, which is always saved as type
 // 'custom' — a shrimp truck at 11:30 could not show under Lunch at all.
+// A stop with no time counts only as what somebody said it is.
 function eventMeal(dayId, slot, entry) {
   if (!entry) return null;
   if (entry.meal) return MEAL_TIME_WINDOWS[entry.meal] ? entry.meal : null;
@@ -2203,33 +2286,24 @@ function eventMeal(dayId, slot, entry) {
     return auto && auto.slot === Number(slot);
   }) || null;
 }
-// Every event on a day that counts as the given meal, earliest first.
+// Every event on a day that counts as the given meal, in the day's order.
 function mealEventsFor(dayId, mealKey) {
-  const out = [];
-  Object.entries(state.placed[dayId] || {}).forEach(([slotKeyStr, entry]) => {
-    if (!entry || !entry.isStart) return;
-    const act = getAct(entry.actId);
-    if (!act) return;
-    if (eventMeal(dayId, slotKeyStr, entry) === mealKey) out.push({ slot: Number(slotKeyStr), entry, act });
-  });
-  return out.sort((a, b) => a.slot - b.slot);
+  return dayStops(dayId).filter(x => eventMeal(dayId, x.at, x.entry) === mealKey);
 }
 function setEventMeal(dayId, slot, mealKey) {
   const at = detailStop(dayId, slot);
   if (!at) return;
   ({ dayId, slot } = at);
-  const entry = state.placed[dayId] && state.placed[dayId][slot];
+  const entry = entryAt(dayId, slot);
   const act = entry && getAct(entry.actId);
   if (!act) return;
   // Tapping the meal it already counts as takes it off again.
   const next = eventMeal(dayId, slot, entry) === mealKey ? 'none' : mealKey;
-  for (let i = slot; i < slot + entry.span; i++) {
-    if (state.placed[dayId][i]) state.placed[dayId][i] = { ...state.placed[dayId][i], meal: next };
-  }
+  changeStop(dayId, slot, { meal: next });
   renderCalendar();
   if (isDesktop()) renderMeals();
   saveBin();
-  openDetailModal(dayId, slot, state.placed[dayId][slot], act);
+  openDetailModal(dayId, slot, entryAt(dayId, slot), act);
 }
 // ── Driving there ─────────────────────────────────────────────────────────
 // An event the group drives to opens Maps when tapped on a phone: in the car
@@ -2265,15 +2339,13 @@ function setEventDone(dayId, slot, on, reopen = false) {
     if (!at) return;
     ({ dayId, slot } = at);
   }
-  const entry = state.placed[dayId] && state.placed[dayId][slot];
+  const entry = entryAt(dayId, slot);
   const act = entry && getAct(entry.actId);
   if (!act) return;
-  for (let i = slot; i < slot + entry.span; i++) {
-    if (state.placed[dayId][i]) state.placed[dayId][i] = { ...state.placed[dayId][i], done: !!on };
-  }
+  changeStop(dayId, slot, { done: !!on });
   renderCalendar();
   saveBin();
-  if (reopen) openDetailModal(dayId, slot, state.placed[dayId][slot], act);
+  if (reopen) openDetailModal(dayId, slot, entryAt(dayId, slot), act);
 }
 function doneBtnHtml(cls, entry, name) {
   const on = isEventDone(entry);
@@ -2283,15 +2355,13 @@ function setEventDriving(dayId, slot, on) {
   const at = detailStop(dayId, slot);
   if (!at) return;
   ({ dayId, slot } = at);
-  const entry = state.placed[dayId] && state.placed[dayId][slot];
+  const entry = entryAt(dayId, slot);
   const act = entry && getAct(entry.actId);
   if (!act) return;
-  for (let i = slot; i < slot + entry.span; i++) {
-    if (state.placed[dayId][i]) state.placed[dayId][i] = { ...state.placed[dayId][i], drive: !!on };
-  }
+  changeStop(dayId, slot, { drive: !!on });
   renderCalendar();
   saveBin();
-  openDetailModal(dayId, slot, state.placed[dayId][slot], act);
+  openDetailModal(dayId, slot, entryAt(dayId, slot), act);
 }
 // Flights are saved once, on the Lists page (record.flights), and shown here on
 // the day they leave. They are drawn from that list every time rather than
@@ -2346,7 +2416,7 @@ function flightsHref() {
 // a fixed list of fields is what let a phone still on an older page wipe the
 // meal choice off an event the moment it next saved, so nothing is dropped
 // here just because this version has not heard of it.
-const ENTRY_CORE = ['actId', 'isStart', 'span', 'who', 'attendees'];
+const ENTRY_CORE = ['actId', 'isStart', 'span', 'who', 'attendees', 'day', 'pos'];   // the last two: a stop with no time
 function entryExtras(entry) {
   const x = {};
   Object.keys(entry || {}).forEach(k => { if (!ENTRY_CORE.includes(k)) x[k] = entry[k]; });
@@ -2371,7 +2441,7 @@ function isMidTask() {
   if ([...document.querySelectorAll('.dinner-add-input')].some(el => el.value.trim())) return true;
   if (document.getElementById('sheetOverlay')?.classList.contains('on')) return true;
   if (document.querySelector('.jelly-overlay')) return true;
-  return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal', 'mapView']
+  return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal', 'mapView', 'timesModal']
     .some(id => { const el = document.getElementById(id); return !!el && el.style.display !== 'none'; });
 }
 
@@ -2404,13 +2474,6 @@ function hasConflict(dayId, startSlot, span, skipActId = null) {
     if (entry && entry.actId !== skipActId) return true;
   }
   return false;
-}
-
-function nextAvailableSlot(dayId, dur) {
-  for (let s = 0; s + dur <= TOTAL_SLOTS; s++) {
-    if (!hasConflict(dayId, s, dur)) return s;
-  }
-  return null;
 }
 
 
@@ -2475,14 +2538,14 @@ let _unsaved = false;      // a change has not reached the server yet
 let _writeGen = 0;         // counts our completed writes; a read begun before one is stale
 let _renderPending = false;
 
-const PLANNER_KEYS = ['trip', 'placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas'];
+const PLANNER_KEYS = ['trip', 'placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas'];
 function plannerFields() {
-  return { trip: tripMeta(), placed: state.placed, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved, starred: state.starred,
+  return { trip: tripMeta(), placed: state.placed, anytime: state.anytime, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved, starred: state.starred,
     ...(state.localIdeas ? { localIdeas: state.localIdeas } : {}) };
 }
 function setPlannerFields(f) {
   // `trip` is not here on purpose: it is read from this device's trip list.
-  ['placed', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas']
+  ['placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas']
     .forEach(k => { if (f[k] !== undefined) state[k] = f[k]; });
 }
 function withoutPlannerKeys(rec) {
@@ -2530,12 +2593,13 @@ function withoutTrip(f) { const o = Object.assign({}, f); delete o.trip; return 
 function mergePlanner(base, mine, theirs) {
   const out = BeachMerge.merge3(base, mine, theirs);
   if (base.placed && mine.placed && theirs.placed) {
-    const r = BeachStops.merge(base.placed, mine.placed, theirs.placed, TOTAL_SLOTS);
+    const r = BeachStops.merge(base.placed, mine.placed, theirs.placed, TOTAL_SLOTS, { base: base.anytime, mine: mine.anytime, theirs: theirs.anytime });
     out.placed = r.placed;
+    out.anytime = r.anytime;
     // Put aside by one person while another changed it: it stays on its day,
     // so it is not also waiting in the ideas list.
     const shelf = out.shelved = mergeShelf(base.shelved, mine.shelved, theirs.shelved);
-    r.kept.forEach(k => shelfDropIn(shelf, k.actId, { from: k.day, fromSlot: k.slot }));
+    r.kept.forEach(k => shelfDropIn(shelf, k.actId, { from: k.day, fromSlot: k.slot ?? undefined }));
     r.homeless.forEach(({ stop }) => {
       const set = shelfCopy(stop.data, stop.span, stop.day, stop.slot);
       if (!shelfSetsIn(shelf, stop.actId).some(x => shelfKey(x) === shelfKey(set))) shelfAddIn(shelf, stop.actId, set);
@@ -2543,7 +2607,7 @@ function mergePlanner(base, mine, theirs) {
     // An activity deleted by one person while another put it on a day is kept.
     // Without it the stop would be there but invisible, holding its time.
     const known = new Set((out.customActs || []).map(a => a.id));
-    BeachStops.read(out.placed).forEach(st => {
+    BeachStops.read(out.placed, out.anytime).forEach(st => {
       if (known.has(st.actId)) return;
       const act = [...(mine.customActs || []), ...(theirs.customActs || []), ...(base.customActs || [])].find(a => a && a.id === st.actId);
       if (act) { out.customActs = (out.customActs || []).concat(BeachMerge.clone(act)); known.add(st.actId); }
@@ -2694,7 +2758,24 @@ function reconcileOwnership() {
       }
     });
   });
+  BeachOrder.loose(state.anytime).forEach(({ id, e }) => {
+    if (!e.who || (Array.isArray(e.attendees) && (e.attendees.length > 1 || e.attendees[0] === e.who))) return;
+    state.anytime[id] = { ...e, attendees: [e.who] };
+    changed = true;
+  });
   return changed;
+}
+
+// A phone still on a page from before stops could go without a time can bring
+// an old time back beside the stop that lost it. The copy comes off again, and
+// if it was ticked done over there, that is kept.
+function dropOldCopies() {
+  const found = BeachOrder.copies(state.placed, state.anytime);
+  found.forEach(({ id, day, slot, entry }) => {
+    for (let i = slot; i < slot + (entry.span || 1); i++) if (state.placed[day][i]?.actId === entry.actId) delete state.placed[day][i];
+    if (entry.done) state.anytime[id] = { ...state.anytime[id], done: true };
+  });
+  return found.length > 0;
 }
 
 // Old pool/beach-walk time-of-day variants were consolidated into single
@@ -2771,8 +2852,10 @@ function applyRecordToState(record) {
   // adopting would write the server's older name back over them first.
   if (!tripDirty()) adoptTripMeta(record.trip);
   if (record.placed) {
-    const incomingCount = DAYS.reduce((sum, d) => sum + Object.keys(record.placed[d.id] || {}).length, 0);
-    const localCount = DAYS.reduce((sum, d) => sum + Object.keys(state.placed[d.id] || {}).length, 0);
+    // Stops with no time count too: a trip can have nothing else.
+    const count = (placed, anytime) => DAYS.reduce((sum, d) => sum + Object.keys(placed[d.id] || {}).length + BeachOrder.loose(anytime, d.id).length, 0);
+    const incomingCount = count(record.placed, record.anytime);
+    const localCount = count(state.placed, state.anytime);
     if (incomingCount === 0 && localCount > 0 && !(window.BeachAccounts && BeachAccounts.active)) {
       console.warn('Skipped suspicious empty sync read — kept local calendar data.');
     } else {
@@ -2782,6 +2865,7 @@ function applyRecordToState(record) {
       Object.keys(record.placed).forEach(id => { placed[id] = record.placed[id] || {}; });
       DAYS.forEach(d => { if (!placed[d.id]) placed[d.id] = {}; });
       state.placed = placed;
+      if (record.anytime && typeof record.anytime === 'object' && !Array.isArray(record.anytime)) state.anytime = record.anytime;
     }
   }
   if (record.customActs) state.customActs = record.customActs;
@@ -2842,6 +2926,7 @@ function applyRecordToState(record) {
   if (record.chat) state.chat = record.chat;
   if (reconcileOwnership()) needsSave = true;
   if (migrateActIds()) needsSave = true;
+  if (dropOldCopies()) needsSave = true;
   if (repairSpanCorruption()) needsSave = true;
   return needsSave;
 }
@@ -3600,93 +3685,111 @@ document.querySelectorAll('[data-local]').forEach(el => {
   });
 });
 
-// ── ACTIVITY PICKER ───────────────────────────────────────────────
+// ── ADDING TO A DAY ───────────────────────────────────────────────
+// One tap on an idea's + puts it on the day being looked at, at the end of the
+// list and with no time. The list stays open, so a day can be filled in a few
+// taps. Only what can't do without a time (a flight, checking in) asks for one.
+let _lastAdd = 0;
 function pickActivity(actId) {
-  ui.pendingAct = actId;
-  const a = getAct(actId);
-  if (!a) return;
-  closeSheet();
-  // Show time picker
-  document.getElementById('tpTitle').textContent = `${a.name}`;
-  document.getElementById('tpSub').textContent = `Pick a start time on ${DAYS.find(d=>d.id===ui.curDay)?.name} · ~${durLabel(a.dur)}`;
+  const a = getAct(actId), dayId = ui.curDay, want = ui.wantTime;
+  if (!a || Date.now() - _lastAdd < 450) return;   // the second half of a double tap
+  _lastAdd = Date.now();
+  if (want && want.day === dayId) { ui.wantTime = null; placeAct(dayId, want.slot, actId); return; }
+  if (BeachOrder.needsTime(actId)) { closeSheet(); askTime(actId, dayId); return; }
+  const day = DAYS.find(d => d.id === dayId);
+  if (day && daysWithAct(actId).includes(day)) {
+    toast(`${a.name} is already on ${day.name}`, 'w', 5000, { label: 'Add again', fn: () => addAnytime(dayId, actId) });
+    return;
+  }
+  addAnytime(dayId, actId);
+}
+// A time for something that isn't on a day yet.
+function askTime(actId, dayId) {
+  const a = getAct(actId), day = DAYS.find(d => d.id === dayId);
+  if (!a || !day) return;
+  document.getElementById('tpTitle').textContent = a.name;
+  document.getElementById('tpSub').textContent = `What time on ${day.name}?`;
   // "Change time" leaves its day buttons in this same picker. Left there,
   // tapping one would move that older event instead of adding this one.
   document.getElementById('tpDayRow').innerHTML = '';
-  // A just-created activity always ends up on the day: backing out of the
-  // picker takes the next free time rather than leaving it in the + list.
-  document.querySelector('#tpicker .tp-cancel').textContent = ui.autoPlace === actId ? 'Use the next free time' : 'Cancel';
   const grid = document.getElementById('tpGrid');
   grid.innerHTML = '';
+  grid.appendChild(noTimeButton(false, () => { closeTpicker(); addAnytime(dayId, actId); }));
   for (let s = 0; s < TOTAL_SLOTS; s++) {
     const btn = document.createElement('div');
-    btn.className = 'tp-slot' + (hasConflict(ui.curDay, s, a.dur) || s + a.dur > TOTAL_SLOTS ? ' taken' : '');
+    btn.className = 'tp-slot' + (hasConflict(dayId, s, a.dur) || s + a.dur > TOTAL_SLOTS ? ' taken' : '');
     btn.textContent = slotToTime(s);
-    if (!btn.classList.contains('taken')) {
-      btn.addEventListener('click', () => { ui.autoPlace = null; closeTpicker(); placeAct(ui.curDay, s, actId); });
-    }
+    if (!btn.classList.contains('taken')) btn.addEventListener('click', () => { closeTpicker(); placeAct(dayId, s, actId); });
     grid.appendChild(btn);
   }
   document.getElementById('tpicker').style.display = 'flex';
+}
+function noTimeButton(current, fn) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'tp-slot tp-none' + (current ? ' current' : '');
+  btn.textContent = 'No set time';
+  if (current) btn.disabled = true; else btn.addEventListener('click', fn);
+  return btn;
 }
 
 function closeTpicker() {
   document.getElementById('tpicker').style.display = 'none';
   document.getElementById('tpDayRow').innerHTML = '';
-  document.querySelector('#tpicker .tp-cancel').textContent = 'Cancel';
-  const auto = ui.autoPlace;
-  ui.autoPlace = null;
-  ui.pendingAct = null;
-  if (auto) autoPlaceNew(auto);
-}
-
-// The first time on a day that fits: after that day's last event if there is
-// room there, otherwise the first gap.
-function firstFreeSlot(dayId, span) {
-  let after = 0;
-  Object.keys(state.placed[dayId] || {}).forEach(k => { after = Math.max(after, Number(k) + 1); });
-  for (let s = after; s + span <= TOTAL_SLOTS; s++) if (!hasConflict(dayId, s, span)) return s;
-  for (let s = 0; s + span <= TOTAL_SLOTS; s++) if (!hasConflict(dayId, s, span)) return s;
-  return null;
-}
-// A new custom activity goes on the day being looked at. If it cannot, it is
-// kept in the + list and the message says so, so "added" is never a guess.
-function autoPlaceNew(actId) {
-  const a = getAct(actId);
-  const day = DAYS.find(d => d.id === ui.curDay);
-  if (!a || !day || isUsed(actId)) return;
-  if (isClosed(actId, day.id)) { toast(`"${a.name}" is closed on ${day.name}. It is saved in the + list.`, 'w', 4500); return; }
-  const slot = firstFreeSlot(day.id, a.dur);
-  if (slot === null) { toast(`No room left on ${day.name}. "${a.name}" is saved in the + list.`, 'w', 4500); return; }
-  placeAct(day.id, slot, actId);
 }
 
 // ── PLACE / REMOVE / MOVE ─────────────────────────────────────────
+// An idea that was moved back from a day comes with what it had there: its
+// people, meal, driving setting and edits.
+function broughtBack(actId, dayId) {
+  const kept = shelvedForDay(actId, dayId);
+  const back = { kept, span: 0, who: ui.currentWho, attendees: [ui.currentWho], extras: {} };
+  if (!kept) return back;
+  back.span = Math.round(Number(kept.span)) || 0;
+  const known = (Array.isArray(kept.attendees) ? kept.attendees : []).filter(id => state.people.some(p => p.id === id));
+  if (known.length) { back.attendees = known; back.who = known.includes(kept.who) ? kept.who : known[0]; }
+  Object.keys(kept).forEach(k => { if (!SHELVED_OWN.includes(k)) back.extras[k] = kept[k]; });
+  shelfDropIn(shelfOk(), actId, kept);
+  return back;
+}
+function closedThere(actId, dayId) {
+  if (!isClosed(actId, dayId)) return false;
+  toast(`⚠ ${getAct(actId).name} is closed on ${DAYS.find(d => d.id === dayId)?.name}. It's still in ideas.`, 'e', 3500);
+  return true;
+}
+// Puts an idea on a day with no time. `index` is where in the day's list; without
+// one it goes after the rest of the day's plans, ahead of dinner. Returns its id.
+function addAnytime(dayId, actId, index = null) {
+  const a = getAct(actId), day = DAYS.find(d => d.id === dayId);
+  if (!a || !day || closedThere(actId, dayId)) return null;
+  const line = dayLine(dayId), id = BeachOrder.newId();
+  const { kept, span, who, attendees, extras } = broughtBack(actId, dayId);
+  state.anytime[id] = { day: dayId, pos: null, actId, span: span >= 1 ? span : a.dur, who, attendees, ...extras };
+  line.splice(index ?? BeachOrder.nextIndex(line), 0, { at: id, pos: null });
+  settleDay(line);
+  toast(`${getEffective(state.anytime[id], a).name} added to ${day.name}${kept ? ', with its people and edits' : ''}`, 's', 4000,
+    { label: 'Add a time', fn: () => { closeSheet(); if (stopStillThere(dayId, id, actId)) openMoveTpicker(dayId, id, entryAt(dayId, id), a); } });
+  renderAll();
+  saveBin();
+  return id;
+}
+// Puts an idea on a day at a time.
 function placeAct(dayId, slot, actId) {
   const a = getAct(actId);
-  if (!a) return;
-  if (isUsed(actId)) { toast(`${a.name} already placed!`, 'e'); return; }
-  if (isClosed(actId, dayId)) { toast(`⚠ ${a.name} closed on ${DAYS.find(d=>d.id===dayId)?.name}!`, 'e', 3500); return; }
+  if (!a || closedThere(actId, dayId)) return;
   if (slot + a.dur > TOTAL_SLOTS) { toast('Not enough time — try earlier slot.', 'w'); return; }
   if (hasConflict(dayId, slot, a.dur)) { toast(`⚠ Conflict at ${slotToTime(slot)} — move something first.`, 'w'); return; }
-  // An idea that was moved back from a day comes with what it had there: its
-  // people, meal, driving setting and edits, and its length where that fits.
-  const kept = shelvedForDay(actId, dayId);
-  let span = a.dur, who = ui.currentWho, attendees = [ui.currentWho], extras = {}, shorter = false;
-  if (kept) {
-    const s = Math.round(Number(kept.span)) || 0;
-    if (s >= 1) {
-      // As long as it was, or as much of that as is free here.
-      span = Math.min(s, a.dur);
-      while (span < s && slot + span < TOTAL_SLOTS && !hasConflict(dayId, slot + span, 1)) span++;
-      shorter = span < s;
-    }
-    const known = (Array.isArray(kept.attendees) ? kept.attendees : []).filter(id => state.people.some(p => p.id === id));
-    if (known.length) { attendees = known; who = known.includes(kept.who) ? kept.who : known[0]; }
-    Object.keys(kept).forEach(k => { if (!SHELVED_OWN.includes(k)) extras[k] = kept[k]; });
-    shelfDropIn(shelfOk(), actId, kept);
+  const { kept, span: had, who, attendees, extras } = broughtBack(actId, dayId);
+  let span = a.dur, shorter = false;
+  if (had >= 1) {
+    // As long as it was, or as much of that as is free here.
+    span = Math.min(had, a.dur);
+    while (span < had && slot + span < TOTAL_SLOTS && !hasConflict(dayId, slot + span, 1)) span++;
+    shorter = span < had;
   }
+  const sid = BeachOrder.newId();
   for (let i = slot; i < slot + span; i++) {
-    state.placed[dayId][i] = { actId, isStart: i === slot, span, who, attendees, ...extras };
+    state.placed[dayId][i] = { actId, isStart: i === slot, span, who, attendees, ...extras, sid };
   }
   toast(`${kept ? getEffective(state.placed[dayId][slot], a).name : a.name} added to ${DAYS.find(d => d.id === dayId)?.name} at ${slotToTime(slot)}${shorter ? `. Only ${durLabel(span)} was free, so it's shorter than before` : kept ? ', with its people and edits' : ''}`, shorter ? 'w' : 's', shorter ? 5000 : kept ? 3400 : 2600);
   renderAll();
@@ -3697,10 +3800,11 @@ function placeAct(dayId, slot, actId) {
 // list behind +, and what it had on the day is kept with it, so a change of
 // mind in either direction loses nothing.
 const SHELVED_OWN = ['span', 'who', 'attendees', 'from', 'fromSlot', 'earlier'];
-// What is kept with an idea that comes off a day: everything but "done".
+// What is kept with an idea that comes off a day: everything but "done" and what
+// belonged to that one stop. No fromSlot when it had no time.
 function shelfCopy(data, span, from, fromSlot) {
-  const { done: _wasDone, earlier: _older, ...keep } = data;
-  return { ...keep, span, from, fromSlot };
+  const { done: _wasDone, earlier: _older, sid: _id, was: _was, ...keep } = data;
+  return { ...keep, span, from, ...(isTimed(fromSlot) ? { fromSlot } : {}) };
 }
 // An idea can come back from more than one day, and each day's settings are
 // kept. The newest set is the entry itself, as it always was, and the others
@@ -3752,11 +3856,13 @@ function mergeShelf(base, mine, theirs) {
 // drag is open, and another phone can move it meanwhile. This finds it again:
 // where it was, or where it is now if there is only one of it.
 function findStop(dayId, slot, actId) {
-  const here = state.placed[dayId] && state.placed[dayId][slot];
-  if (here && here.isStart && (!actId || here.actId === actId)) return { dayId, slot, moved: false };
-  if (!actId) return null;
-  const all = BeachStops.read(state.placed).filter(s => s.actId === actId && DAYS.some(d => d.id === s.day));
-  return all.length === 1 ? { dayId: all[0].day, slot: all[0].slot, moved: true } : null;
+  const here = entryAt(dayId, slot);
+  if (here && (here.isStart || !isTimed(slot)) && (!actId || here.actId === actId)) return { dayId, slot, moved: false };
+  const all = BeachStops.read(state.placed, state.anytime).filter(s => DAYS.some(d => d.id === s.day));
+  // An id is the same stop wherever it is now, even once it has been given a time.
+  const same = isTimed(slot) ? [] : all.filter(s => s.data.sid === slot);
+  const left = same.length ? same : actId ? all.filter(s => s.actId === actId) : [];
+  return left.length === 1 ? { dayId: left[0].day, slot: left[0].slot ?? left[0].data.sid, moved: true } : null;
 }
 // Moving or taking off a stop that is no longer there would hit whatever is
 // there now, so it stops and says where the stop went instead.
@@ -3765,16 +3871,17 @@ function stopStillThere(dayId, slot, actId) {
   if (at && !at.moved) return true;
   const name = getAct(actId)?.name || 'That stop';
   const day = at && DAYS.find(d => d.id === at.dayId);
-  toast(at ? `${name} was just moved to ${day.name} at ${slotToTime(at.slot)}. Nothing was changed.` : `${name} was just moved or taken off. Nothing was changed.`, 'w', 5000);
+  toast(at ? `${name} was just moved to ${day.name}${atWords(at.slot)}. Nothing was changed.` : `${name} was just moved or taken off. Nothing was changed.`, 'w', 5000);
   renderAll();
   return false;
 }
 function removeAct(dayId, slot, span, actId) {
   if (actId && !stopStillThere(dayId, slot, actId)) return;
-  const first = state.placed[dayId][slot];
+  const first = entryAt(dayId, slot);
   if (first && first.span) span = first.span;
   const undo = {};
-  for (let i = slot; i < slot + span; i++) { undo[i] = state.placed[dayId][i]; delete state.placed[dayId][i]; }
+  if (!isTimed(slot)) delete state.anytime[slot];
+  else for (let i = slot; i < slot + span; i++) { undo[i] = state.placed[dayId][i]; delete state.placed[dayId][i]; }
   const act = getAct(first?.actId);
   const name = act && first ? getEffective(first, act).name : 'Item';
   const before = first ? shelfSetsIn(state.shelved, first.actId) : [];
@@ -3787,6 +3894,7 @@ function removeAct(dayId, slot, span, actId) {
     const clash = Object.keys(undo).some(i => state.placed[dayId][i]);
     if (clash) { toast('Cannot undo — something else is there now.', 'e', 2600); return; }
     Object.entries(undo).forEach(([i, e]) => { if (e) state.placed[dayId][i] = e; });
+    if (first && !isTimed(slot)) state.anytime[slot] = first;
     if (first) shelfWriteIn(shelfOk(), first.actId, before);
     toast(`${name} back on ${DAYS.find(d => d.id === dayId)?.name}`, 's', 1600);
     renderAll();
@@ -3794,7 +3902,7 @@ function removeAct(dayId, slot, span, actId) {
   }});
 }
 function moveToIdeasFromDetail(dayId, slot) {
-  const entry = state.placed[dayId] && state.placed[dayId][slot];
+  const entry = entryAt(dayId, slot);
   if (!entry) return;
   const actId = detailActId() || entry.actId;
   closeDetailModal();
@@ -3805,7 +3913,8 @@ function moveToIdeasFromDetail(dayId, slot) {
 function priceUnknown(entry, act) { return !!(act && act.local) && !act.cost && !(entry && entry.override && entry.override.cost !== undefined); }
 // Which days an idea is on, for the ideas list.
 function daysWithAct(actId) {
-  return DAYS.filter(d => Object.values(state.placed[d.id] || {}).some(e => e && e.isStart && e.actId === actId));
+  return DAYS.filter(d => Object.values(state.placed[d.id] || {}).some(e => e && e.isStart && e.actId === actId)
+    || BeachOrder.loose(state.anytime, d.id).some(x => x.e.actId === actId));
 }
 function ideaStatusHtml(actId) {
   const on = daysWithAct(actId);
@@ -3819,30 +3928,158 @@ function ideaStatusHtml(actId) {
   return sets.length ? `<span class="pill pback">Moved back${from.length ? ` from ${names}` : ''}</span>` : '';
 }
 
-function moveAct(fromDay, fromSlot, toDay, toSlot, actId, span, who, attendees) {
+// Gives a stop a time, or another one. It may not have had one before.
+// `order` is the day's list as it should read afterwards, when a drag said so,
+// with this stop in it marked `me`.
+function moveAct(fromDay, from, toDay, toSlot, actId, order = null) {
   const a = getAct(actId);
-  if (!a) return;
-  if (!stopStillThere(fromDay, fromSlot, actId)) return;
+  if (!a || !stopStillThere(fromDay, from, actId)) return false;
   // As it is now, not as it was when the picker or the drag began.
-  const now = state.placed[fromDay][fromSlot];
-  span = now.span || span; who = now.who || who; attendees = now.attendees || attendees;
+  const now = entryAt(fromDay, from), span = Math.max(1, Math.min(now.span || 1, TOTAL_SLOTS));
   toSlot = Math.max(0, Math.min(toSlot, TOTAL_SLOTS - span));
-  if (isClosed(actId, toDay)) { toast(`⚠ ${a.name} closed on ${DAYS.find(d=>d.id===toDay)?.name}!`, 'e', 3500); return; }
+  if (toDay !== fromDay && isClosed(actId, toDay)) { toast(`⚠ ${a.name} is closed on ${DAYS.find(d=>d.id===toDay)?.name}!`, 'e', 3500); return false; }
   // Temporarily clear source
   const backup = {};
-  for (let i = fromSlot; i < fromSlot + span; i++) { backup[i] = state.placed[fromDay][i]; delete state.placed[fromDay][i]; }
+  if (isTimed(from)) for (let i = from; i < from + span; i++) { backup[i] = state.placed[fromDay][i]; delete state.placed[fromDay][i]; }
   if (hasConflict(toDay, toSlot, span)) {
-    for (let i = fromSlot; i < fromSlot + span; i++) state.placed[fromDay][i] = backup[i];
-    toast(`⚠ Conflict at ${slotToTime(toSlot)}`, 'w'); return;
+    Object.keys(backup).forEach(i => { state.placed[fromDay][i] = backup[i]; });
+    toast(`⚠ Conflict at ${slotToTime(toSlot)}`, 'w'); return false;
   }
+  const { was: _was, ...extras } = entryExtras(now);
+  const who = now.who || ui.currentWho, sid = isTimed(from) ? now.sid || BeachOrder.newId() : from;
+  if (!isTimed(from)) delete state.anytime[from];
   for (let i = toSlot; i < toSlot + span; i++) {
-    state.placed[toDay][i] = { actId, isStart: i === toSlot, span, who: who || ui.currentWho, attendees: attendees || [who || ui.currentWho], ...entryExtras(backup[fromSlot]) };
+    state.placed[toDay][i] = { actId, isStart: i === toSlot, span, who, attendees: now.attendees || [who], ...extras, sid };
   }
-  if (fromDay !== toDay || fromSlot !== toSlot) {
-    toast(`↕ Moved to ${DAYS.find(d=>d.id===toDay)?.name} at ${slotToTime(toSlot)}`, 's', 1800);
+  if (order) settleDay(order.map(x => (x.me ? { at: toSlot, timed: true, pos: BeachOrder.minutes(toSlot) } : x)));
+  if (fromDay !== toDay || from !== toSlot) {
+    toast(`${getEffective(now, a).name} is ${fromDay !== toDay ? `on ${DAYS.find(d=>d.id===toDay)?.name} ` : ''}at ${slotToTime(toSlot)}`, 's', 1800);
   }
   renderAll();
   saveBin();
+  return true;
+}
+// A stop as it is without its time. What it counted as only because of the time
+// it was at is written down, or taking the time off would take it out of Lunch.
+function untimed(dayId, slot) {
+  const e = state.placed[dayId][slot], meal = eventMeal(dayId, slot, e);
+  return { id: e.sid || BeachOrder.newId(), stop: { day: dayId, pos: null, actId: e.actId, span: e.span, who: e.who, attendees: e.attendees, ...entryExtras(e), ...(meal ? { meal } : {}), sid: undefined, was: { day: dayId, slot } } };
+}
+// Puts a stop on a day with no time: takes its time off, moves it to another
+// place in the list, or both. `order` is the list as it should read, with the
+// stop in it marked `me`; without one it keeps its place, or on a new day goes at the end.
+function moveAnytime(fromDay, from, toDay, actId, order = null) {
+  const a = getAct(actId);
+  if (!a || !stopStillThere(fromDay, from, actId)) return false;
+  if (toDay !== fromDay && isClosed(actId, toDay)) { toast(`⚠ ${a.name} is closed on ${DAYS.find(d => d.id === toDay)?.name}!`, 'e', 3500); return false; }
+  const line = order || dayLine(toDay);
+  if (!order && fromDay !== toDay) line.splice(BeachOrder.nextIndex(line), 0, { me: true });
+  let id = from;
+  if (isTimed(from)) {
+    const loose = untimed(fromDay, from), span = state.placed[fromDay][from].span;
+    id = loose.id;
+    for (let i = from; i < from + span; i++) delete state.placed[fromDay][i];
+    state.anytime[id] = loose.stop;
+  }
+  state.anytime[id] = { ...state.anytime[id], day: toDay, pos: null };
+  settleDay(line.map(x => (x.me || (!order && fromDay === toDay && x.at === from) ? { at: id, pos: null } : x)));
+  const name = getEffective(state.anytime[id], a).name;
+  if (fromDay !== toDay) toast(`${name} moved to ${DAYS.find(d => d.id === toDay)?.name}`, 's', 1800);
+  else if (isTimed(from)) toast(`${name} has no set time now`, 's', 1800);
+  renderAll();
+  saveBin();
+  return true;
+}
+// One place up or down the day's list, from the details window.
+function nudgeStop(dayId, at, by) {
+  const now = detailStop(dayId, at);
+  if (!now || isTimed(now.slot)) return;
+  const line = dayLine(now.dayId), i = line.findIndex(x => x.at === now.slot), to = i + by;
+  if (i === -1 || to < 0 || to >= line.length) { toast(by < 0 ? 'It is already first' : 'It is already last', 'w', 1800); return; }
+  const past = line[to];
+  line.splice(i, 1);
+  line.splice(to, 0, { me: true });
+  const e = entryAt(now.dayId, now.slot);
+  if (!moveAnytime(now.dayId, now.slot, now.dayId, e.actId, line)) return;
+  toast(`Now ${by < 0 ? 'before' : 'after'} ${past.flight ? 'the flight' : getEffective(past.entry, past.act).name}`, 's', 1800);
+}
+
+// ── WHICH PLANS KEEP A TIME ───────────────────────────────────────
+// Every plan used to need a time, so most of a trip's are only there to hold a
+// place. This lists the ones that have one, ticks what looks booked, and takes
+// the rest off in one go. Nothing changes until the button is pressed.
+let _times = [];
+function openTimes() {
+  _times = DAYS.map(d => ({ day: d, stops: dayStops(d.id).filter(x => x.timed).map(x => {
+    const eff = x.entry.override || {}, own = x.act.isCustom && !x.act.local ? x.act : {};
+    return { at: x.at, actId: x.entry.actId, name: getEffective(x.entry, x.act).name,
+      keep: BeachOrder.keepsTime(x.entry.actId, [eff.name ?? own.name, eff.n ?? own.n].filter(Boolean).join(' . ')) };
+  }) })).filter(d => d.stops.length);
+  closeTripSettings();
+  const box = document.getElementById('timesList');
+  box.innerHTML = '';
+  _times.forEach(({ day, stops }) => {
+    const h = document.createElement('h4');
+    h.textContent = `${day.name}, ${day.date}`;
+    box.appendChild(h);
+    stops.forEach(x => {
+      const row = document.createElement('label'), tick = document.createElement('input'), nm = document.createElement('span'), t = document.createElement('b');
+      row.className = 'times-row';
+      tick.type = 'checkbox';
+      tick.checked = x.keep;
+      tick.addEventListener('change', () => { x.keep = tick.checked; syncTimes(); });
+      nm.textContent = x.name;
+      t.textContent = slotToTime(x.at);
+      row.append(tick, nm, t);
+      box.appendChild(row);
+    });
+  });
+  if (!_times.length) box.innerHTML = '<p class="times-help">No plan has a time.</p>';
+  syncTimes();
+  document.getElementById('timesModal').style.display = 'flex';
+}
+function closeTimes() { document.getElementById('timesModal').style.display = 'none'; }
+function syncTimes() {
+  const n = _times.reduce((sum, d) => sum + d.stops.filter(x => !x.keep).length, 0), b = document.getElementById('timesGo');
+  b.hidden = !_times.length;
+  b.disabled = !n;
+  b.textContent = n ? `Take the time off ${n} ${n === 1 ? 'plan' : 'plans'}` : 'Every plan keeps its time';
+}
+function dropTimes() {
+  let n = 0;
+  const before = BeachMerge.clone({ placed: state.placed, anytime: state.anytime }), off = [];
+  _times.forEach(({ day, stops }) => {
+    // Only what is still where the list showed it.
+    const gone = new Set(stops.filter(x => !x.keep && entryAt(day.id, x.at)?.isStart && entryAt(day.id, x.at).actId === x.actId).map(x => x.at));
+    if (!gone.size) return;
+    const line = dayLine(day.id), loose = new Map([...gone].map(at => [at, untimed(day.id, at)]));
+    loose.forEach(({ id, stop }, at) => {
+      const span = state.placed[day.id][at].span;
+      for (let i = at; i < at + span; i++) delete state.placed[day.id][i];
+      state.anytime[id] = stop;
+      off.push({ day: day.id, at, id });
+      n++;
+    });
+    settleDay(line.map(x => (loose.has(x.at) ? { at: loose.get(x.at).id, pos: null } : x)));
+  });
+  closeTimes();
+  if (!n) return;
+  renderAll();
+  saveBin();
+  toast(`${n} ${n === 1 ? 'plan has' : 'plans have'} no set time now`, 's', 12000, { label: 'Undo', fn: () => {
+    // One at a time, so anything done since is left alone.
+    let stuck = 0;
+    off.forEach(({ day, at, id }) => {
+      const e = state.anytime[id], old = before.placed[day][at];
+      if (!e || e.day !== day || hasConflict(day, at, old.span)) { stuck++; return; }
+      const { was: _was, meal, ...x } = entryExtras(e);
+      delete state.anytime[id];
+      for (let i = at; i < at + old.span; i++) state.placed[day][i] = { actId: e.actId, isStart: i === at, span: old.span, who: e.who, attendees: e.attendees, ...x, ...(meal ? { meal } : {}), sid: id };
+    });
+    toast(stuck ? `Times are back, except on ${stuck} changed since.` : 'The times are back', stuck ? 'w' : 's', 3000);
+    renderAll();
+    saveBin();
+  } });
 }
 
 // ── RENDER CALENDAR ───────────────────────────────────────────────
@@ -3872,24 +4109,21 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
   // and its people are read again at the tap.
   const setAttendees = (pick) => {
     if (!stopStillThere(dayId, slot, entry.actId)) { closeJellyMenu(); return; }
-    const now = state.placed[dayId][slot];
+    const now = entryAt(dayId, slot);
     const current = pick(now);
-    const newWho = current.length === 1 ? current[0] : now.who;
-    for (let i = slot; i < slot + now.span; i++) {
-      state.placed[dayId][i] = { ...state.placed[dayId][i], attendees: current, who: newWho };
-    }
+    changeStop(dayId, slot, { attendees: current, who: current.length === 1 ? current[0] : now.who });
     closeJellyMenu(); renderCalendar(); saveBin();
   };
   // Whoever is on it already keeps their place, and the rest of the crew follows.
   const addAll = () => setAttendees(now => [...new Set([...(now.attendees?.length ? now.attendees : attendees), ...state.people.map(p => p.id)])]);
 
   const items = [
-    { cls: 'move', icon: '🕐', lbl: 'Time', action: () => { closeJellyMenu(); if (stopStillThere(dayId, slot, entry.actId)) openMoveTpicker(dayId, slot, state.placed[dayId][slot], act); } },
+    { cls: 'move', icon: '🕐', lbl: 'Time', action: () => { closeJellyMenu(); if (stopStillThere(dayId, slot, entry.actId)) openMoveTpicker(dayId, slot, entryAt(dayId, slot), act); } },
     { cls: 'people', special: 'attendees', lbl: 'Who', action: null },
     { cls: 'del', icon: '<b>↩</b>', lbl: 'To ideas', action: () => { closeJellyMenu(); removeAct(dayId, slot, entry.span, entry.actId); } },
     // A tap on an event the group drives to opens Maps, so this is the way to
     // its notes, edits and meal.
-    { cls: 'info', icon: '<b>i</b>', lbl: 'Details', action: () => { closeJellyMenu(); if (stopStillThere(dayId, slot, entry.actId)) openDetailModal(dayId, slot, state.placed[dayId][slot], act); } },
+    { cls: 'info', icon: '<b>i</b>', lbl: 'Details', action: () => { closeJellyMenu(); if (stopStillThere(dayId, slot, entry.actId)) openDetailModal(dayId, slot, entryAt(dayId, slot), act); } },
   ];
 
   // (offsets account for the jelly's own ~46x52 box so left/top mark its visual center)
@@ -3983,8 +4217,8 @@ function closeJellyMenu() {
 function openMoveTpicker(fromDayId, fromSlot, entry, act, preSelectDayId = null) {
   const targetDayId = preSelectDayId || fromDayId;
   const eff = getEffective(entry, act);
-  document.getElementById('tpTitle').textContent = `Move ${eff.name}`;
-  document.getElementById('tpSub').textContent = `Pick a day + time · ~${durLabel(entry.span)}`;
+  document.getElementById('tpTitle').textContent = isTimed(fromSlot) ? `Move ${eff.name}` : eff.name;
+  document.getElementById('tpSub').textContent = 'Pick a day. A time is only for things like a reservation.';
 
   // Day pills
   const dayRow = document.getElementById('tpDayRow');
@@ -4009,19 +4243,20 @@ function openMoveTpicker(fromDayId, fromSlot, entry, act, preSelectDayId = null)
 function renderMoveSlots(fromDayId, fromSlot, entry, targetDayId) {
   const grid = document.getElementById('tpGrid');
   grid.innerHTML = '';
+  grid.appendChild(noTimeButton(!isTimed(fromSlot) && targetDayId === fromDayId, () => { closeTpicker(); moveAnytime(fromDayId, fromSlot, targetDayId, entry.actId); }));
   for (let s = 0; s < TOTAL_SLOTS; s++) {
     const btn = document.createElement('div');
-    const isCurrent = targetDayId === fromDayId && s >= fromSlot && s < fromSlot + entry.span;
+    const isCurrent = isTimed(fromSlot) && targetDayId === fromDayId && s >= fromSlot && s < fromSlot + entry.span;
     // Skip the event being moved: moveAct clears the source before it tests,
     // so without this the picker greys out times the move would accept —
     // you could not nudge a 2hr block half an hour earlier.
-    const conflict = !isCurrent && (hasConflict(targetDayId, s, entry.span, entry.actId) || s + entry.span > TOTAL_SLOTS);
+    const conflict = !isCurrent && (hasConflict(targetDayId, s, entry.span, isTimed(fromSlot) ? entry.actId : null) || s + entry.span > TOTAL_SLOTS);
     btn.className = 'tp-slot' + (isCurrent ? ' current' : conflict ? ' taken' : '');
     btn.textContent = slotToTime(s);
     if (!isCurrent && !conflict) {
       btn.addEventListener('click', () => {
         closeTpicker();
-        moveAct(fromDayId, fromSlot, targetDayId, s, entry.actId, entry.span, entry.who, entry.attendees);
+        moveAct(fromDayId, fromSlot, targetDayId, s, entry.actId);
       });
     }
     grid.appendChild(btn);
@@ -4072,6 +4307,7 @@ function startSidebarDrag(e, actId, sourceEl) {
     const col = under?.closest('.cc-col');
     document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
     if (col) col.classList.add('drag-over');
+    showDropLine(col, t.clientY);
   };
 
   const onEnd = (ev) => {
@@ -4088,14 +4324,11 @@ function startSidebarDrag(e, actId, sourceEl) {
     if (isSheetOpen) sheet.style.transform = '';
     document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
     if (ghost) ghost.remove();
+    showDropLine(null);
     const targetDayId = dropCol?.dataset.dayId;
     if (targetDayId) {
-      const a = getAct(actId);
-      if (!a) return;
-      const slot = nextAvailableSlot(targetDayId, a.dur);
-      if (slot === null) { toast(`No open slot on ${DAYS.find(d=>d.id===targetDayId)?.name} — try another day.`, 'w', 3000); return; }
       closeSheet();
-      placeAct(targetDayId, slot, actId);
+      addAnytime(targetDayId, actId, dropIndex(dropCol, endTouch.clientY, dayLine(targetDayId)));
     }
   };
 
@@ -4112,41 +4345,51 @@ function startSidebarDrag(e, actId, sourceEl) {
   document.addEventListener('touchcancel', onEnd);
 }
 
-// Reads a drop position as a time.
-//
-// The phone column is a stacked list, not a pixel time-grid, so there is no
-// "4pm" at a given height to land on. What the list does carry is order: the
-// cards are in time order, so dropping between two of them means "put it
-// between these", and the gap between their times is where it goes. The
-// earliest half-hour in that gap that the event fits is the answer.
-//
-// Returns null when nothing fits, and the caller falls back to the picker
-// rather than guessing.
-function slotFromDrop(dayId, clientY, span, skipActId, stayAt = null) {
-  const col = document.querySelector(`.cc-col[data-day-id="${dayId}"]`);
-  if (!col) return null;
-
-  const cards = [...col.querySelectorAll('.cc-card')]
-    .filter(c => !c.classList.contains('dragging') && +c.dataset.slot !== stayAt && getAct(state.placed[dayId][+c.dataset.slot]?.actId))
-    .map(c => ({ slot: +c.dataset.slot, span: +c.dataset.span || 1, mid: c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2 }))
-    .sort((a, b) => a.slot - b.slot);
-
-  // The neighbours either side of the drop, by where the finger landed.
-  const below = cards.find(c => clientY < c.mid);
-  const above = [...cards].reverse().find(c => clientY >= c.mid);
-
-  const gapStart = above ? above.slot + above.span : 0;
-  const gapEnd   = below ? below.slot : TOTAL_SLOTS;
-
-  // Dropped between the same two neighbours it already sits between: nothing
-  // was reordered, so it keeps its time rather than jumping to the start of
-  // the gap.
-  if (stayAt !== null && stayAt >= gapStart && stayAt + span <= gapEnd) return stayAt;
-
-  for (let sIdx = gapStart; sIdx + span <= gapEnd && sIdx + span <= TOTAL_SLOTS; sIdx++) {
-    if (!hasConflict(dayId, sIdx, span, skipActId)) return sIdx;
+// Reads a drop on a phone's day as a place in that day's list: between the two
+// cards the finger landed between. People hidden by the Show filter have stops in
+// the list too, so the place is worked out from a card that can be seen.
+const cardsIn = col => [...col.querySelectorAll('.cc-card')].filter(c => !c.classList.contains('dragging') && c.dataset.key);
+function cardBelow(col, clientY) {
+  return cardsIn(col).find(c => { const b = c.getBoundingClientRect(); return clientY < b.top + b.height / 2; }) || null;
+}
+function dropIndex(col, clientY, line) {
+  const below = cardBelow(col, clientY), cards = cardsIn(col), above = below ? cards[cards.indexOf(below) - 1] : cards[cards.length - 1];
+  const find = c => (c ? line.findIndex(x => x.key === c.dataset.key) : -1);
+  if (find(above) !== -1) return find(above) + 1;
+  return find(below) !== -1 ? find(below) : line.length;
+}
+// A line where the card would land.
+function showDropLine(col, clientY) {
+  let bar = document.getElementById('dropLine');
+  const cards = col ? cardsIn(col) : [];
+  if (!cards.length) { bar?.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'dropLine'; bar.className = 'drop-line'; document.body.appendChild(bar); }
+  const below = cardBelow(col, clientY), b = (below || cards[cards.length - 1]).getBoundingClientRect();
+  bar.style.cssText = `left:${b.left}px;width:${b.width}px;top:${(below ? b.top - 5 : b.bottom + 2)}px`;
+}
+// Drops a stop at a place in a day's list. One with no time just goes there. One
+// with a time keeps it if the place allows, and otherwise gets the first time
+// between its new neighbours, because a day is always in time order.
+function dropStop(fromDay, at, toDay, col, clientY, actId) {
+  if (!stopStillThere(fromDay, at, actId)) return;
+  const whole = dayLine(toDay), was = fromDay === toDay ? whole.findIndex(x => x.at === at) : -1;
+  const line = whole.filter(x => fromDay !== toDay || x.at !== at), to = dropIndex(col, clientY, line);
+  if (to === was) return;   // dropped back where it started
+  const order = line.slice();
+  order.splice(to, 0, { me: true });
+  if (!isTimed(at)) { moveAnytime(fromDay, at, toDay, actId, order); return; }
+  const span = entryAt(fromDay, at).span, slotOf = x => (x.pos - H_START * 60) / 30;
+  const lo = Math.max(0, ...line.slice(0, to).filter(x => x.timed).map(x => (x.flight ? Math.ceil(slotOf(x)) : x.at + (x.entry.span || 1))));
+  const hi = Math.min(TOTAL_SLOTS, ...line.slice(to).filter(x => x.timed).map(x => (x.flight ? Math.floor(slotOf(x)) : x.at)));
+  const slot = was !== -1 && at >= lo && at + span <= hi ? at : lo + span <= hi ? lo : null;
+  if (slot === null) {
+    // No room where it was dropped — ask, rather than silently putting it
+    // somewhere the drop did not mean.
+    toast('No time free there. Pick one, or choose No set time.', 'w', 3000);
+    openMoveTpicker(fromDay, at, entryAt(fromDay, at), getAct(actId), toDay);
+    return;
   }
-  return null;
+  moveAct(fromDay, at, toDay, slot, actId, order);
 }
 
 // ── TOUCH DRAG-AND-DROP BETWEEN COLUMNS ───────────────────────────
@@ -4225,7 +4468,20 @@ function _dragEdgeScroll() {
     const next = at === -1 ? null : cols[at + dx];
     if (next) _drag.scrollTo = _drag.wrap.scrollLeft + next.getBoundingClientRect().left - cols[at].getBoundingClientRect().left;
   }
+  // A long day is taller than the screen: near the top or bottom, the page moves.
+  if (_drag.moved && !dx && _drag.scrollTo == null) {
+    const V = 84, y = _drag.y, bottom = window.innerHeight - V;
+    const by = y < V ? y - V : y > bottom ? y - bottom : 0;
+    if (by) { window.scrollBy(0, Math.max(-9, Math.min(9, by / 5))); if (_drag.hoverCol) showDropLine(_drag.hoverCol, y); }
+  }
   _drag.edgeRaf = requestAnimationFrame(_dragEdgeScroll);
+}
+
+// The bar at the bottom of a phone lies over the day, so a finger held there to
+// make the page move is still on the day behind it.
+function colBehind(t) {
+  if (!document.elementFromPoint(t.clientX, t.clientY)?.closest('.bar')) return null;
+  return [...document.querySelectorAll('.cc-col')].find(c => { const b = c.getBoundingClientRect(); return t.clientX >= b.left && t.clientX <= b.right && t.clientY >= b.top; }) || null;
 }
 
 function _onDragMove(e) {
@@ -4240,10 +4496,11 @@ function _onDragMove(e) {
   _drag.ghost.style.pointerEvents = 'none';
   const under = document.elementFromPoint(t.clientX, t.clientY);
   _drag.ghost.style.pointerEvents = '';
-  const col = under?.closest('.cc-col');
+  const col = under?.closest('.cc-col') || colBehind(t);
   document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
   if (col) col.classList.add('drag-over');
   _drag.hoverCol = col;
+  if (_drag.moved) showDropLine(col, t.clientY);
 }
 
 function _onDragEnd(e) {
@@ -4254,12 +4511,13 @@ function _onDragEnd(e) {
 
   const t = e.changedTouches[0];
   _drag.ghost.style.pointerEvents = 'none';
-  const col = document.elementFromPoint(t.clientX, t.clientY)?.closest('.cc-col') || _drag.hoverCol;
+  const col = document.elementFromPoint(t.clientX, t.clientY)?.closest('.cc-col') || colBehind(t);
   const targetDayId = col?.dataset.dayId;
 
   // Cleanup
   if (_drag.edgeRaf) cancelAnimationFrame(_drag.edgeRaf);
   _drag.ghost.remove();
+  showDropLine(null);
   _drag.card.classList.remove('dragging');
   document.querySelectorAll('.cc-col').forEach(c => c.classList.remove('drag-over'));
   if (_drag.wrap) { _drag.wrap.style.scrollSnapType = ''; _drag.wrap.classList.remove('cc-dragging'); }
@@ -4267,19 +4525,7 @@ function _onDragEnd(e) {
   // A call or an alert ends the touch wherever the finger happened to be.
   // Nobody let go there on purpose, so the stop stays where it was.
   if (targetDayId && _drag.moved && e.type !== 'touchcancel') {
-    const act = getAct(_drag.entry.actId);
-    const e = _drag.entry;
-    const toSlot = slotFromDrop(targetDayId, t.clientY, e.span, e.actId, targetDayId === _drag.dayId ? _drag.slot : null);
-    if (toSlot === null) {
-      // No room where it was dropped — ask, rather than silently putting it
-      // somewhere the drop did not mean.
-      toast('No room there — pick a time', 'w', 2200);
-      openMoveTpicker(_drag.dayId, _drag.slot, e, act, targetDayId);
-    } else if (targetDayId === _drag.dayId && toSlot === _drag.slot) {
-      // Dropped back where it started.
-    } else {
-      moveAct(_drag.dayId, _drag.slot, targetDayId, toSlot, e.actId, e.span, e.who, e.attendees);
-    }
+    dropStop(_drag.dayId, _drag.slot, targetDayId, document.querySelector(`.cc-col[data-day-id="${targetDayId}"]`), t.clientY, _drag.entry.actId);
   }
   _drag = null;
   if (_renderPending && !isTypingInBoard()) { _renderPending = false; renderRemote(); }
@@ -4292,6 +4538,7 @@ function _onDragEnd(e) {
 function buildFlightCard({ f, who }) {
   const card = document.createElement('a');
   card.className = 'cc-card cc-flight';
+  card.dataset.key = `f:${f.id || ''}`;
   card.href = flightsHref();
   const t = flightClock(f.dep);
   const everyone = who.length > 0 && who.length === state.people.length;
@@ -4410,30 +4657,23 @@ function renderCardCalendar(grid) {
     // are not on the half-hour grid, so one before 8am or late at night still
     // shows, at its real time.
     const dayFlights = flightsForDay(day.id);
-    let nextFlight = 0;
-    const addFlightsBefore = (minutes) => {
-      while (nextFlight < dayFlights.length && (flightMinutes(dayFlights[nextFlight].f.dep) ?? -1) < minutes) {
-        body.appendChild(buildFlightCard(dayFlights[nextFlight++]));
-      }
-    };
-
     let count = 0;
-    for (let s = 0; s < TOTAL_SLOTS; s++) {
-      const entry = state.placed[day.id][s];
-      if (!entry?.isStart) continue;
-      const a = getAct(entry.actId);
-      if (!a) continue;
+    for (const x of dayLine(day.id)) {
+      if (x.flight) {
+        const shown = dayFlights.find(y => y.f === x.flight);
+        if (shown) body.appendChild(buildFlightCard(shown));
+        continue;
+      }
+      const { at: s, entry, act: a } = x;
       const eff = getEffective(entry, a);
       const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.people[0]?.id];
       if (ui.visibleIds && !att.some(id => ui.visibleIds.has(id))) continue;
       count++;
-      addFlightsBefore(H_START * 60 + s * 30 + 1);
 
       const card = document.createElement('div');
-      card.className = 'cc-card' + (isEventDone(entry) ? ' done' : '');
-      card.dataset.slot = s;
-      card.dataset.span = entry.span;
-      const timeParts = slotToTime(s).match(/^(\d+:\d+)\s*([ap]m)$/i);
+      card.className = 'cc-card' + (isEventDone(entry) ? ' done' : '') + (x.timed ? '' : ' cc-any');
+      card.dataset.key = x.key;
+      const timeParts = x.timed ? slotToTime(s).match(/^(\d+:\d+)\s*([ap]m)$/i) : null;
       const avatarsHtml = att.length > 1
         ? att.map(id => `<div class="av" style="background:${personColor(id)};color:${inkOn([id])}">${personInitial(id)}</div>`).join('')
         : `<div class="av" style="background:${personColor(att[0])};color:${inkOn([att[0]])}">${personInitial(att[0])}</div>`;
@@ -4441,7 +4681,7 @@ function renderCardCalendar(grid) {
         <div class="cc-drag-handle" title="Drag to move"><span></span><span></span><span></span></div>
         ${doneBtnHtml('cc-done', entry, eff.name)}
         <div class="cc-rail" style="background:${ownerBg(att)}"></div>
-        <div class="cc-time"><div class="h">${timeParts ? timeParts[1] : slotToTime(s)}</div><div class="m">${timeParts ? timeParts[2].toUpperCase() : ''}</div></div>
+        ${timeParts ? `<div class="cc-time"><div class="h">${timeParts[1]}</div><div class="m">${timeParts[2].toUpperCase()}</div></div>` : ''}
         <div class="cc-body"><div class="nm">${eff.name}</div><div class="mt">${durLabel(entry.span)}${priceUnknown(entry, a) ? '' : ` · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}`}${isDrivingThere(entry, a) ? ' · <span class="cc-maps">Maps ↗</span>' : ''}</div></div>
         <div class="cc-who" title="Tap to change who's going">
           ${avatarsHtml}
@@ -4481,7 +4721,6 @@ function renderCardCalendar(grid) {
       map.addEventListener('click', () => BeachMap.open(day.id));
       body.children[0].after(map);
     }
-    addFlightsBefore(Infinity);
     if (count === 0) {
       const empty = document.createElement('div');
       empty.className = 'cc-empty tappable';
@@ -4521,6 +4760,16 @@ function renderCardCalendar(grid) {
       }
     }, 120);
   }, { passive: true });
+}
+
+// On a wide screen the ideas are always beside the calendar. Tapping a day's row,
+// or an empty hour on it, says where the next one picked goes. The hour stays
+// marked until it is used or tapped again.
+function wantDay(day, slot) {
+  ui.curDay = day.id;
+  ui.wantTime = slot === null ? null : { day: day.id, slot };
+  renderAll();
+  toast(`Pick an idea for ${day.name}${slot === null ? '' : ` at ${slotToTime(slot)}`}`, 's', 2200);
 }
 
 function renderCalendar() {
@@ -4573,6 +4822,62 @@ function renderCalendar() {
     });
   }
 
+  // Stops with no time sit in a row of their own above the hours, each day's in
+  // its order. Dragged down onto an hour they get that time; an event dragged up
+  // here loses its own.
+  const anyLbl = document.createElement('div');
+  anyLbl.className = 'tlabel any-label';
+  anyLbl.textContent = 'Any time';
+  grid.appendChild(anyLbl);
+  activeDays.forEach(day => {
+    const cell = document.createElement('div');
+    cell.className = 'any-cell';
+    cell.dataset.dayId = day.id;
+    dayStops(day.id).filter(x => !x.timed).forEach(x => {
+      const { at, entry, act: a } = x, att = entry.attendees?.length ? entry.attendees : [entry.who || state.people[0]?.id];
+      if (ui.visibleIds && !att.some(id => ui.visibleIds.has(id))) return;
+      const cat = categoryStyle(a.type), chip = document.createElement('div');
+      chip.className = 'any-stop' + (isEventDone(entry) ? ' done' : '');
+      chip.style.cssText = `background:${cat.bg};border-left-color:${cat.border};color:${cat.text}`;
+      chip.draggable = true;
+      chip.tabIndex = 0;
+      chip.setAttribute('role', 'button');
+      const nm = document.createElement('span');
+      nm.textContent = getEffective(entry, a).name;
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.textContent = '⋯';
+      more.setAttribute('aria-label', `Options for ${getEffective(entry, a).name}`);
+      more.addEventListener('click', e => { e.stopPropagation(); showJellyMenu(chip, day.id, at, entry, a, att); });
+      chip.append(nm, more);
+      chip.addEventListener('click', () => openDetailModal(day.id, at, entry, a));
+      chip.addEventListener('keydown', e => { if (e.target === chip && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDetailModal(day.id, at, entry, a); } });
+      chip.addEventListener('dragstart', e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/json', JSON.stringify({ fromDay: day.id, fromSlot: at, actId: entry.actId })); });
+      chip.dataset.key = x.key;
+      cell.appendChild(chip);
+    });
+    cell.addEventListener('click', e => { if (e.target === cell) wantDay(day, null); });
+    cell.addEventListener('dragover', e => { e.preventDefault(); cell.classList.add('drag-over'); });
+    cell.addEventListener('dragleave', () => cell.classList.remove('drag-over'));
+    cell.addEventListener('drop', e => {
+      e.preventDefault();
+      cell.classList.remove('drag-over');
+      let d;
+      try { d = JSON.parse(e.dataTransfer.getData('application/json')); } catch { return; }
+      const line = dayLine(day.id).filter(x => d.newActId || d.fromDay !== day.id || x.at !== d.fromSlot);
+      // Ahead of the one it was dropped on the top half of, otherwise after the last.
+      const chips = [...cell.querySelectorAll('.any-stop')].filter(c => line.some(x => x.key === c.dataset.key));
+      const next = chips.find(c => { const b = c.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; }), last = chips[chips.length - 1];
+      const find = c => line.findIndex(x => x.key === c.dataset.key);
+      const to = next ? find(next) : last ? find(last) + 1 : null;
+      if (d.newActId) { addAnytime(day.id, d.newActId, to); return; }
+      const order = line.slice();
+      if (to !== null) order.splice(to, 0, { me: true });
+      moveAnytime(d.fromDay, d.fromSlot, day.id, d.actId, to === null ? null : order);
+    });
+    grid.appendChild(cell);
+  });
+
   // Time slots
   for (let s = 0; s < TOTAL_SLOTS; s++) {
     const lbl = document.createElement('div');
@@ -4588,6 +4893,7 @@ function renderCalendar() {
       const cell = document.createElement('div');
       cell.className = 'tslot';
       if (s % 2 === 1) cell.style.background = 'rgba(184,228,240,.18)';
+      if (ui.wantTime && ui.wantTime.day === day.id && ui.wantTime.slot === s) cell.classList.add('want');
       const entry = state.placed[day.id][s];
 
       if (entry?.isStart) {
@@ -4631,7 +4937,7 @@ function renderCalendar() {
             const rect = pa.getBoundingClientRect();
             grabOffset = Math.max(0, Math.min(Math.floor((e.clientY - rect.top) / sh), entry.span - 1));
             e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('application/json', JSON.stringify({ fromDay: day.id, fromSlot: s, actId: entry.actId, span: entry.span, who: entry.who, attendees: entry.attendees, grabOffset }));
+            e.dataTransfer.setData('application/json', JSON.stringify({ fromDay: day.id, fromSlot: s, actId: entry.actId, grabOffset }));
             requestAnimationFrame(() => pa.style.opacity = '.3');
           });
           pa.addEventListener('dragend', () => { pa.style.opacity = '1'; });
@@ -4684,8 +4990,8 @@ function renderCalendar() {
         cell.classList.add('occ');
       } else {
         cell.addEventListener('click', () => {
-          if (ui.pendingAct) { placeAct(day.id, s, ui.pendingAct); }
-          else if (desktop) { ui.curDay = day.id; openSheet(); }
+          const same = ui.wantTime && ui.wantTime.day === day.id && ui.wantTime.slot === s;
+          wantDay(day, same ? null : s);
         });
       }
 
@@ -4698,7 +5004,7 @@ function renderCalendar() {
         try {
           const d = JSON.parse(e.dataTransfer.getData('application/json'));
           if (d.newActId) { placeAct(day.id, s, d.newActId); return; }
-          moveAct(d.fromDay, d.fromSlot, day.id, s - (d.grabOffset || 0), d.actId, d.span, d.who, d.attendees);
+          moveAct(d.fromDay, d.fromSlot, day.id, s - (d.grabOffset || 0), d.actId);
         } catch {}
       });
 
@@ -5652,7 +5958,7 @@ function buildMealCard(day, desktop) {
         <div class="meal-slot-hdr">
           <span class="meal-slot-label">${slotDef.label}</span>
         </div>
-        ${planned.map(f => `<div class="dinner-plan">${escHtml(`${getEffective(f.entry, f.act).name} · ${slotToTime(f.slot)}`)}</div>`).join('')}
+        ${planned.map(f => `<div class="dinner-plan">${escHtml(`${getEffective(f.entry, f.act).name}${f.timed ? ` · ${slotToTime(f.at)}` : ''}`)}</div>`).join('')}
         <div class="meal-items-list">
           ${items.length ? items.map(item => `
             <div class="meal-item">
@@ -5779,14 +6085,14 @@ function syncCalendarToDay(dayId) {
 function mapItems() {
   const acts = allActs();
   baseActsForTrip().forEach(a => { if (!acts.includes(a) && daysWithAct(a.id).length) acts.push(a); });   // hidden from the list, still on a day
+  const lines = Object.fromEntries(DAYS.map(d => [d.id, dayStops(d.id)]));
   return acts.map(a => {
     const on = [];
-    DAYS.forEach(d => Object.entries(state.placed[d.id] || {}).forEach(([slot, e]) => {
-      if (e && e.isStart && e.actId === a.id) on.push({ dayId: d.id, slot: Number(slot), day: d.name, date: d.date, time: slotToTime(Number(slot)), done: isEventDone(e), name: getEffective(e, a).name });
+    DAYS.forEach(d => (lines[d.id] || []).forEach(({ at, entry: e }) => {
+      if (e.actId === a.id) on.push({ dayId: d.id, slot: at, day: d.name, date: d.date, time: isTimed(at) ? slotToTime(at) : '', done: isEventDone(e), name: getEffective(e, a).name });
     }));
-    on.sort((x, y) => DAYS.findIndex(d => d.id === x.dayId) - DAYS.findIndex(d => d.id === y.dayId) || x.slot - y.slot);
     const kept = on.length ? null : shelvedFor(a.id);
-    const one = on.length === 1 ? state.placed[on[0].dayId][on[0].slot] : kept || {};
+    const one = on.length === 1 ? entryAt(on[0].dayId, on[0].slot) : kept || {};
     const { name, n, cost, url } = getEffective(one, a);
     const stars = ratingFor(a.id);
     return { id: a.id, name, addr: a.addr, lat: a.lat, lng: a.lng, approx: a.approx, atStay: !!a.addr && isStayAddress(a.addr), on,
@@ -5803,9 +6109,7 @@ function mapItems() {
 function mapDayPlan(actId, dayId) {
   const a = getAct(actId), day = DAYS.find(d => d.id === dayId);
   if (!a || !day || !state.placed[dayId]) return null;
-  const stops = Object.entries(state.placed[dayId] || {}).filter(([, e]) => e && e.isStart && getAct(e.actId))
-    .map(([s, e]) => [Number(s), e]).sort((x, y) => x[0] - y[0])
-    .map(([s, e]) => `${slotToTime(s)} ${getEffective(e, getAct(e.actId)).name}`);
+  const stops = dayStops(dayId).map(x => `${x.timed ? `${slotToTime(x.at)} ` : ''}${getEffective(x.entry, x.act).name}`);
   const flights = flightsForDay(dayId).map(({ f }) => {
     const at = flightClock(f.dep);
     return `${at ? `${at.h}${at.ap.toLowerCase()} ` : ''}${flightTitle(f)}`;
@@ -5819,19 +6123,19 @@ function mapDayPlan(actId, dayId) {
   };
 }
 // One day, for the map to drive through. A stop is `held` when it should keep
-// its time: someone locked it, it is the day's lunch or dinner, it is done, or
-// it is already behind us. Flights are never moved.
+// its time, or its place when it has no time: someone locked it, it is the day's
+// lunch or dinner, it is done, or it is already behind us. Flights are never moved.
 function mapDay(dayId) {
   const i = DAYS.findIndex(d => d.id === dayId), slots = state.placed[dayId];
   if (i < 0 || !slots) return null;
   const when = BeachViews.when(i), n = new Date(), now = n.getHours() * 60 + n.getMinutes();
   return {
     id: dayId, name: DAYS[i].name, past: when === 'past', dayStart: H_START * 60,
-    stops: Object.entries(slots).filter(([, e]) => e && e.isStart && getAct(e.actId)).map(([s, e]) => {
-      const slot = Number(s), past = when === 'past' || (when === 'today' && H_START * 60 + slot * 30 <= now), done = isEventDone(e);
-      return { act: e.actId, slot, span: Number(e.span) || 1, name: getEffective(e, getAct(e.actId)).name, takes: durLabel(Number(e.span) || 1), done, past,
-        held: done || past || (typeof e.keep === 'boolean' ? e.keep : !!eventMeal(dayId, slot, e)) };
-    }).sort((a, b) => a.slot - b.slot),
+    stops: dayStops(dayId).map(({ at, timed, pos, entry: e, act }) => {
+      const past = when === 'past' || (when === 'today' && timed && pos <= now), done = isEventDone(e);
+      return { act: e.actId, ref: at, slot: timed ? at : null, pos, span: Number(e.span) || 1, name: getEffective(e, act).name, takes: durLabel(Number(e.span) || 1), done, past,
+        held: done || past || (typeof e.keep === 'boolean' ? e.keep : !!eventMeal(dayId, at, e)) };
+    }),
     flights: flightsForDay(dayId, true).map(({ f }) => {
       const at = flightMinutes(f.dep), clock = t => { const c = flightClock(t); return c && `${c.h}${c.ap.toLowerCase()}`; };
       const dep = clock(f.dep), arr = clock(f.arr), from = flightPlaceName(f.from), to = flightPlaceName(f.to);
@@ -5842,11 +6146,13 @@ function mapDay(dayId) {
 }
 // Puts a day's stops in another order. All of it or none: if anybody changed
 // one of these stops since it was worked out, nothing moves. `moves` is
-// [{ act, from, to }], in half-hour slots.
-function reorderDay(dayId, moves, undoing) {
+// [{ act, from, to }], in half-hour slots, for stops with a time. `places` is
+// [{ act, id, from, to }], places in the list, for those without.
+function reorderDay(dayId, moves, places = [], undoing) {
   const slots = state.placed[dayId], next = { ...slots };
   const there = m => { const e = slots && slots[m.from]; return !!e && e.isStart && e.actId === m.act; };
-  let ok = !!slots && moves.length > 0 && moves.every(there);
+  let ok = !!slots && moves.length + places.length > 0 && moves.every(there)
+    && places.every(p => { const e = entryAt(dayId, p.id); return !!e && e.actId === p.act && e.pos === p.from; });
   if (ok) {
     const taken = moves.map(m => ({ m, e: slots[m.from], span: Number(slots[m.from].span) || 1 }));
     taken.forEach(({ m, span }) => { for (let i = m.from; i < m.from + span; i++) delete next[i]; });
@@ -5859,18 +6165,18 @@ function reorderDay(dayId, moves, undoing) {
   }
   if (!ok) { toast('That day was just changed, so nothing was moved.', 'w', 5000); renderAll(); return false; }
   state.placed[dayId] = next;
+  places.forEach(p => { state.anytime[p.id] = { ...state.anytime[p.id], pos: p.to }; });
   renderAll();
   saveBin();
-  const name = DAYS.find(d => d.id === dayId).name;
+  const name = DAYS.find(d => d.id === dayId).name, back = x => ({ ...x, from: x.to, to: x.from });
   if (undoing) toast(`${name} is back as it was`, 's', 2500);
-  else toast(`${name} is in the new order`, 's', 9000, { label: 'Undo', fn: () => reorderDay(dayId, moves.map(m => ({ act: m.act, from: m.to, to: m.from })), true) });
+  else toast(`${name} is in the new order`, 's', 9000, { label: 'Undo', fn: () => reorderDay(dayId, moves.map(back), places.map(back), true) });
   return true;
 }
 // A stop that keeps its time when the map looks for a shorter way round.
 function keepStop(dayId, slot, actId, on) {
   if (!stopStillThere(dayId, slot, actId)) return;
-  const span = state.placed[dayId][slot].span;
-  for (let i = slot; i < slot + span; i++) if (state.placed[dayId][i]) state.placed[dayId][i] = { ...state.placed[dayId][i], keep: !!on };
+  changeStop(dayId, slot, { keep: !!on });
   BeachMap.refresh();
   saveBin();
 }
@@ -5885,7 +6191,7 @@ BeachMap.setup({
   items: mapItems,
   day: mapDay,
   clock: slotToTime,
-  reorder: (dayId, moves) => reorderDay(dayId, moves),
+  reorder: (dayId, moves, places) => reorderDay(dayId, moves, places),
   keep: keepStop,
   driveThrough: driveThroughUrl,
   days: () => DAYS.map(d => ({ id: d.id, name: d.name, date: d.date })),
@@ -5893,10 +6199,11 @@ BeachMap.setup({
   dayPlan: mapDayPlan,
   star: setStar,
   starIcon: starIconHtml,
-  // placeAct makes its own checks and says what went wrong. True only when the
-  // idea really is on the day.
+  // Both make their own checks and say what went wrong. True only when the idea
+  // really is on the day. No slot: it goes on with no time.
   addToDay: (actId, dayId, slot) => {
     if (!state.placed[dayId]) return false;
+    if (slot === null) return !!addAnytime(dayId, actId);
     const taken = state.placed[dayId][slot];
     placeAct(dayId, slot, actId);
     const now = state.placed[dayId][slot];
@@ -5919,7 +6226,7 @@ BeachMap.setup({
   },
   openEvent: (actId, at) => {
     const stop = findStop(at.dayId, at.slot, actId);
-    const entry = stop && state.placed[stop.dayId] && state.placed[stop.dayId][stop.slot];
+    const entry = stop && entryAt(stop.dayId, stop.slot);
     if (!entry) { toast('That one was just moved or taken off.', 'w', 4000); return; }
     ui.curDay = stop.dayId;
     renderAll();
@@ -6051,7 +6358,7 @@ function openDetailModal(dayId, slot, entry, act) {
     </div>
     <div class="dm-badges">
       <div class="dm-badge owner" style="background:${ownerBg(att)};color:${inkOn(att)}">${ownerLbl}</div>
-      <div class="dm-badge">${day ? `${day.name}, ${day.date}` : ''} · ${slotToTime(slot)}</div>
+      <div class="dm-badge">${day ? `${day.name}, ${day.date}` : ''}${isTimed(slot) ? ` · ${slotToTime(slot)}` : ''}</div>
       <div class="dm-badge">${durLabel(entry.span)}</div>
       ${priceUnknown(entry, act) ? '' : `<div class="dm-badge" id="dmCostBadge">${eff.cost === 0 ? 'Free' : `$${eff.cost}/person`}</div>`}
     </div>
@@ -6061,12 +6368,12 @@ function openDetailModal(dayId, slot, entry, act) {
   if (act.loc) html += `<div class="dm-section"><div class="lbl">Location</div><div class="val">${act.loc}</div></div>`;
   if (act.addr) html += `<div class="dm-section"><div class="lbl">Address</div><div class="val">${act.addr}</div></div>`;
 
-  const mealNow = eventMeal(dayId, slot, entry);
+  const mealNow = eventMeal(dayId, slot, entry), ref = atArg(slot);
   html += `<div class="dm-section"><div class="lbl">Getting there</div><div class="dm-meals">
-    <button type="button" class="dm-meal${driving ? ' on' : ''}" aria-pressed="${driving}" onclick="setEventDriving('${dayId}',${slot},${!driving})">We're driving there</button>
+    <button type="button" class="dm-meal${driving ? ' on' : ''}" aria-pressed="${driving}" onclick="setEventDriving('${dayId}',${ref},${!driving})">We're driving there</button>
   </div><div class="dm-hint">${driving ? 'Tapping this event on the calendar opens Maps. Its details are under ⋯.' : 'Turn this on and tapping the event on the calendar opens Maps.'}</div></div>`;
   html += `<div class="dm-section"><div class="lbl">Counts as a meal</div><div class="dm-meals">${
-    MEAL_SLOTS.map(m => `<button type="button" class="dm-meal${mealNow === m.key ? ' on' : ''}" aria-pressed="${mealNow === m.key}" onclick="setEventMeal('${dayId}',${slot},'${m.key}')">${m.label}</button>`).join('')
+    MEAL_SLOTS.map(m => `<button type="button" class="dm-meal${mealNow === m.key ? ' on' : ''}" aria-pressed="${mealNow === m.key}" onclick="setEventMeal('${dayId}',${ref},'${m.key}')">${m.label}</button>`).join('')
   }</div></div>`;
 
   const cached = state.enrichment[entry.actId];
@@ -6082,12 +6389,16 @@ function openDetailModal(dayId, slot, entry, act) {
     <div class="dm-actions">
       <a class="dm-btn maps" href="${mapsUrl}" target="_blank" rel="noopener">Directions</a>
       ${eff.url ? `<a class="dm-btn site" href="${eff.url}" target="_blank" rel="noopener">Website</a>` : ''}
-      <button class="dm-btn edit-btn" onclick="changeTimeFromDetail('${dayId}',${slot})">Change time</button>
-      <button class="dm-btn edit-btn" onclick="openEditMode('${dayId}',${slot})">Edit</button>
+      <button class="dm-btn edit-btn" onclick="changeTimeFromDetail('${dayId}',${ref})">${isTimed(slot) ? 'Change time' : 'Add a time'}</button>
+      <button class="dm-btn edit-btn" onclick="openEditMode('${dayId}',${ref})">Edit</button>
     </div>
+    ${isTimed(slot) ? '' : `<div class="dm-actions" style="margin-top:8px">
+      <button class="dm-btn edit-btn" onclick="nudgeStop('${dayId}',${ref},-1)">↑ Move up</button>
+      <button class="dm-btn edit-btn" onclick="nudgeStop('${dayId}',${ref},1)">↓ Move down</button>
+    </div>`}
     <div class="dm-actions" style="margin-top:8px">
-      <button class="dm-btn edit-btn" aria-pressed="${isEventDone(entry)}" onclick="setEventDone('${dayId}',${slot},${!isEventDone(entry)},true)">${isEventDone(entry) ? '✓ Done. Tap to undo' : 'Mark done'}</button>
-      <button class="dm-btn edit-btn" onclick="moveToIdeasFromDetail('${dayId}',${slot})">Move to ideas</button>
+      <button class="dm-btn edit-btn" aria-pressed="${isEventDone(entry)}" onclick="setEventDone('${dayId}',${ref},${!isEventDone(entry)},true)">${isEventDone(entry) ? '✓ Done. Tap to undo' : 'Mark done'}</button>
+      <button class="dm-btn edit-btn" onclick="moveToIdeasFromDetail('${dayId}',${ref})">Move to ideas</button>
     </div>
     <div class="dm-hint">Takes it off ${DAYS.find(d => d.id === dayId)?.name || 'this day'} and keeps it in the ideas list behind +, with its people and edits.</div>
   `;
@@ -6110,7 +6421,7 @@ function changeTimeFromDetail(dayId, slot) {
   const at = detailStop(dayId, slot);
   if (!at) return;
   ({ dayId, slot } = at);
-  const entry = state.placed[dayId] && state.placed[dayId][slot];
+  const entry = entryAt(dayId, slot);
   const act = entry && getAct(entry.actId);
   if (!act) return;
   closeDetailModal();
@@ -6159,7 +6470,7 @@ function openEditMode(dayId, slot) {
   const at = detailStop(dayId, slot);
   if (!at) return;
   ({ dayId, slot } = at);
-  const entry = state.placed[dayId][slot];
+  const entry = entryAt(dayId, slot);
   if (!entry) return;
   const act = getAct(entry.actId);
   if (!act) return;
@@ -6179,7 +6490,7 @@ function openEditMode(dayId, slot) {
         <div class="edit-field">
           <label class="edit-lbl" for="editLen">Length</label>
           <select class="edit-inp" id="editLen">
-            ${Array.from({ length: TOTAL_SLOTS - slot }, (_, i) => i + 1).map(n => `<option value="${n}"${n === entry.span ? ' selected' : ''}>${durLabel(n)}</option>`).join('')}
+            ${Array.from({ length: isTimed(slot) ? TOTAL_SLOTS - slot : TOTAL_SLOTS }, (_, i) => i + 1).map(n => `<option value="${n}"${n === entry.span ? ' selected' : ''}>${durLabel(n)}</option>`).join('')}
           </select>
         </div>
       </div>
@@ -6196,8 +6507,8 @@ function openEditMode(dayId, slot) {
         <input class="edit-inp" id="editUrl" type="url" placeholder="https://..." value="${eff.url}">
       </div>
       <div class="dm-actions" style="margin-top:16px">
-        <button class="dm-btn maps" onclick="saveEdit('${dayId}',${slot})">Save</button>
-        <button class="dm-btn site" onclick="clearOverride('${dayId}',${slot})">↺ Reset to default</button>
+        <button class="dm-btn maps" onclick="saveEdit('${dayId}',${atArg(slot)})">Save</button>
+        <button class="dm-btn site" onclick="clearOverride('${dayId}',${atArg(slot)})">↺ Reset to default</button>
       </div>
     </div>
   `;
@@ -6207,7 +6518,7 @@ function saveEdit(dayId, slot) {
   const at = detailStop(dayId, slot);
   if (!at) return;
   ({ dayId, slot } = at);
-  const entry = state.placed[dayId][slot];
+  const entry = entryAt(dayId, slot);
   if (!entry) return;
   const act = getAct(entry.actId);
   const name  = document.getElementById('editName').value.trim() || act.name;
@@ -6219,7 +6530,15 @@ function saveEdit(dayId, slot) {
   // A new length keeps the start time. Growing into another event is refused
   // by name, with nothing changed, rather than writing over it.
   const lenEl = document.getElementById('editLen');
-  const newSpan = Math.max(1, Math.min(TOTAL_SLOTS - slot, parseInt(lenEl && lenEl.value) || entry.span));
+  const newSpan = Math.max(1, Math.min(isTimed(slot) ? TOTAL_SLOTS - slot : TOTAL_SLOTS, parseInt(lenEl && lenEl.value) || entry.span));
+  if (!isTimed(slot)) {   // it fills no time, so it can't run into anything
+    changeStop(dayId, slot, { span: newSpan, override });
+    renderCalendar();
+    saveBin();
+    openDetailModal(dayId, slot, entryAt(dayId, slot), act);
+    toast('Changes saved ✓', 'ok');
+    return;
+  }
   for (let i = slot + entry.span; i < slot + newSpan; i++) {
     const other = state.placed[dayId][i];
     if (other) {   // anything past its own end is another stop, even of the same activity
@@ -6240,26 +6559,21 @@ function saveEdit(dayId, slot) {
   }
   renderCalendar();
   saveBin();
-  openDetailModal(dayId, slot, state.placed[dayId][slot], act);
-  toast(at.moved ? `Saved. It was moved to ${DAYS.find(d => d.id === dayId)?.name} at ${slotToTime(slot)} meanwhile.` : 'Changes saved ✓', at.moved ? 's' : 'ok', at.moved ? 4500 : 2200);
+  openDetailModal(dayId, slot, entryAt(dayId, slot), act);
+  toast(at.moved ? `Saved. It was moved to ${DAYS.find(d => d.id === dayId)?.name}${atWords(slot)} meanwhile.` : 'Changes saved ✓', at.moved ? 's' : 'ok', at.moved ? 4500 : 2200);
 }
 
 function clearOverride(dayId, slot) {
   const at = detailStop(dayId, slot);
   if (!at) return;
   ({ dayId, slot } = at);
-  const entry = state.placed[dayId][slot];
+  const entry = entryAt(dayId, slot);
   if (!entry) return;
   const act = getAct(entry.actId);
-  for (let i = slot; i < slot + entry.span; i++) {
-    if (state.placed[dayId][i]) {
-      const { override: _, ...rest } = state.placed[dayId][i];
-      state.placed[dayId][i] = rest;
-    }
-  }
+  changeStop(dayId, slot, { override: undefined });
   renderCalendar();
   saveBin();
-  openDetailModal(dayId, slot, state.placed[dayId][slot], act);
+  openDetailModal(dayId, slot, entryAt(dayId, slot), act);
   toast('Reset to default ✓', 'ok');
 }
 
@@ -6296,10 +6610,9 @@ function submitCustom() {
   closeModal();
   renderAll();
   saveBin();
-  // Straight on to a time on the day being looked at. Nothing says "added"
-  // until it is on that day.
-  ui.autoPlace = act.id;
-  pickActivity(act.id);
+  // Straight onto the day being looked at. Nothing says "added" until it is on
+  // that day, and if it can't be, the message says where it is instead.
+  addAnytime(ui.curDay, act.id);
   if (addr && !isStayAddress(addr)) {
     geocodeAddress(addr).then(coords => {
       if (!coords) return;
@@ -6325,6 +6638,8 @@ function deleteCustom(id) {
   Object.keys(state.placed).forEach(d => { Object.keys(state.placed[d]).forEach(s => {
     if (state.placed[d][s]?.actId === id) { taken.push([d, s, state.placed[d][s]]); delete state.placed[d][s]; }
   }); });
+  const loose = BeachOrder.loose(state.anytime).filter(x => x.e.actId === id);
+  loose.forEach(x => { delete state.anytime[x.id]; });
   const shelf = shelfSetsIn(state.shelved, id);
   if (shelf.length) delete state.shelved[id];
   renderAll();
@@ -6332,6 +6647,7 @@ function deleteCustom(id) {
   toast(`${act.name} deleted`, 'w', 8000, { label: 'Undo', fn: () => {
     if (!state.customActs.some(a => a.id === id)) state.customActs.splice(Math.min(index, state.customActs.length), 0, act);
     if (shelf.length) shelfWriteIn(shelfOk(), id, shelf);
+    loose.forEach(x => { state.anytime[x.id] = x.e; });
     // Back on its days, except where something else has been put since.
     let blocked = false;
     BeachStops.read(taken.reduce((p, [d, s, e]) => { (p[d] = p[d] || {})[s] = e; return p; }, {})).forEach(st => {
@@ -6933,6 +7249,7 @@ function closeTripSettings() {
 function dayHasPlans(dayId) {
   const meals = state.meals[dayId] || {};
   return Object.values(state.placed[dayId] || {}).some(e => e && e.isStart)
+    || BeachOrder.loose(state.anytime, dayId).length > 0
     || Object.values(meals).some(m => m && Array.isArray(m.items) && m.items.length)
     || !!String(state.dayNotes[dayId] || '').trim()
     || takeWithItems(dayId).length > 0;

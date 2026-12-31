@@ -84,31 +84,24 @@
     return me.leaveDate && iso > me.leaveDate ? 'left' : me.joinDate && iso < me.joinDate ? 'early' : '';
   }
 
-  // What is on a day, in time order. `all` counts everything on it; `items` is
+  // What is on a day, in its order. `all` counts everything on it; `items` is
   // what the Show filter lets through.
-  function plansFor(day, dayIndex) {
-    const items = [];
+  function plansFor(day) {
+    const items = [], flights = flightsForDay(day.id);
     let all = 0;
-    const slots = state.placed[day.id] || {};
-    for (let s = 0; s < TOTAL_SLOTS; s++) {
-      const entry = slots[s];
-      const act = entry && entry.isStart ? getAct(entry.actId) : null;
-      if (!act) continue;
+    dayLine(day.id).forEach(x => {
       all++;
-      const who = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || (state.people[0] || {}).id];
-      if (ui.visibleIds && !who.some(id => ui.visibleIds.has(id))) continue;
-      items.push({
-        at: H_START * 60 + s * 30, time: slotToTime(s), name: getEffective(entry, act).name,
-        done: isEventDone(entry), look: categoryStyle(entry.meal ? 'food' : act.type),
-      });
-    }
-    const iso = dayIso(dayIndex);
-    all += ((_fullRecord && Array.isArray(_fullRecord.flights) && _fullRecord.flights) || []).filter(f => f && iso && f.date === iso).length;
-    flightsForDay(day.id).forEach(({ f }) => {
-      const t = flightClock(f.dep), at = flightMinutes(f.dep);
-      items.push({ at: at == null ? -1 : at, time: t ? `${t.h} ${t.ap}` : '', name: flightTitle(f).replace(/^Flight /, ''), flight: true, done: false, look: categoryStyle('travel') });
+      if (x.flight) {
+        if (!flights.some(y => y.f === x.flight)) return;
+        const t = flightClock(x.flight.dep);
+        items.push({ time: t ? `${t.h} ${t.ap}` : '', name: flightTitle(x.flight).replace(/^Flight /, ''), flight: true, done: false, look: categoryStyle('travel') });
+        return;
+      }
+      const { entry, act } = x, who = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || (state.people[0] || {}).id];
+      if (ui.visibleIds && !who.some(id => ui.visibleIds.has(id))) return;
+      items.push({ time: x.timed ? slotToTime(x.at) : '', name: getEffective(entry, act).name, done: isEventDone(entry), look: categoryStyle(entry.meal ? 'food' : act.type) });
     });
-    return { all, items: items.sort((a, b) => a.at - b.at) };
+    return { all, items };
   }
 
   function el(tag, cls, text) {
@@ -121,7 +114,7 @@
 
   function row(day, dayIndex) {
     const t = when(dayIndex);
-    const { all, items } = plansFor(day, dayIndex);
+    const { all, items } = plansFor(day);
     const away = awayOn(dayIndex);
     const open = !all && t !== 'past' && !away;
     const li = el('li', `cv-row is-${t}${open ? ' is-open' : ''}${away ? ' is-away' : ''}`);

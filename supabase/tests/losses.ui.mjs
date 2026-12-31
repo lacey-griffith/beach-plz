@@ -51,18 +51,18 @@ await send(c, Array.from({ length: 16 }, (_, i) => ({ t: 'stop', id: 'f' + i, de
 
 section('An answer that got lost');
 await sync(a); await a.route('**/rpc/apply_changes', async r => { await r.fetch(); await r.abort(); }, { times: 1 });
-await a.evaluate(() => { placeAct('fri5', 4, 'hi-haleiwa'); }); await settle(a, 700); await a.evaluate(() => { const s = BeachStops.read(state.placed).find(x => x.actId === 'hi-haleiwa' && x.day === 'fri5'); moveAct('fri5', s.slot, 'sun7', 8, 'hi-haleiwa', s.span, 'ana', ['ana']); return saveBin(); }); await saved(a); await sync(a);
+await a.evaluate(() => { placeAct('fri5', 4, 'hi-haleiwa'); }); await settle(a, 700); await a.evaluate(() => { const s = BeachStops.read(state.placed).find(x => x.actId === 'hi-haleiwa' && x.day === 'fri5'); moveAct('fri5', s.slot, 'sun7', 8, 'hi-haleiwa'); return saveBin(); }); await saved(a); await sync(a);
 { const s = (await truth()).stops.filter(x => x.act_id === 'hi-haleiwa'); ok(s.length === 1 && s[0].day === '2027-03-07', 'added, answer lost, moved: one stop, where it was moved to', s); ok((await shows(a)).split(' ').filter(x => x.startsWith('hi-haleiwa')).length === 1, 'on the page as well'); }
 await a.route('**/rpc/apply_changes', async r => { await r.fetch(); await r.abort(); }, { times: 1 });
-await a.evaluate(() => { placeAct('fri5', 4, 'hi-waimea'); }); await settle(a, 700); await A.ctx.setOffline(true); await a.evaluate(() => { const s = BeachStops.read(state.placed).find(x => x.actId === 'hi-waimea' && x.day === 'fri5'); if (s) moveAct('fri5', s.slot, 'sun7', 14, 'hi-waimea', s.span, 'ana', ['ana']); }); await settle(a, 500); await A.ctx.setOffline(false); await a.waitForTimeout(1200); await a.reload(); await ready(a); await settle(a, 900); await saved(a);
+await a.evaluate(() => { placeAct('fri5', 4, 'hi-waimea'); }); await settle(a, 700); await A.ctx.setOffline(true); await a.evaluate(() => { const s = BeachStops.read(state.placed).find(x => x.actId === 'hi-waimea' && x.day === 'fri5'); if (s) moveAct('fri5', s.slot, 'sun7', 14, 'hi-waimea'); }); await settle(a, 500); await A.ctx.setOffline(false); await a.waitForTimeout(1200); await a.reload(); await ready(a); await settle(a, 900); await saved(a);
 { const s = (await truth()).stops.filter(x => x.act_id === 'hi-waimea'); ok(s.length === 1 && s[0].day === '2027-03-07', 'and the same when the page was closed in between', s); }
 
 section('Taking everything off');
 await sync(a); await sync(c);
-await A.ctx.setOffline(true); await a.evaluate(() => { BeachStops.read(state.placed).forEach(s => removeAct(s.day, s.slot, s.span, s.actId)); }); await settle(a, 400); await A.ctx.setOffline(false); await a.waitForTimeout(1200); await a.evaluate(() => saveBin()); await saved(a);
+await A.ctx.setOffline(true); await a.evaluate(() => { BeachStops.read(state.placed).forEach(s => removeAct(s.day, s.slot, s.span, s.actId)); Object.entries(state.anytime).forEach(([id, e]) => removeAct(e.day, id, e.span, e.actId)); }); await settle(a, 400); await A.ctx.setOffline(false); await a.waitForTimeout(1200); await a.evaluate(() => saveBin()); await saved(a);
 { const s = (await truth()).stops; ok(!s.length, 'every stop removed with no signal is removed', s.map(x => x.act_id)); }
 await sync(c); await c.evaluate(() => { state.dayNotes.mon1 = 'still here'; return saveBin(); }); await saved(c);
-ok(!(await truth()).stops.length && !(await shows(c)), 'and another open phone neither keeps nor revives them', await shows(c));
+ok(!(await truth()).stops.length && !(await shows(c)) && !(await c.evaluate(() => Object.keys(state.anytime).length)), 'and another open phone neither keeps nor revives them', await shows(c));
 
 section('One bad value');
 await sync(a); await a.evaluate(() => { state.customActs.push({ id: 'custom-long', name: 'Long link', e: '', type: 'custom', dur: 2, cost: 12, cl: [], n: 'Keep me', url: 'https://example.com/' + 'x'.repeat(2500), isCustom: true }); return saveBin(); }); await saved(a);
