@@ -17,6 +17,9 @@ w('trip-test-2027.json', {
     days: days.map((id, i) => ({ id, name: 'x', date: 'y', label: String(i) })) },
   placed,
   customActs: [{ id: 'custom-100', e: '', name: 'Pier walk', type: 'custom', dur: 2, cost: 3.5, cl: ['tue'], n: 'Custom activity', createdBy: 'ben', isCustom: true, addr: '2 Example Way', url: 'https://example.com/a?b=c&d=e', lat: 21.1, lng: -157.2 }, { id: 'custom-101', e: '🎣', name: 'Fishing <3', type: 'custom', dur: 4, cost: 0, cl: [], n: '', createdBy: 'ana', isCustom: true }],
+  // Stops with no time: one plain, one with edits that lost its time, one whose idea is gone.
+  anytime: { 'any-1': { day: 'fri5', pos: 570, actId: 'hi-checkout', span: 3, who: 'ana', attendees: ['ana', 'cora'] },
+    'any-2': { day: 'fri5', pos: 600, actId: 'custom-101', span: 2, who: 'ben', attendees: ['ben'], meal: 'lunch', done: true, override: { name: 'Shave ice' }, was: { day: 'fri5', slot: 8 } } },
   hiddenBase: ['hi-pcc'], enrichment: { 'custom-100': { menuUrl: null, hours: ['Mo-Fr 9-5'], tips: [{ label: 'Parking', snippet: '…free' }], driveMinutes: 12, fetchedAt: 1 } },
   ratings: { 'hi-luau': { checked: '2026-12-28', sites: [{ site: 'Example', score: 4.5, outOf: 5, count: 120 }] } },
   starred: { 'hi-luau': { ana: true, ben: true }, 'custom-101': { ben: true }, 'hi-pcc': {} },

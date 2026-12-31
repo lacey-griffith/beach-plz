@@ -228,6 +228,38 @@
    "isCustom": true
   }
  ],
+ "anytime": {
+  "any-1": {
+   "day": "fri5",
+   "pos": 570,
+   "actId": "hi-checkout",
+   "span": 3,
+   "who": "ana",
+   "attendees": [
+    "ana",
+    "cora"
+   ]
+  },
+  "any-2": {
+   "day": "fri5",
+   "pos": 600,
+   "actId": "custom-101",
+   "span": 2,
+   "who": "ben",
+   "attendees": [
+    "ben"
+   ],
+   "meal": "lunch",
+   "done": true,
+   "override": {
+    "name": "Shave ice"
+   },
+   "was": {
+    "day": "fri5",
+    "slot": 8
+   }
+  }
+ },
  "hiddenBase": [
   "hi-pcc"
  ],

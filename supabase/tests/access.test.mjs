@@ -248,4 +248,25 @@ section('What the deep review found');
   const all = await Promise.all(jobs); ok(all.every(r => r.ok || (Array.isArray(r) && r[0].ok)), 'people changes and plan changes at once all go through');
 }
 
+section('Stops with no time');
+{
+  const W = await crewTrip(), add = (id, set) => ({ t: 'stop', id, set: { day: '2027-03-02', length_min: 60, act_id: id, title: id, ...set } });
+  const row = id => sql(`select coalesce(start_min::text, 'none') || ' ' || coalesce(pos::text, 'none') from public.stops where trip_id='${W.id}' and id='${id}'`);
+  let r = await apply(W.ben, W.id, [add('first', { pos: 570 }), add('dinner', { start_min: 1140 }), add('second', { pos: 600.5 })]);
+  ok(r.every(x => x.ok) && row('first') === 'none 570' && row('dinner') === '1140 none' && row('second') === 'none 600.5', 'saved with a place and no time', [r, row('first')]);
+  r = await apply(W.ben, W.id, [add('lost', {})]);
+  ok(!r[0].ok && row('lost') === '', 'a stop with neither is refused: it would be nowhere', r);
+  r = await apply(W.ben, W.id, [add('far', { pos: 1e9 }), add('odd', { pos: 'x' })]);
+  ok(r.every(x => !x.ok), 'and so is a place that is not one', r);
+  r = await apply(W.ben, W.id, [{ t: 'stop', id: 'dinner', set: { start_min: null, pos: 700 } }, { t: 'stop', id: 'first', set: { start_min: 540, pos: null } }]);
+  ok(r.every(x => x.ok) && row('dinner') === 'none 700' && row('first') === '540 none', 'a time comes off, and goes on', r);
+  r = await apply(W.ben, W.id, [{ t: 'stop', id: 'dinner', set: { pos: null } }]);
+  ok(!r[0].ok && row('dinner') === 'none 700', 'but not both at once', r);
+  const snap = (await rpc(W.cora, 'trip_snapshot', { p_trip: W.id })).data.stops.find(x => x.id === 'dinner');
+  ok(snap && snap.start_min === null && snap.pos === 700, 'and everyone on the trip is told both', snap);
+  ok(!(await apply(W.cora, W.id, [{ t: 'stop', id: 'dinner', set: { pos: 1 } }]))[0].ok, 'Read Only cannot reorder a day');
+  const g = (await rpc(W.ana, 'create_guest_link', { p_trip: W.id })).data, v = (await rpc(null, 'guest_view', { p_token: g.token })).data;
+  ok(v.stops.map(x => x.name).join() === 'first,second,dinner', 'a guest gets the day in its order', v.stops);
+}
+
 done();

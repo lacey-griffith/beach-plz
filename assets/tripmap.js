@@ -1026,7 +1026,7 @@
       b.append(el('b', '', d.name), el('span', '', d.date));
       b.dataset.act = `day-${d.id}`;
       b.setAttribute('aria-pressed', String(d.id === adding.day));
-      b.addEventListener('click', () => { adding = { id: it.id, day: d.id }; drawList(); showDay(); });
+      b.addEventListener('click', () => { adding = { id: it.id, day: d.id, times: adding.times }; drawList(); showDay(); });
       days.appendChild(b);
     });
     box.appendChild(days);
@@ -1043,11 +1043,21 @@
     put.dataset.act = 'put-on';
     put.addEventListener('click', () => addAt(it.id, adding.day, null));
     acts.appendChild(put);
+    const room = plan.times.some(t => t.free);
+    if (room && !adding.times) {
+      const when = el('button', '', 'Pick a time');
+      when.dataset.act = 'times';
+      when.addEventListener('click', () => { adding.times = true; drawList(); showDay(); focusAct('times-on'); });
+      acts.appendChild(when);
+    }
     box.appendChild(acts);
     const who = plan.going.length ? `Going: ${plan.going.join(', ')}. You can change that once it's on the day.` : '';
     if (who) box.appendChild(el('p', 'tmap-hint', who));
-    if (!plan.times.some(t => t.free)) return box;
-    box.appendChild(el('h4', '', `Booked for a time? Pick it. It takes about ${it.takes}`));
+    if (!room || !adding.times) return box;
+    const pick = el('h4', '', `Pick a start time. It takes about ${it.takes}`);
+    pick.dataset.act = 'times-on';
+    pick.tabIndex = -1;
+    box.appendChild(pick);
     const grid = el('div', 'tmap-times');
     plan.times.forEach(t => {
       const b = el('button', '', t.label);

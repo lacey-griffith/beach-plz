@@ -30,6 +30,7 @@ jobs:
       # The merge that stops one person's save undoing another's. Plain node,
       # nothing to install.
       - run: node tools/merge3.test.mjs
+      - run: node tools/stops.test.mjs
       # Accounts: the trip as rows, and back.
       - run: node tools/beach-data.test.mjs
       # A day's order, for stops with and without a time.
