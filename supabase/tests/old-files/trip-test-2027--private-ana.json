@@ -1,0 +1,30 @@
+{
+ "items": [
+  {
+   "id": "v1",
+   "html": "Gift",
+   "checked": false
+  }
+ ],
+ "souvenirs": [
+  {
+   "id": "s1",
+   "html": "Shell &amp; sand",
+   "checked": true
+  }
+ ],
+ "packing": [
+  {
+   "id": "p1",
+   "section": "Clothes",
+   "html": "Swimsuits <span class=\"note\">(2)</span>",
+   "checked": false
+  },
+  {
+   "id": "p2",
+   "section": null,
+   "html": "Loose",
+   "checked": true
+  }
+ ]
+}

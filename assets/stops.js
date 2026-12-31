@@ -50,6 +50,7 @@
       const t = to.find(x => !used.has(x) && x.actId === f.actId && same(f, x));
       if (t) { found.set(f, t); used.add(t); }
     });
+    pass((f, x) => !!f.data.sid && f.data.sid === x.data.sid);   // with accounts on, a stop has an id
     pass((f, x) => f.day === x.day && f.slot === x.slot);
     pass((f, x) => f.day === x.day);
     pass(() => true);
@@ -100,7 +101,7 @@
     const mineNew = pm.fresh.slice();
     pt.fresh.forEach(tx => {
       // The same stop added at the same time on both: one stop, not two.
-      const i = mineNew.findIndex(mx => mx.actId === tx.actId && sameTime(mx, tx));
+      const i = mineNew.findIndex(mx => mx.actId === tx.actId && ((!!mx.data.sid && mx.data.sid === tx.data.sid) || sameTime(mx, tx)));
       if (i === -1) { stops.push({ stop: tx, was: tx }); return; }
       const mx = mineNew.splice(i, 1)[0];
       stops.push({ stop: mergeOne({ ...tx, data: {} }, mx, tx), was: tx });

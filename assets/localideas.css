@@ -1,17 +1,17 @@
 /* The line above the ideas that says where a new trip's local spots came from,
    and asks which town when the trip's destination is too big to look around in. */
-.local-strip { margin: 0 0 10px; padding: 8px 12px 4px; border-radius: 14px; border: 1.5px solid var(--sand-d); background: rgba(255,253,247,.92); color: #1c3a38; font-size: 14px; line-height: 1.4; }
+.local-strip { margin: 0 0 10px; padding: 8px 12px 4px; border-radius: 14px; border: 1.5px solid var(--sand-d); background: var(--card); color: var(--text); font-size: 14px; line-height: 1.4; }
 .local-strip b { font-weight: 800; }
 .local-strip p { margin: 0; }
 .local-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 .local-row a, .local-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 700; color: var(--ocean-d); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.local-row a { margin-left: auto; font-weight: 600; color: #4a5d58; }
+.local-row a { margin-left: auto; font-weight: 600; color: var(--muted); }
 .local-ask { display: flex; gap: 8px; margin: 8px 0; }
-.local-ask input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--sand-d); background: #fff; color: #1c3a38; font-family: inherit; font-size: 16px; }
+.local-ask input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--input-glass); color: var(--text); font-family: inherit; font-size: 16px; }
 .local-ask button, .local-go { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--ocean); color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .local-go { margin: 8px 0; }
-.local-tip { margin: 6px 0 !important; font-size: 13px; color: #4a5d58; }
-.local-strip button:focus-visible, .local-strip a:focus-visible, .local-strip input:focus-visible { outline: 3px solid var(--ocean); outline-offset: 2px; }
+.local-tip { margin: 6px 0 !important; font-size: 13px; color: var(--muted); }
+.local-strip button:focus-visible, .local-strip a:focus-visible, .local-strip input:focus-visible { outline: 3px solid var(--line); outline-offset: 2px; }
 .edit-field .local-tip { margin-bottom: 10px !important; }
 .pk { background: var(--mint-l); color: var(--ocean-d); }
 @media (min-width: 768px) { .local-row a { margin-left: 0; } }

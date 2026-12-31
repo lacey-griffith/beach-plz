@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>My trips · Beach Please</title>
+<link rel="stylesheet" href="assets/accounts.css">
+<script>window.BEACH_OPEN_PAGE = true;</script>
+<script src="assets/merge3.js"></script>
+<script src="assets/tripkeys.js"></script>
+<script src="assets/accounts-config.js"></script>
+<script src="assets/beach-data.js"></script>
+<script src="assets/beach-accounts.js"></script>
+</head>
+<body>
+<main class="wrap">
+  <div class="top"><div class="wave" aria-hidden="true">🌊</div><h1>My trips</h1></div>
+  <div id="list"><div class="card"><div class="spin" role="status" aria-label="Loading"></div></div></div>
+  <div class="row"><button type="button" id="newBtn" class="plain" hidden>＋ New trip</button><a class="btn plain" id="acct" href="account.html" hidden>My account</a></div>
+  <div class="card" id="newCard" style="margin-top:18px" hidden></div>
+  <div class="card" id="admin" style="margin-top:18px" hidden></div>
+</main>
+<script>
+'use strict';
+// Every trip you can open, past and coming up; and, for whoever runs a trip,
+// the people on it and their links.
+const A = window.BeachAccounts, D = window.BeachData, list = document.getElementById('list');
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  Object.entries(props || {}).forEach(([k, v]) => { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); });
+  kids.flat().forEach(k => { if (k !== null && k !== undefined) e.append(k); });
+  return e;
+}
+const ROLE = { system_admin: 'System Admin', trip_admin: 'Trip Admin', crew: 'Crew', read_only: 'Read Only' };
+const runs = t => t.role === 'system_admin' || t.role === 'trip_admin';
+const say = (e, t, good) => { e.textContent = t || ''; e.className = 'say ' + (good ? 'good' : 'bad'); };
+const dates = t => { const f = (d, y) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', Object.assign({ month: 'short', day: 'numeric' }, y ? { year: 'numeric' } : {})); return `${f(t.start_date)} to ${f(t.end_date, true)}`; };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const dot = p => el('span', { class: 'dot', 'aria-hidden': 'true', style: `background:${/^#[0-9a-f]{3,6}$/i.test(p.color || '') ? p.color : '#9FD5CE'}` }, (p.name || '?')[0].toUpperCase());
+const here = f => location.origin + location.pathname.replace(/[^/]*$/, f);
+let TRIPS = [], ME = null;
+
+// ── The hub ─────────────────────────────────────────────────────────────────
+function tripCard(t) {
+  const panel = el('div', { hidden: true });
+  const people = runs(t) ? el('button', { type: 'button', class: 'plain', 'aria-expanded': 'false', onclick: async e => { panel.hidden = !panel.hidden; e.currentTarget.setAttribute('aria-expanded', String(!panel.hidden)); if (!panel.hidden) await crew(t, panel); } }, 'People and invites') : null;
+  if (people) people.dataset.people = t.slug;
+  return el('section', { class: 'card trip' },
+    el('div', { class: 'trip-h' }, el('span', { class: 'em', 'aria-hidden': 'true' }, t.emoji || '🌊'), el('div', { style: 'flex:1;min-width:0' },
+      el('h2', { class: 'trip-n' }, t.name), el('div', { class: 'quiet' }, dates(t)), t.location ? el('div', { class: 'quiet' }, t.location) : null)),
+    el('p', { class: 'quiet', style: 'margin:10px 0 0' }, el('span', { class: 'tag' }, ROLE[t.role] || t.role), ' ', t.crew.length > 6 ? `${t.crew.slice(0, 5).map(c => c.name).join(', ')} and ${t.crew.length - 5} more` : t.crew.map(c => c.name).join(', ')),
+    el('div', { class: 'row' }, el('button', { type: 'button', onclick: () => A.openTrip(t.slug) }, 'Open'), people), panel);
+}
+function paint() {
+  const now = today(), on = TRIPS.filter(t => t.start_date <= now && t.end_date >= now), next = TRIPS.filter(t => t.start_date > now).sort((a, b) => (a.start_date < b.start_date ? -1 : 1)), past = TRIPS.filter(t => t.end_date < now);
+  const part = (h, arr) => (arr.length ? [el('h3', {}, h), ...arr.map(tripCard)] : []);
+  list.replaceChildren(...part('Happening now', on), ...part('Coming up', next), ...part('Past', past));
+  if (!TRIPS.length) list.replaceChildren(el('div', { class: 'card' }, el('p', {}, 'No trips yet. Start one below, or open an invite link someone sends you.')));
+}
+
+// ── People and their links ──────────────────────────────────────────────────
+function linkBox(url, message) {
+  const input = el('input', { readOnly: true, value: url, 'aria-label': 'Link', onclick: e => e.target.select() }), out = el('p', { class: 'say', role: 'status' });
+  const copy = async () => { try { await navigator.clipboard.writeText(url); say(out, 'Copied. Paste it in a text.', true); } catch (e) { input.focus(); input.select(); say(out, 'Press and hold the link to copy it.'); } };
+  return el('div', { class: 'link' }, input, el('div', { class: 'row', style: 'margin-top:0' },
+    navigator.share ? el('button', { type: 'button', onclick: () => navigator.share({ text: `${message}\n${url}` }).catch(() => {}) }, 'Send it') : null,
+    el('button', { type: 'button', class: navigator.share ? 'plain' : '', onclick: copy }, 'Copy')), out);
+}
+async function crew(t, panel) {
+  panel.replaceChildren(el('div', { class: 'spin', role: 'status', 'aria-label': 'Loading' }));
+  let snap; try { snap = await A.rpc('trip_snapshot', { p_trip: t.id }); } catch (e) { panel.replaceChildren(el('p', { class: 'say bad' }, A.words(e))); return; }
+  const out = el('p', { class: 'say', role: 'status' }), again = () => crew(t, panel);
+  const act = async (fn, ok) => { say(out, ''); try { await fn(); if (ok) await again(); } catch (e) { say(out, A.words(e)); } };
+  const rows = snap.members.map(m => {
+    const me = m.key === snap.me, spot = el('div', {});
+    const role = el('select', { 'aria-label': `What ${m.name} can do`, onchange: e => act(() => A.rpc('save_member', { p_trip: t.id, p_key: m.key, p_set: { role: e.target.value } }), true).then(() => { e.target.value = m.role; }) },
+      ['trip_admin', 'crew', 'read_only'].map(r => el('option', { value: r, selected: r === m.role }, ROLE[r])));
+    const link = async () => { const i = await A.rpc('create_invite', { p_trip: t.id, p_key: m.key });
+      spot.replaceChildren(el('p', { class: 'hint', style: 'margin-top:10px' }, `Only for ${m.name}. It works once, for 14 days.`), linkBox(`${here('account.html')}#invite=${i.token}`, `Hi ${m.name}! Here's your link to ${t.name} on Beach Please. Tap it, then pick an email and a password.`)); };
+    return el('div', { class: 'person' }, el('div', { class: 'person-h' }, dot(m), el('div', {}, el('div', { class: 'n' }, m.name + (me ? ' (you)' : '')), el('div', { class: 's' }, m.joined ? 'Joined' : 'Hasn’t joined yet')),
+      m.joined ? null : el('button', { type: 'button', onclick: () => act(link) }, 'Get link')), spot,
+      el('details', {}, el('summary', {}, `${ROLE[m.role]}: change`), role, me ? null : el('div', { class: 'row' },
+        m.joined ? el('button', { type: 'button', class: 'plain', onclick: () => { if (confirm(`Free ${m.name}'s place, so someone else can take it? Whoever is using it now is taken off the trip. Their private lists stay theirs.`)) act(() => A.rpc('release_seat', { p_trip: t.id, p_key: m.key }), true); } }, 'Wrong person joined') : null,
+        el('button', { type: 'button', class: 'danger', onclick: () => { if (confirm(`Take ${m.name} off ${t.name}? Their plans stay on the calendar.`)) act(() => A.rpc('save_member', { p_trip: t.id, p_key: m.key, p_set: { removed: true } }), true); } }, `Take ${m.name} off`))));
+  });
+  const name = el('input', { id: `add-${t.slug}`, maxLength: 60, autocomplete: 'off' });
+  const add = el('form', { onsubmit: e => { e.preventDefault(); const n = name.value.trim(); if (!n) return;
+    let key = n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '') || 'guest'; const base = key; for (let i = 2; snap.members.some(m => m.key === key); i++) key = `${base}-${i}`;
+    if (snap.members.some(m => m.name.toLowerCase() === n.toLowerCase())) return say(out, `${n} is already on this trip.`);
+    act(() => A.rpc('save_member', { p_trip: t.id, p_key: key, p_set: { name: n } }), true); } },
+    el('label', { htmlFor: name.id }, 'Add someone'), el('div', { class: 'row', style: 'margin-top:0' }, name, el('button', { type: 'submit', class: 'plain' }, 'Add')));
+
+  const gspot = el('div', {}), who = el('select', { 'aria-label': 'What people with this link can do' }, el('option', { value: 'crew' }, 'They can edit plans (Crew)'), el('option', { value: 'read_only' }, 'They can only look (Read Only)'));
+  const group = el('details', {}, el('summary', {}, 'One link for several people'), el('p', { class: 'hint' }, 'Each person types their own name. Personal links are easier for someone already on the list.'), who,
+    el('button', { type: 'button', class: 'plain wide', onclick: () => act(async () => { const i = await A.rpc('create_invite', { p_trip: t.id, p_role: who.value }); gspot.replaceChildren(linkBox(`${here('account.html')}#invite=${i.token}`, `Join ${t.name} on Beach Please:`)); await links(); }) }, 'Make the link'), gspot);
+
+  const vspot = el('div', {}), addr = el('input', { type: 'checkbox' }), codes = el('input', { type: 'checkbox', onchange: () => { if (codes.checked) addr.checked = true; } });
+  const guest = el('details', {}, el('summary', {}, 'Share the plan with someone not on the trip'), el('p', { class: 'hint' }, 'They see the days and stops, with no sign-in. It stops working after 30 days.'),
+    el('label', { class: 'show' }, addr, 'Show the address'), el('label', { class: 'show' }, codes, 'Show the door code and WiFi'),
+    el('button', { type: 'button', class: 'plain wide', onclick: () => act(async () => { const g = await A.rpc('create_guest_link', { p_trip: t.id, p_address: addr.checked, p_codes: codes.checked }); vspot.replaceChildren(linkBox(`${here('plan.html')}#g=${g.token}`, `Our plan for ${t.name}:`)); await links(); }) }, 'Make the link'), vspot);
+
+  const live = el('div', {});
+  async function links() {
+    const [inv, gst] = await Promise.all([A.rpc('list_invites', { p_trip: t.id }), A.rpc('list_guest_links', { p_trip: t.id })]);
+    const until = d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const line = (what, off) => el('div', { class: 'person' }, el('div', { class: 'person-h' }, el('div', { class: 's' }, what), el('button', { type: 'button', class: 'text', onclick: () => act(async () => { await off(); await links(); }) }, 'Turn off')));
+    const all = [...inv.filter(i => !i.key || !i.uses).map(i => line(`${i.key ? (snap.members.find(m => m.key === i.key) || { name: i.key }).name + '’s link' : `Group link, ${ROLE[i.role]}, used ${i.uses} time${i.uses === 1 ? '' : 's'}`}, until ${until(i.expires_at)}`, () => A.rpc('revoke_invite', { p_trip: t.id, p_id: i.id }))),
+      ...gst.map(g => line(`Plan link${g.codes ? ' with door code' : g.address ? ' with address' : ''}, until ${until(g.expires_at)}`, () => A.rpc('revoke_guest_link', { p_trip: t.id, p_id: g.id })))];
+    live.replaceChildren(...(all.length ? [el('details', {}, el('summary', {}, `Links that work now: ${all.length}`), ...all)] : []));
+  }
+  panel.replaceChildren(el('h3', {}, 'People'), ...rows, add, out, group, guest, live);
+  links().catch(() => {});
+}
+
+// ── A new trip ──────────────────────────────────────────────────────────────
+function newTrip() {
+  const c = document.getElementById('newCard'); c.hidden = !c.hidden; if (c.hidden) return;
+  const f = (id, label, props) => [el('label', { htmlFor: id }, label), el('input', Object.assign({ id, name: id }, props))], out = el('p', { class: 'say', role: 'status' }), b = el('button', { type: 'submit', class: 'wide' }, 'Start the trip');
+  c.replaceChildren(el('h2', {}, 'New trip'), el('form', { onsubmit: async e => {
+    e.preventDefault(); const v = id => document.getElementById(id).value.trim();
+    if (v('nEnd') < v('nStart')) return say(out, 'It can’t end before it starts.');
+    if ((new Date(v('nEnd')) - new Date(v('nStart'))) / 864e5 > 30) return say(out, 'A trip can be up to 31 days.');
+    b.disabled = true; say(out, '');
+    try { const r = await A.rpc('create_trip', { p: { name: v('nName'), start_date: v('nStart'), end_date: v('nEnd'), location: v('nPlace'), crew: v('nCrew').split(',').map(s => s.trim()).filter(Boolean) } }); await A.startIdeas(r.id); await A.refreshTrips(); A.openTrip(r.slug); }
+    catch (x) { say(out, A.words(x)); b.disabled = false; }
+  } }, ...f('nName', 'Name', { required: true, maxLength: 120 }), ...f('nStart', 'First day', { type: 'date', required: true }), ...f('nEnd', 'Last day', { type: 'date', required: true }), ...f('nPlace', 'Which town? Local spots near it are added to your ideas', { maxLength: 200, placeholder: 'e.g. Galveston, TX' }), ...f('nCrew', 'Who’s coming? Names, with commas', {}), b, out));
+  c.scrollIntoView({ block: 'nearest' }); document.getElementById('nName').focus();
+}
+
+// ── Everyone with a sign-in, for System Admin ───────────────────────────────
+async function admin() {
+  const c = document.getElementById('admin'); let all; try { all = await A.rpc('list_accounts'); } catch (e) { return; }
+  c.hidden = false;
+  c.replaceChildren(el('details', {}, el('summary', {}, `Accounts: ${all.length}`), ...all.map(p => { const spot = el('div', {}), out = el('p', { class: 'say', role: 'status' });
+    return el('div', { class: 'person' }, el('div', { class: 'person-h' }, dot(p), el('div', {}, el('div', { class: 'n' }, p.name || p.email), el('div', { class: 's', style: 'overflow-wrap:anywhere' }, p.email), el('div', { class: 's' }, p.trips.map(t => `${t.name} (${ROLE[t.role]})`).join(', ') || 'No trips'))),
+      el('button', { type: 'button', class: 'text', onclick: async () => { say(out, ''); try { const k = await A.rpc('create_reset_link', { p_user: p.id }); spot.replaceChildren(el('p', { class: 'hint' }, `Only send this to ${p.name || p.email}. Whoever opens it can get into their account. It works once, for 2 days.`), linkBox(`${here('account.html')}#reset=${k}`, 'Here\'s your link to choose a new password on Beach Please:')); } catch (e) { say(out, A.words(e)); } } }, 'New password link'), spot, out); })));
+}
+
+(async () => {
+  if (!A.active) { location.replace('index.html'); return; }
+  try { TRIPS = await A.refreshTrips(); ME = await A.rpc('my_account'); }
+  catch (e) {
+    if (e instanceof A.Refused) { location.replace('account.html?next=trips.html'); return; }
+    TRIPS = A.trips(); if (!TRIPS.length) { list.replaceChildren(el('div', { class: 'card' }, el('p', {}, A.words(e)), el('button', { type: 'button', class: 'wide', onclick: () => location.reload() }, 'Try again'))); return; }
+  }
+  paint();
+  document.getElementById('newBtn').hidden = document.getElementById('acct').hidden = false;
+  document.getElementById('newBtn').addEventListener('click', newTrip);
+  if (location.hash === '#people') { const t = TRIPS.find(x => D.tripId(x) === localStorage.getItem('beachplz_activeTrip')), b = t && document.querySelector(`[data-people="${CSS.escape(t.slug)}"]`); if (b) { b.click(); b.scrollIntoView({ block: 'start' }); } }
+  if (ME && ME.system_admin) admin();
+})();
+</script>
+</body>
+</html>
