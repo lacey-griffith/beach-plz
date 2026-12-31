@@ -32,6 +32,8 @@ jobs:
       - run: node tools/merge3.test.mjs
       # Accounts: the trip as rows, and back.
       - run: node tools/beach-data.test.mjs
+      # The map's day view: the drive between stops, and a shorter order.
+      - run: node tools/dayroute.test.mjs
 
   pages:
     name: Page assets
