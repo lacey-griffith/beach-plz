@@ -1,7 +1,7 @@
 /* The map of ideas and events (assets/tripmap.js). Colours come from the
    trip's theme. Planned is a filled teardrop, an idea is a white circle: told
    apart by shape as well as colour. The number is the one in the list. */
-.map-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid var(--ocean); background: var(--btn-white); color: var(--ocean-d); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.map-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid var(--line); background: var(--btn-white); color: var(--ocean-d); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .map-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ideas-below-hdr .map-btn { margin-left: auto; align-self: center; }
 .ideas-side-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
@@ -10,7 +10,7 @@
 html.tmap-on, html.tmap-on body { overflow: hidden; }
 .tmap { position: fixed; inset: 0; z-index: 1500; flex-direction: column; background: var(--white); color: var(--text); font-family: var(--font-body), system-ui, sans-serif; }
 .tmap button, .tmap a { touch-action: manipulation; }
-.tmap :focus-visible, .map-btn:focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
+.tmap :focus-visible, .map-btn:focus-visible { outline: 3px solid var(--ocean-d); outline-offset: 2px; }
 .tmap-bar { display: flex; align-items: center; gap: 10px; padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 0 16px; }
 .tmap-bar h2 { font-family: var(--font-heading); font-size: 22px; color: var(--text); }
 .tmap-bar > .tmap-x { margin-left: auto; }
@@ -18,15 +18,15 @@ html.tmap-on, html.tmap-on body { overflow: hidden; }
 .tmap-x.small { background: none; }
 /* A star of your own on an idea: pink, unlike the gold star of a review score. */
 .tmap-star { display: flex; align-items: center; justify-content: center; margin-left: auto; }
-.tmap-star[aria-pressed="true"] { background: #f8e6ec; color: #964261; }
+.tmap-star[aria-pressed="true"] { background: var(--berry-bg); color: var(--berry-d); }
 .tmap-starred { font-size: 13px; font-weight: 700; color: var(--text); }
 p.tmap-starred { margin-top: 5px; font-size: 14px; }
 
 .tmap-pick { display: flex; gap: 6px; padding: 8px 12px 10px; }
 .tmap-tab { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 6px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; white-space: nowrap; }
-.tmap-tab[aria-pressed="true"] { border-color: var(--ocean); background: var(--mint-l); }
+.tmap-tab[aria-pressed="true"] { border-color: var(--line); background: var(--mint-l); }
 .tmap-tab i { display: none; width: 14px; height: 14px; flex: none; }
-.tmap-tab.planned i { display: block; background: var(--ocean); border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+.tmap-tab.planned i { display: block; background: var(--ocean); box-shadow: 0 0 0 1.5px #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
 .tmap-tab.ideas i { display: block; background: #fff; border: 3px solid var(--coral); border-radius: 50%; }
 
 .tmap-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; --cover: 0px; }
@@ -86,10 +86,10 @@ p.tmap-starred { margin-top: 5px; font-size: 14px; }
 .tmap-card { padding: 0 16px 12px; }
 .tmap-when { font-size: 14px; font-weight: 700; color: var(--text); }
 .tmap-acts { display: flex; gap: 8px; margin-top: 10px; }
-.tmap-acts > * { flex: 1; min-height: 46px; display: flex; align-items: center; justify-content: center; border-radius: 14px; border: 1.5px solid var(--ocean); background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; text-decoration: none; cursor: pointer; }
+.tmap-acts > * { flex: 1; min-height: 46px; display: flex; align-items: center; justify-content: center; border-radius: 14px; border: 1.5px solid var(--line); background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; text-decoration: none; cursor: pointer; }
 .tmap-acts > .main { background: var(--ocean); color: #fff; }
 .tmap-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 5px; font-size: 14px; color: var(--text); }
-.tmap-stars i { margin-right: 3px; color: #b26a00; font-style: normal; }
+.tmap-stars i { margin-right: 3px; color: var(--amber-d); font-style: normal; }
 .tmap-info { margin-top: 6px; font-size: 14px; line-height: 1.4; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
 .tmap-addr { margin-top: 10px; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
 /* Putting an idea on a day: a row of days, then that day's start times. */
@@ -102,7 +102,7 @@ p.tmap-starred { margin-top: 5px; font-size: 14px; }
 .tmap-add h4 { padding: 14px 0 8px; }
 .tmap-stop { margin-top: 14px; }
 .tmap-times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
-.tmap-times button { min-height: 44px; padding: 0 2px; border: 1.5px solid var(--ocean); border-radius: 12px; background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.tmap-times button { min-height: 44px; padding: 0 2px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .tmap-times :disabled { border-color: var(--border); background: none; color: var(--muted); font-weight: 600; text-decoration: line-through; cursor: default; }
 .tmap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 7px 16px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; }
 button.tmap-row { cursor: pointer; }
