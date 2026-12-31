@@ -67,13 +67,14 @@ const KNOWN = { ocean: {
     '--blue-d on --surface': 1.99, '--blue-d on --surface-strong': 4, '--blue-d on --card-glass-grad': 3.55, '--blue-d on --col-body-grad': 1.27,
     '--blue-d on --modal-bg': 2.48, '--slate-d on --surface': 3.27, '--slate-d on --col-body-grad': 1.28, '--slate-d on --modal-bg': 4.06,
     'white on a chip on --ocean': 3.8, 'white on --ocean-l': 4.36, 'white on a chip on --ocean-l': 3.32, '--pop on --ocean-l': 3.77, 'white on a chip on --teal': 3.79,
-    'white on a chip on --teal-hover': 4.47, '--line on --modal-bg': 2.15,
+    'white on a chip on --teal-hover': 4.47, '--hdr-ink on --hdr-bg': 4.36, '--hdr-ink on a chip on --hdr-bg': 3.32, '--line on --modal-bg': 2.15,
   },
 };
 
 const all = { ...base, ...THEMES[DEFAULT].colors };
+const HEADER = ['--hdr-bg', '--hdr-ink'];
 const needed = Object.keys(all).filter(k => !NOT_THEMED.test(k));
-check([...WORDS, ...FILLS, ...SURFACES, ...INSETS, '--line', '--pop'].every(k => k in all), 'the page\'s own :root is missing a colour the note above THEMES names');
+check([...WORDS, ...FILLS, ...SURFACES, ...INSETS, ...HEADER, '--line', '--pop'].every(k => k in all), 'the page\'s own :root is missing a colour the note above THEMES names');
 const seen = {};
 for (const t of Object.values(THEMES)) {
   if (only && t.id !== only) continue;
@@ -103,13 +104,17 @@ for (const t of Object.values(THEMES)) {
     need(`white on a chip on ${f}`, WHITE, on(f).map(b => over([255, 255, 255, .17], b)), 4.5);
     need(`--pop on ${f}`, colours(c['--pop'])[0], on(f), 4.5);
   }
+  // The header may be a theme's own colour with dark words. A chip in it is a touch lighter.
+  const ink = colours(c['--hdr-ink'])[0], hdr = colours(c['--hdr-bg'].replace(/var\((--[\w-]+)\)/g, (_, k) => c[k])).flatMap(x => x[3] === 1 ? [x] : behind.map(b => over(x, b)));
+  check(ink && hdr.length, `${t.id}: --hdr-bg and --hdr-ink need colours`);
+  if (ink && hdr.length) { need('--hdr-ink on --hdr-bg', ink, hdr, 4.5); need('--hdr-ink on a chip on --hdr-bg', ink, hdr.map(b => over([255, 255, 255, .17], b)), 4.5); }
   for (const s of ['--white', '--btn-white', '--sky-l', '--mint-l', '--card', '--modal-bg', '--card-glass-grad']) need(`--line on ${s}`, colours(c['--line'])[0], on(s), 3);
 }
 if (process.argv.includes('--weak')) console.log(JSON.stringify(seen, null, 1));
 
 // ── 3: the styles ────────────────────────────────────────────────
 // White words whose fill is set further up, or by a person's own colour.
-const ON_A_FILL = ['.cd-num', '.cc-col-hdr .dc', '.day-wish', '.toast', '.toast-action', '.toast-e', '.cb-copy', '.st-btn', '.st-grow textarea', '.st-grow textarea::placeholder', '.cc-nav', '.trips-toggle-btn', '.hdr .refresh-btn span', '.ch-close',
+const ON_A_FILL = ['.hdr', '.cd-num', '.cc-col-hdr .dc', '.day-wish', '.toast', '.toast-action', '.toast-e', '.cb-copy', '.st-btn', '.st-grow textarea', '.st-grow textarea::placeholder', '.cc-nav', '.trips-toggle-btn', '.hdr .refresh-btn span', '.ch-close',
   '.pa-avatars .av-dot', '.cc-who .av', '.dm-badge.owner', '.login-opt', '.checklist-col-hdr', '.acct-swatch.on'];
 // The map stays a daylight map in every theme, so what is drawn on it does too.
 const ON_THE_MAP = /^\.(tpin|tmap-mark|tmap-box|tmap-aim|tmap \.leaflet|tmap-tab)/;
