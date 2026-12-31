@@ -5833,8 +5833,10 @@ function mapDay(dayId) {
         held: done || past || (typeof e.keep === 'boolean' ? e.keep : !!eventMeal(dayId, slot, e)) };
     }).sort((a, b) => a.slot - b.slot),
     flights: flightsForDay(dayId, true).map(({ f }) => {
-      const at = flightMinutes(f.dep), c = flightClock(f.dep);
-      return { at, from: f.from, to: f.to, title: flightTitle(f), time: c ? `${c.h}${c.ap.toLowerCase()}` : 'No time yet' };
+      const at = flightMinutes(f.dep), clock = t => { const c = flightClock(t); return c && `${c.h}${c.ap.toLowerCase()}`; };
+      const dep = clock(f.dep), arr = clock(f.arr), from = flightPlaceName(f.from), to = flightPlaceName(f.to);
+      return { at, from: f.from, to: f.to, title: flightTitle(f), time: dep || 'No time yet',
+        lands: `${dep} flight from ${from || '?'}${arr ? `, lands ${arr}${f.nextDay ? ' next day' : ''}` : ''}`, takesOff: `${dep} flight to ${to || '?'}` };
     }),
   };
 }
@@ -5904,6 +5906,7 @@ BeachMap.setup({
   flights: () => (_fullRecord && Array.isArray(_fullRecord.flights) ? _fullRecord.flights : []).filter(f => f && f.date).length,
   directions: it => it.stay
     ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(condoAddressText(it.i) || `${it.lat},${it.lng}`)}`
+    : it.port ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${it.name} (${it.code})`)}`
     : directionsUrl({}, getAct(it.act || it.id) || it),
   // Where the family is staying, once there is an address or a marker.
   stays: () => Array.from({ length: stayCount() }, (_, i) => ({

@@ -51,6 +51,7 @@
   let day = null, today = null;  // its id, and what the planner says is on it
   let every = [];                // the whole trip's items, while the day's are on the map
   let route = null;              // BeachRoute.plan for it
+  let ports = [];                // the airports it starts or ends at
   let trying = false;            // looking at the other order
   let nearby = false, near = []; // ideas close to the day's stops
   let asked = '', asking = 0, busy = false, trouble = false, lined = '', credited = false;
@@ -96,6 +97,7 @@
   const marked = () => stays.filter(x => x.pinned);
   function readDay() {
     today = host.day(day);
+    ports = [];
     if (!today) { day = route = null; trying = false; number(); return; }
     every = items;
     const byAct = new Map(every.map(x => [x.id, x]));
@@ -126,6 +128,7 @@
   // The day's pins take the place of the trip's, numbered in the order driven.
   function listDay() {
     let n = 0;
+    listPorts();
     items = inOrder().filter(s => s.at).map(s => Object.assign({}, s.it, {
       id: s.id, act: s.act, n: ++n, stop: s,
       on: s.it.on.filter(o => o.dayId === day && o.slot === (s.was || s).slot),
@@ -167,6 +170,25 @@
     draw(true);
   }
 
+  // The airports this day's driving starts or ends at, once each. `says` is what
+  // happens there, in the order it happens.
+  function listPorts() {
+    const at = new Map();
+    const put = (p, tag, says) => {
+      if (!p || !p.code) return;
+      if (!at.has(p.code)) at.set(p.code, { id: `port-${p.code}`, port: true, pinned: true, on: [], code: p.code, name: p.name, lat: p.lat, lng: p.lng, tags: [], says: [] });
+      const x = at.get(p.code);
+      x.tags.push(tag);
+      x.says.push(says);
+    };
+    route.parts.forEach((x, i) => {
+      put(x.start, i ? 'Land' : 'Start', x.landed && x.landed.lands);
+      put(x.end, 'Fly out', x.leaves && x.leaves.takesOff);
+    });
+    ports = [...at.values()];
+  }
+  const portName = x => x.tags.join(' and ').replace(/ (Fly|Land)/g, s => s.toLowerCase());
+
   // Asks for what is not on the phone yet: the minutes between the day's stops,
   // then the line for the order on screen. The day is already drawn by then,
   // with rough times, so a slow answer or none leaves something to look at.
@@ -200,8 +222,7 @@
   function drawLines() {
     const L = window.L;
     const list = day && route ? route.parts.flatMap((x, i) => R.runs(x, orders()[i]).map(run => ({ run, road: run.road ? R.drawn(run.ps) : null }))) : [];
-    const ports = day && route ? route.parts.flatMap(x => [x.start, x.end]).filter(x => x && x.code) : [];
-    const sig = JSON.stringify([!!day, list, ports]);
+    const sig = JSON.stringify([!!day, list]);
     if (sig === lined) return;
     lined = sig;
     lines.clearLayers();
@@ -212,10 +233,11 @@
       put(at, 'tline edge', 9);
       put(at, 'tline', 5, x.road ? null : '10 7');
     });
-    ports.forEach(x => L.circleMarker([x.lat, x.lng], { className: 'tline port', radius: 7, weight: 4, interactive: false }).addTo(lines));
   }
-  const byId = id => items.find(x => x.id === id) || stays.find(x => x.id === id);
+  const byId = id => items.find(x => x.id === id) || stays.find(x => x.id === id) || airports().find(x => x.id === id);
   const homes = () => stays.filter(x => x.pinned && x.id !== placing);
+  const airports = () => (day ? ports : []);
+  const always = () => homes().concat(airports());   // on the map whatever else is, and never folded into a bubble
   // From the northernmost pin, always on to the nearest one left, island by island.
   function number() {
     let n = 0;
@@ -378,11 +400,13 @@
   // A planned pin is a filled teardrop, an idea a white circle.
   function pinHtml(it) {
     if (it.stay) return `<span class="tpin stay">${HOUSE}</span>`;
+    if (it.port) return `<span class="tpin port">${PLANE}</span>`;
     const kind = isPlanned(it) ? `planned${it.on.every(o => o.done) ? ' done' : ''}` : 'idea';
     return `<span class="tpin ${kind}"><i>${it.tag || it.n}</i></span>`;
   }
   function pinLabel(it) {
     if (it.stay) return `${it.name}. Where you're staying`;
+    if (it.port) return `${it.name}. ${portName(it)}. ${it.says.join('. ')}`;
     if (it.tag) return `${it.name}. Idea near this day's stops`;
     return `${it.n}. ${it.name}. ${isPlanned(it) ? `Planned, ${it.on.map(whenLine).join('; ')}` : 'Idea, not on a day yet'}`;
   }
@@ -416,8 +440,8 @@
       const c = mid(g), up = g.one && isPlanned(g.one) ? PIN / 2 : 0;
       return { x: c.x - 18, y: c.y - 18 - up, w: 36, h: 36 };
     });
-    groups.filter(g => g.one).sort((a, b) => (b.one.id === picked) - (a.one.id === picked) || (b.one.stay ? 1 : 0) - (a.one.stay ? 1 : 0) || a.one.n - b.one.n).forEach(g => {
-      const lines = twoLines(g.one.name), w = Math.ceil(Math.max(...lines.map(textWidth))) + 12, h = lines.length * 15 + 4;
+    groups.filter(g => g.one).sort((a, b) => (b.one.id === picked) - (a.one.id === picked) || (b.one.stay || b.one.port ? 1 : 0) - (a.one.stay || a.one.port ? 1 : 0) || a.one.n - b.one.n).forEach(g => {
+      const lines = g.one.port ? [portName(g.one), g.one.name] : twoLines(g.one.name), w = Math.ceil(Math.max(...lines.map(textWidth))) + 12, h = lines.length * 15 + 4;
       const c = mid(g), y = c.y - (isPlanned(g.one) ? PIN / 2 : 0);
       const spots = [['right', c.x + 20, y - h / 2], ['left', c.x - 20 - w, y - h / 2], ['under', c.x - w / 2, y + 21]]
         .map(([side, x, top]) => ({ side, x, y: top, w, h }))
@@ -437,12 +461,12 @@
     if (picked && !(byId(picked) || {}).pinned) picked = null;
     if (crowd && !crowd.every(id => pins.some(x => x.id === id))) crowd = null;
     // Redrawing under a finger would drop the tap, so only when something changed.
-    const sig = JSON.stringify([map.getZoom(), show, picked, day, homes(), pins.map(x => [x.id, x.n, x.name, x.lat, x.lng, x.on])]);
+    const sig = JSON.stringify([map.getZoom(), show, picked, day, always(), pins.map(x => [x.id, x.n, x.name, x.lat, x.lng, x.on])]);
     if (force || sig !== drawn) {
       drawn = sig;
       const had = document.activeElement && els.box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
       layer.clearLayers();
-      const groups = group(pins).concat(homes().map(x => ({ pins: [x] })));   // a stay is never folded into a bubble
+      const groups = group(pins).concat(always().map(x => ({ pins: [x] })));
       groups.forEach(g => {
         g.one = g.pins.length === 1 ? g.pins[0] : null;
         g.spot = ['lat', 'lng'].map(k => g.pins.reduce((n, x) => n + x[k], 0) / g.pins.length);
@@ -455,7 +479,7 @@
         const mix = !planned ? 'ideas' : planned === g.pins.length ? 'planned' : 'both';
         const teardrop = one && isPlanned(one);
         const m = L.marker(g.spot, {
-          keyboard: true, riseOnHover: true, zIndexOffset: on ? 1000 : one && one.stay ? 500 : 0,
+          keyboard: true, riseOnHover: true, zIndexOffset: on ? 1000 : one && (one.stay || one.port) ? 500 : 0,
           icon: L.divIcon({
             className: `tpin-wrap${on ? ' on' : ''}`,
             iconSize: [PIN, PIN], iconAnchor: [PIN / 2, teardrop ? PIN : PIN / 2],
@@ -614,6 +638,12 @@
       m.setAttribute('aria-hidden', 'true');
       return m;
     }
+    if (it.port) {
+      const m = el('i', 'tmap-mark port');
+      m.innerHTML = PLANE;
+      m.setAttribute('aria-hidden', 'true');
+      return m;
+    }
     const m = el('i', `tmap-mark ${it.pinned ? (isPlanned(it) ? 'planned' : 'idea') : 'off'}${isPlanned(it) && it.on.every(o => o.done) ? ' done' : ''}`);
     m.appendChild(el('span', '', it.pinned ? String(it.tag || it.n) : ''));
     m.setAttribute('aria-hidden', 'true');
@@ -628,8 +658,20 @@
     b.addEventListener('click', () => (it.pinned ? goTo(it.id) : startPlacing(it.id)));
     return b;
   }
+  function portRow(it, says, tag, far) {
+    const box = el('div', 'tmap-stoprow tmap-port'), b = el('button', 'tmap-row'), words = el('span', 'tmap-words');
+    words.append(el('b', '', it.name), el('span', '', says));
+    b.append(mark(it), words);
+    if (far !== undefined) b.appendChild(el('span', 'tmap-far', miles(far)));
+    b.dataset.row = it.id;
+    b.addEventListener('click', () => goTo(it.id));
+    box.append(b);
+    if (far === undefined) box.append(el('span', 'tmap-tag', tag));
+    return box;
+  }
   function row(it, far) {
     if (it.stay) return stayRow(it, far);
+    if (it.port) return portRow(it, it.says.join('. '), portName(it), far);
     const b = el(it.pinned ? 'button' : 'div', 'tmap-row'), words = el('span', 'tmap-words');
     words.appendChild(el('b', '', it.name));
     words.appendChild(el('span', '', isPlanned(it) ? it.on.map(whenLine).join('; ') : 'Idea'));
@@ -651,7 +693,7 @@
     // The map settles many times a minute; the list is rebuilt only when it would read differently.
     if (adding && (!it || adding.id !== it.id)) adding = null;
     const plan = adding && host.dayPlan(adding.id, adding.day);
-    const sig = JSON.stringify([day && [day, trying, busy, trouble, nearby, near.length, today, route], picked, crowd, adding, plan, full, wide(), leftOpen, show, some.map(x => x.id), near0.map(x => x.id), stays, placing, finding, findNote, spot && map ? map.getZoom() >= CLOSE : 0, items, host.flights()]);
+    const sig = JSON.stringify([day && [day, trying, busy, trouble, nearby, near.length, today, route, ports], picked, crowd, adding, plan, full, wide(), leftOpen, show, some.map(x => x.id), near0.map(x => x.id), stays, placing, finding, findNote, spot && map ? map.getZoom() >= CLOSE : 0, items, host.flights()]);
     if (sig === listed) { place(); return; }
     listed = sig;
     const had = document.activeElement, was = had && els.sheet.contains(had) ? had.dataset.row || had.dataset.act : null;
@@ -692,7 +734,7 @@
       b.addEventListener('click', () => setPos(pos === 'half' ? 'up' : 'half'));
     }
     els.head.append(title);
-    if (it && !it.stay && !adding) els.head.append(starButton(it));
+    if (it && !it.stay && !it.port && !adding) els.head.append(starButton(it));
     els.head.append(b);
 
     els.aim.hidden = !spot;
@@ -700,7 +742,7 @@
     else if (adding) els.body.append(dayCard(it, plan));
     else if (it) {
       els.body.append(card(it));
-      const near = homes().concat(shown()).filter(x => x !== it && x.id !== it.id).map(x => [x, P.metres(it, x)]).filter(x => x[1] < 60000).sort((a, c) => a[1] - c[1]);
+      const near = always().concat(shown()).filter(x => x !== it && x.id !== it.id).map(x => [x, P.metres(it, x)]).filter(x => x[1] < 60000).sort((a, c) => a[1] - c[1]);
       if (near.length) {
         els.body.append(el('h4', '', 'Nearest first, in a straight line'));
         near.forEach(([x, far]) => els.body.append(row(x, far)));
@@ -784,18 +826,27 @@
     const set = new Map(), over = new Map();
     route.parts.forEach((x, i) => {
       const pins = orders()[i].filter(s => s.at);
-      const say = (p, way) => (p ? (p.code ? ` ${way} ${p.code} airport` : ` ${way} where you're staying`) : '');
+      const say = (p, way) => (p && !p.code ? ` ${way} where you're staying` : '');   // an airport has a row of its own
       set.set(pins[0].key, say(x.start, 'from'));
       const last = (trying ? better.legs : route.legs)[i].find(l => !l.to);
       if (last) over.set(orders()[i][orders()[i].length - 1].key, [last, say(x.end, 'to')]);
     });
-    const flights = today.flights.slice();
+    // An airport row says what its flight does, so that flight has no row as well.
+    const at = p => (p && p.code ? ports.find(x => x.code === p.code) : null), first = new Map(), final = new Map(), told = new Set();
+    route.parts.forEach((x, i) => {
+      const order = orders()[i], a = at(x.start), b = at(x.end);
+      if (a) { first.set(order[0].key, portRow(a, x.landed.lands, i ? 'Land' : 'Start')); told.add(x.landed); }
+      if (b) { final.set(order[order.length - 1].key, portRow(b, x.leaves.takesOff, 'Fly out')); told.add(x.leaves); }
+    });
+    const flights = today.flights.filter(f => !told.has(f));
     const fly = until => { while (flights.length && (flights[0].at === null ? -1 : flights[0].at) < until) out.append(flightRow(flights.shift())); };
     stops.forEach(s => {
       fly(today.dayStart + s.slot * 30 + 1);
+      if (first.has(s.key)) out.append(first.get(s.key));
       if (to.has(s.key)) out.append(legRow(to.get(s.key), set.get(s.key)));
       out.append(stopRow(s));
       if (over.has(s.key)) out.append(legRow(...over.get(s.key)));
+      if (final.has(s.key)) out.append(final.get(s.key));
     });
     fly(Infinity);
 
@@ -878,10 +929,11 @@
   function card(it) {
     const box = el('div', 'tmap-card');
     if (it.stay) box.appendChild(el('p', 'tmap-when', 'Where you\'re staying'));
+    else if (it.port) it.says.forEach((t, i) => box.appendChild(el('p', 'tmap-when', `${it.tags[i]}: ${t}`)));
     else if (isPlanned(it)) it.on.forEach(o => box.appendChild(el('p', 'tmap-when', whenLine(o))));
     else box.appendChild(el('p', 'tmap-when', 'Idea, not on a day yet'));
-    if (!it.stay) about(it).forEach(x => box.appendChild(x));
-    const acts = el('div', 'tmap-acts'), idea = !it.stay && !isPlanned(it);
+    if (!it.stay && !it.port) about(it).forEach(x => box.appendChild(x));
+    const acts = el('div', 'tmap-acts'), idea = !it.stay && !it.port && !isPlanned(it);
     if (idea) {
       const add = el('button', 'main', 'Add to a day');
       add.dataset.act = 'add';
@@ -913,7 +965,7 @@
       acts.appendChild(site);
     }
     box.append(acts);
-    if (!it.stay && it.addr) box.appendChild(el('p', 'tmap-addr', it.addr));
+    if (it.addr) box.appendChild(el('p', 'tmap-addr', it.addr));
     return box;
   }
   // What the trip already knows about a place. Nothing is looked up.
@@ -1045,8 +1097,8 @@
     if (!pins.length) return;
     if (pos === 'up' && !wide()) pos = 'half';
     place();
-    pins = pins.concat(homes().filter(h => pins.some(p => P.metres(h, p) < 60000)));
-    map.fitBounds(pins.map(p => [p.lat, p.lng]), { paddingTopLeft: [26, TOP], paddingBottomRight: [26, cover + 30], maxZoom: 15 });
+    pins = pins.concat(always().filter(h => pins.some(p => P.metres(h, p) < (h.port ? 100000 : 60000))));
+    map.fitBounds(pins.map(p => [p.lat, p.lng]), { paddingTopLeft: [26, TOP + (els.by.hidden ? 0 : 40)], paddingBottomRight: [26, cover + 30], maxZoom: 15 });
   }
   function unpick() {
     picked = crowd = adding = null;
@@ -1073,7 +1125,7 @@
     els.body.scrollTop = 0;
     draw(true);
     if (!map) return;
-    const alone = z => { const at = map.project([it.lat, it.lng], z); return shown().concat(homes()).every(x => x.id === id || map.project([x.lat, x.lng], z).distanceTo(at) > APART * 1.3); };
+    const alone = z => { const at = map.project([it.lat, it.lng], z); return shown().concat(always()).every(x => x.id === id || map.project([x.lat, x.lng], z).distanceTo(at) > APART * 1.3); };
     let zoom = map.getZoom();
     while (zoom < 17 && !alone(zoom)) zoom += 0.5;
     if (!alone(zoom)) zoom = map.getZoom();   // the same building: closer does not help

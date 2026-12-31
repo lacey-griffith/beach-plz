@@ -24,8 +24,9 @@
 
   // Public airports, so a day with a flight starts and ends in the right place.
   const AIRPORTS = {
-    HNL: { lat: 21.33270, lng: -157.92050 }, ITO: { lat: 19.71430, lng: -155.03890 }, KOA: { lat: 19.73830, lng: -156.03830 },
-    OGG: { lat: 20.89290, lng: -156.43880 }, LIH: { lat: 21.97830, lng: -159.34290 },
+    HNL: { name: 'Honolulu airport', lat: 21.33270, lng: -157.92050 }, ITO: { name: 'Hilo airport', lat: 19.71430, lng: -155.03890 },
+    KOA: { name: 'Kona airport', lat: 19.73830, lng: -156.03830 }, OGG: { name: 'Kahului airport', lat: 20.89290, lng: -156.43880 },
+    LIH: { name: 'Līhuʻe airport', lat: 21.97830, lng: -159.34290 },
   };
   const airport = code => {
     const k = String(code || '').trim().toUpperCase();
@@ -48,20 +49,21 @@
   // stops:   { key, slot, span, at: {lat, lng, priv} or null, held }
   // flights: { at, until (minutes in the day), from, to }
   // homes:   where the family is staying, when it is marked
-  // Returns [{ stops, start, end, from, to }]: each part is driven on its own,
-  // so there is never a line over the sea.
+  // Returns [{ stops, start, end, landed, leaves }]: each part is driven on its
+  // own, so there is never a line over the sea. `landed` and `leaves` are the
+  // flights at either end of it.
   function parts(stops, flights, homes, dayStart) {
     const min = s => dayStart + s.slot * SLOT;
     const list = stops.slice().sort((a, b) => a.slot - b.slot);
     const cuts = flights.filter(f => typeof f.at === 'number').sort((a, b) => a.at - b.at);
     const out = [];
-    let from = null, flown = false;
+    let from = null, landed = null;
     cuts.concat(null).forEach(f => {
       const mine = [];
       while (list.length && (!f || min(list[0]) < f.at)) mine.push(list.shift());
       const to = f ? airport(f.from) : null;
-      out.push({ stops: mine, start: from, end: to, flown, flying: !!f });
-      flown = true;
+      out.push({ stops: mine, start: from, end: to, landed, leaves: f });
+      landed = f;
       from = f ? airport(f.to) : null;
     });
     return out.filter(p => p.stops.some(s => s.at)).map(p => {
@@ -70,8 +72,8 @@
       // Landing somewhere, or flying out of it, only counts when it is near the stops.
       const near = (x, s) => (x && P.metres(x, s.at) < 200000 ? x : null);
       const first = pinned[0], last = pinned[pinned.length - 1];
-      p.start = p.flown ? near(p.start, first) : home(first);
-      p.end = p.flying ? near(p.end, last) : home(last);
+      p.start = p.landed ? near(p.start, first) : home(first);
+      p.end = p.leaves ? near(p.end, last) : home(last);
       return p;
     });
   }

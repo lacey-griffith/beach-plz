@@ -55,6 +55,8 @@ check('a flight splits the day: no drive over the sea, and nothing crosses it', 
   assert.equal(p.parts.length, 2);
   assert.equal(p.parts[0].end.code, 'HNL');
   assert.equal(p.parts[1].start.code, 'ITO');
+  assert.equal(p.parts[1].start.name, 'Hilo airport');
+  assert.ok(p.parts[0].leaves === p.parts[1].landed && p.parts[1].landed.to === 'ITO' && p.parts[1].leaves === null);   // the map says which flight
   assert.equal(p.parts[1].end, null);   // the house is on the other island
   assert.ok(p.legs.flat().every(l => l.min < 90), JSON.stringify(p.legs));
 });

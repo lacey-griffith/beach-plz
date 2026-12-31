@@ -65,6 +65,9 @@ p.tmap-starred { margin-top: 5px; font-size: 14px; }
 /* Where the family is staying: a dark square with a house, like nothing else here. */
 .tpin.stay::before { content: ''; position: absolute; inset: 4px; border: 2.5px solid #fff; border-radius: 11px; background: #143434; box-shadow: 0 2px 6px rgba(16,40,50,.5); }
 .tpin.stay svg { position: relative; width: 21px; height: 21px; fill: #fff; }
+/* The airport a day starts or ends at: round, in the road's colour. */
+.tpin.port::before { content: ''; position: absolute; inset: 3px; border: 2.5px solid #fff; border-radius: 50%; background: var(--ocean); box-shadow: 0 2px 6px rgba(16,40,50,.5); }
+.tpin.port svg { position: relative; width: 24px; height: 24px; fill: #fff; }
 .tmap-aim { position: absolute; z-index: 450; left: 50%; top: calc((100% - var(--cover)) / 2); width: 44px; height: 44px; margin: -22px 0 0 -22px; pointer-events: none; }
 .tmap-aim[hidden] { display: none; }
 .tmap-aim::after { content: ''; position: absolute; inset: -7px; border: 3px solid #143434; border-radius: 16px; }
@@ -84,7 +87,6 @@ p.tmap-starred { margin-top: 5px; font-size: 14px; }
 /* A day's road, in the trip's colour. Dashes are a guess, not a road. */
 .tline { stroke: var(--ocean); stroke-opacity: 1; }
 .tline.edge { stroke: #fff; stroke-opacity: .95; }
-.tline.port { fill: #fff; fill-opacity: 1; }
 .tpin.many.nums i { font-size: 13px; letter-spacing: -.03em; }
 .tmap-near { position: absolute; z-index: 460; right: 10px; top: 10px; display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px 0 11px; border: 1.5px solid var(--border); border-radius: 22px; background: var(--white); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; box-shadow: 0 2px 6px rgba(16,58,70,.25); cursor: pointer; }
 .tmap-near[hidden] { display: none; }
@@ -130,6 +132,8 @@ p.tmap-starred { margin-top: 5px; font-size: 14px; }
 .tmap-leg b { padding: 1px 8px; border-radius: 9px; background: var(--amber-bg); color: var(--amber-d); font-size: 12px; }
 .tmap-mark.fly { border-color: var(--slate); background: var(--slate); }
 .tmap-mark.fly svg { width: 17px; height: 17px; fill: #fff; }
+.tmap-mark.port { border-color: var(--ocean); background: var(--ocean); }
+.tmap-mark.port svg { width: 19px; height: 19px; fill: #fff; }
 .tmap-fly { border-top: 0; min-height: 50px; }
 .tmap-empty { padding: 4px 16px 12px; font-size: 15px; color: var(--text); }
 .tmap-drive { display: flex; align-items: center; justify-content: center; min-height: 46px; margin: 12px 16px 0; border: 1.5px solid var(--line); border-radius: 14px; background: var(--white); color: var(--text); font-size: 14px; font-weight: 800; text-decoration: none; }
