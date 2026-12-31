@@ -109,7 +109,10 @@
       seen.add(s.act);
       s.it = it;
       // Anything at the house is as private as the house.
-      s.at = it && it.pinned ? { lat: it.lat, lng: it.lng, priv: !!it.atStay || marked().some(h => P.metres(h, it) < 150) } : null;
+      s.spot = it && it.pinned ? { lat: it.lat, lng: it.lng, priv: !!it.atStay || marked().some(h => P.metres(h, it) < 150) } : null;
+      // Nobody drives back to a stop that is done: it keeps its pin, ticked, and
+      // the route passes it over like a stop with no pin.
+      s.at = s.done ? null : s.spot;
     });
     think();
     if (trying && !route.better) trying = false;
@@ -135,6 +138,11 @@
       on: s.it.on.filter(o => o.dayId === day && o.slot === s.ref),
     }));
     const pins = items.slice();
+    const ticked = inOrder().filter(s => s.done && s.spot).map((s, i) => Object.assign({}, s.it, {
+      id: s.id, act: s.act, n: 500 + i, tag: '✓', ticked: true, stop: s,
+      on: s.it.on.filter(o => o.dayId === day && o.slot === s.ref),
+    }));
+    items = items.concat(ticked);
     near = !pins.length ? [] : every.filter(x => x.pinned && !isPlanned(x))
       .map(x => [Math.min(...pins.map(s => P.metres(s, x))), x]).filter(x => x[0] < 3000)
       .sort((a, b) => a[0] - b[0]).map(([, x], i) => Object.assign({}, x, { n: 1000 + i, tag: '+' }));
@@ -410,6 +418,7 @@
   function pinLabel(it) {
     if (it.stay) return `${it.name}. Where you're staying`;
     if (it.port) return `${it.name}. ${portName(it)}. ${it.says.join('. ')}`;
+    if (it.ticked) return `${it.name}. Done, so the route passes it`;
     if (it.tag) return `${it.name}. Idea near this day's stops`;
     return `${it.n}. ${it.name}. ${isPlanned(it) ? `Planned, ${it.on.map(whenLine).join('; ')}` : 'Idea, not on a day yet'}`;
   }
@@ -885,6 +894,7 @@
     m.setAttribute('aria-hidden', 'true');
     words.append(el('b', '', f.title), el('span', '', f.time));
     b.append(m, words);
+    if (f.done) b.append(el('span', 'tmap-tag', 'Done'));
     return b;
   }
   const PLANE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15.500v-2l-7.500-4.700V3.700a1.500 1.500 0 0 0-3 0v5.100L3 13.500v2l7.500-2.300v4.600L8.500 19.300V21l3.500-1 3.500 1v-1.700l-2-1.500v-4.600z"/></svg>';
