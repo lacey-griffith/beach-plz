@@ -10,7 +10,8 @@
 //
 // A place is matched by its whole name. When the idea has a street number as
 // well, that has to agree with `streets`, so one branch never shows another
-// branch's score. `address: true` means the name alone is not enough.
+// branch's score. `address: true` means the name alone is not enough: the first
+// line of the idea's address has to be one of `streets`.
 //
 // "A via B" is site A's score as shown on site B.
 (function (root) {
@@ -53,6 +54,9 @@
     { names: ['aloha brew', 'aloha brew coffee', 'aloha brew coffee bar'], scores: [[Y, 4.5, 135], ['Google via Restaurant Guru', 4.7, 41]] },
     { names: ['hawaii star bakery'], scores: [['Google via Restaurant Guru', 4.7, 9], [Y, 4.5, 9]] },
     { names: ['oni onoz', 'oni onoz restaurant and bakery'], streets: ['87-1650 farrington hwy'], scores: [[G, 4.9, 66]] },
+    { names: ['toe beans and dreams', 'toe beans and dreams adoption cafe'], streets: ['98-199 kamehameha hwy', '98-199 kamehameha hwy e8'], scores: [[G, 4.8, 104], [Y, 4.5, 63]] },
+    { names: ['hawaii cat cafe'], streets: ['415 kapahulu ave'], scores: [[G, 4.7, 757], [Y, 4.0, 247]] },
+    { names: ['cat cafe moff'], streets: ['international market pl', '2330 kalakaua ave'], address: true, scores: [[Y, 3.5, 69]] },   // not Ala Moana or Pearlridge
     // Big Island
     { names: ['richardson ocean park', 'richardson beach park', 'snorkeling at richardson ocean park'], scores: [[G, 4.7, 3203], [T, 4.4, 613]] },
     { names: ['rainbow falls', 'rainbow falls hilo'], scores: [[G, 4.5, 1748], [T, 4.2, 4016]] },
@@ -69,9 +73,9 @@
     const name = P.plain(item.name);
     const hit = name && HAWAII.find(p => p.names.includes(name));
     if (!hit) return null;
-    const numbered = !!P.houseNumber(item.addr);
-    if (hit.address && !numbered) return null;
-    if (numbered && hit.streets && !hit.streets.includes(P.street(item.addr))) return null;
+    const agrees = hit.streets && hit.streets.includes(P.street(item.addr));
+    if (hit.address && !agrees) return null;
+    if (P.houseNumber(item.addr) && hit.streets && !agrees) return null;
     return { checked: CHECKED, sites: hit.scores.map(([site, score, count]) => ({ site, score, outOf: 5, count })) };
   }
 

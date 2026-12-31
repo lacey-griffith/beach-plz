@@ -33,9 +33,11 @@ const IDEAS = [
   ['ʻAkaka Falls State Park', '875 Akaka Falls Rd, Honomu, HI 96728'], ['Liliʻuokalani Gardens', '189 Lihiwai St, Hilo, HI 96720'],
   ['Basically Books', '334 Kilauea Ave, Hilo, HI 96720'], ['Big Island Coffee Roasters', '76 Kalanianaole St, Hilo, HI 96720'],
   ['Perfect Harmony Boutique & Tea Room', '276 Keawe St, Hilo, HI 96720'],
+  ['Toe Beans & Dreams Adoption Cafe', '98-199 Kamehameha Hwy E8, Aiea, HI 96701'], ['Hawaii Cat Cafe', '415 Kapahulu Ave, Honolulu, HI 96815'],
+  ['Cat Café MOFF', 'International Market Place, 2330 Kalākaua Ave, 2nd floor, Honolulu, HI 96815'],
 ];
-check('all 37 ideas get a score as the trip writes them', () => {
-  assert.equal(IDEAS.length, 37);
+check('all 40 ideas get a score as the trip writes them', () => {
+  assert.equal(IDEAS.length, 40);
   for (const [n, a] of IDEAS) assert.ok(at(n, a), n);
 });
 check('every score is out of 5 with a real count, a site and a date', () => {
@@ -51,6 +53,8 @@ check('another branch never borrows a score', () => {
   assert.equal(at('Kalapawai Cafe & Deli'), null);
   assert.equal(at("Leonard's Bakery"), null);
   assert.equal(at('Waikiki Brewing Company', '831 Queen St, Honolulu, HI'), null);
+  assert.equal(at('Cat Café MOFF', '1450 Ala Moana Blvd, Honolulu, HI'), null);
+  assert.equal(at('Cat Café MOFF'), null);
   assert.equal(at('Liliha Bakery, Waikiki', '580 N Nimitz Hwy, Honolulu, HI'), null);
 });
 check('things that are not a place, or have no score anybody could read, show none', () => {

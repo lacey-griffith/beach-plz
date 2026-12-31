@@ -30,6 +30,8 @@ jobs:
       # The merge that stops one person's save undoing another's. Plain node,
       # nothing to install.
       - run: node tools/merge3.test.mjs
+      # Accounts: the trip as rows, and back.
+      - run: node tools/beach-data.test.mjs
 
   pages:
     name: Page assets
@@ -37,3 +39,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/check_pages.py
+
+  themes:
+    name: Themes can be read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      # Contrast of every theme, and that the styles leave the choice of colour
+      # to the theme. Plain node, nothing to install.
+      - run: node tools/themes.test.mjs

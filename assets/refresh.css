@@ -22,7 +22,7 @@
 
 /* Planner: at the end of the header, without making the header any taller. */
 .hdr .refresh-btn { margin: -6px -5px -6px 0; }
-.hdr .refresh-btn span { background: rgba(255,255,255,.16); border: 1.5px solid rgba(255,255,255,.3); color: #fff; }
+.hdr .refresh-btn span { background: rgba(255,255,255,.16); border: 1.5px solid rgba(255,255,255,.3); color: var(--hdr-ink); }
 
 /* A phone's header was already full, so its other buttons close up a little to
    leave the trip's name its place. With the bottom bar there is room anyway. */
@@ -51,7 +51,7 @@
 .refresh-msg {
   position: fixed; z-index: 400; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
   width: max-content; max-width: min(340px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 14px;
-  background: var(--ocean-d, #0b5f5f); color: #fff; box-shadow: 0 8px 24px rgba(16,58,70,.3);
+  background: var(--fill-d, #0b5f5f); color: #fff; box-shadow: 0 8px 24px rgba(16,58,70,.3);
   font-size: 14px; font-weight: 700; line-height: 1.35; text-align: center; pointer-events: none;
   opacity: 0; visibility: hidden; transition: opacity .15s;
 }
