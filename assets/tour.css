@@ -1,0 +1,52 @@
+/* assets/tour.css: the look around after a first sign-in (assets/tour.js).
+   Every colour is the theme's, so it suits whichever one the trip has. */
+
+.tour {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  background: none; color: var(--text); font-family: var(--font-body); overflow: hidden; overscroll-behavior: contain;
+}
+.tour::backdrop { background: none; }
+.tour:focus { outline: none; }
+
+/* The page, dimmed but for one part, and a line round that part. */
+.tour-dim { position: absolute; inset: 0; width: 100%; height: 100%; fill: rgba(8,28,36,.68); fill-rule: evenodd; pointer-events: none; }
+.tour-hole { position: absolute; border-radius: 20px; box-shadow: 0 0 0 3px #fff; pointer-events: none; }
+.tour-hole[hidden] { display: none; }
+
+.tour-card {
+  position: absolute; width: min(400px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow-y: auto;
+  padding: 18px 18px 14px; border-radius: 22px; border: 1.5px solid var(--border);
+  background: var(--white); box-shadow: 0 18px 50px rgba(0,0,0,.35);
+}
+.tour-title { margin: 0 0 6px; font-family: var(--font-heading); font-kerning: var(--font-heading-kerning, normal); font-size: 23px; font-weight: 700; line-height: 1.2; color: var(--ocean-d); text-wrap: balance; overflow-wrap: anywhere; }
+.tour-text { margin: 0 0 14px; font-size: 17px; line-height: 1.42; overflow-wrap: anywhere; }
+.tour-text b { font-weight: 800; }
+.tour-more { margin: -4px 0 14px; font-size: 15px; line-height: 1.4; color: var(--muted); }
+.tour-more[hidden] { display: none; }
+.tour-star { display: none; }
+
+.tour-foot { display: flex; align-items: center; gap: 8px; }
+.tour-dots { display: flex; gap: 6px; margin-right: auto; }
+.tour-dots[hidden], .tour-skip[hidden] { display: none; }
+.tour-dots i { width: 9px; height: 9px; border-radius: 5px; background: var(--tan-d); }
+.tour-dots i.on { width: 22px; background: var(--line); }
+.tour-next, .tour-skip { min-height: 46px; border: 0; border-radius: 14px; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tour-next { margin-left: auto; padding: 0 22px; background: var(--teal); color: #fff; }
+.tour-skip { padding: 0 14px; background: none; color: var(--muted); }
+.tour-skip + .tour-next { margin-left: 0; }
+.tour-skip[hidden] + .tour-next { margin-left: auto; }
+.tour-next:focus-visible, .tour-skip:focus-visible { outline: 3px solid var(--ocean-d); outline-offset: 2px; }
+
+/* The hello. */
+.is-hello .tour-card { padding: 20px 20px 12px; text-align: center; }
+.is-hello .tour-star { display: block; width: 88px; height: 88px; margin: 0 auto 4px; object-fit: contain; }
+.is-hello .tour-title { font-size: 27px; }
+.is-hello .tour-foot { flex-direction: column-reverse; align-items: stretch; gap: 4px; }
+.is-hello .tour-next { min-height: 52px; margin: 0; font-size: 17px; }
+.is-hello .tour-skip { min-height: 48px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour-card { animation: tour-in .2s ease-out; }
+  @keyframes tour-in { from { opacity: 0; } }
+}
+@media print { .tour { display: none; } }
