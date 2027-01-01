@@ -83,11 +83,12 @@ job('Lists', async n => {
 });
 
 // ── The app itself, from a real web server ────────────────────────────────
-const ready = `navigator.serviceWorker.ready.then(()=>caches.open('beach-app-1')).then(c=>c.keys()).then(k=>k.length>30)`;
+const set = `caches.keys().then(k=>k.filter(x=>x.startsWith('beach-app-')))`;
+const ready = `navigator.serviceWorker.ready.then(()=>${set}).then(k=>k.length===1&&caches.open(k[0])).then(c=>c&&c.keys()).then(k=>k&&k.length>30&&!!navigator.serviceWorker.controller)`;
 job('opens with no signal', async n => {
   const site = await new Site().start(), p = await phone({ real: site.url, store: { [`bp_kept:${T}`]: JSON.stringify(record()), [`bp_kept_at:${T}`]: String(Date.now() - 3600e3) } });
   await p.open(); ok(await p.until(ready, 15000), `${n}: the pages are put by after one visit`);
-  const names = await p.run(`caches.open('beach-app-1').then(c=>c.keys()).then(k=>k.map(r=>r.url.split('/beach-plz/')[1]))`);
+  const names = await p.run(`${set}.then(k=>caches.open(k[0])).then(c=>c.keys()).then(k=>k.map(r=>r.url.split('/beach-plz/')[1]))`);
   ok(['index.html', 'lists.html', 'profile.html', 'home.html', 'assets/safe.js', 'assets/kept.js', 'assets/phone.css'].every(f => names.includes(f)), `${n}: all of them`); ok(!names.some(f => /\?|^join|^account/.test(f)), `${n}: and nothing with an invite in it`);
   site.down = true;
   for (const pg of ['index.html', '', 'index.html?x=1', 'lists.html']) { await p.open(pg, 1500); ok(await p.run(`typeof BeachKept==='object'&&typeof BeachTap==='object'&&document.body.textContent.includes('Mac')`).catch(() => false), `${n}: "${pg}" opens, with the trip`); }
@@ -112,6 +113,52 @@ job('hardly any signal', async n => {
   const site = await new Site().start(), p = await phone({ real: site.url, store: { [`bp_kept:${T}`]: JSON.stringify(record()), [`bp_kept_at:${T}`]: String(Date.now() - 3600e3) } });
   await p.open(); await p.until(ready, 15000); site.slow = true; const from = Date.now(); await p.open('index.html', 1000);
   ok(await p.run(`document.body.textContent.includes('Mac')`) && Date.now() - from < 13000, `${n}: it opens from the phone rather than hang (${Date.now() - from} ms)`); await p.close(); site.stop();
+});
+
+// ── A page and its files are always of one version ────────────────────────
+// Each version marks the page, a script and a style, so a mix shows.
+const DAY = 864e5, FIRST = Date.parse('Wed, 30 Dec 2026 20:00:00 GMT');
+const version = v => ({ published: new Date(FIRST + v * DAY).toUTCString(), edit: (f, b) => (/^(index|lists|party)\.html$/.test(f) ? Buffer.from(String(b).replace('<body', `<body data-v="${v}"`)) : /^assets\/(safe|stops)\.js$/.test(f) ? Buffer.concat([b, Buffer.from(`\nwindow.__${f.slice(7, -3)}=${v};`)]) : f === 'assets/refresh.css' ? Buffer.concat([b, Buffer.from(`\n:root{--v:${v}}`)]) : b) });
+const publish = (site, v) => Object.assign(site, version(v));
+const shows = (list = 'page,safe,stops,css') => `(()=>{const a={page:document.body.dataset.v,safe:window.__safe,stops:window.__stops,css:getComputedStyle(document.documentElement).getPropertyValue('--v').trim()};return '${list}'.split(',').map(k=>k+a[k]).join(' ')})()`;
+const all = v => `page${v} safe${v} stops${v} css${v}`;
+const start = async keep => { const site = await new Site().start(); publish(site, 1); if (keep) site.keep = keep; const p = await phone({ real: site.url }); await p.open(); await p.until(ready, 15000); return { site, p }; };
+const moved = `(()=>{const n=Date.now;Date.now=()=>n()+60000;BeachFresh.check()})()`;
+
+job('one version, files still kept by the browser', async n => {
+  const { site, p } = await start(f => (f.startsWith('assets/') ? 600 : 0)); await p.open('index.html', 500); same(await p.run(shows()), all(1), `${n}: the first`);
+  publish(site, 2); await p.open('index.html', 500); same(await p.run(shows()), all(2), `${n}: all of the second, on the first opening`);
+  same((await p.run(set)).length, 1, `${n}: and the first is not left lying about`);
+  await p.open('lists.html', 500); same(await p.run(shows('page,safe,css')), 'page2 safe2 css2', `${n}: Lists too`);
+  publish(site, 3); await p.open('party.html', 500); same(await p.run(shows('page,safe')), 'page3 safe3', `${n}: a page that is not kept has its own newest`);
+  site.down = true; await p.open('index.html', 800); ok([all(2), all(3)].includes(await p.run(shows())), `${n}: with no signal, all of one (${await p.run(shows())})`);
+  await clean(p, n); await p.close(); site.stop();
+});
+job('one version, one file will not come', async n => {
+  const { site, p } = await start(); publish(site, 2); site.stuck = f => f === 'assets/stops.js';
+  const from = Date.now(); await p.open('index.html', 300); same(await p.run(shows()), all(1), `${n}: the one before, complete`); ok(Date.now() - from < 11000, `${n}: without a long wait (${Date.now() - from} ms)`);
+  await p.open('lists.html', 300); same(await p.run(shows('page,safe,css')), 'page1 safe1 css1', `${n}: and no mix on Lists`);
+  await p.close(); site.http.closeAllConnections(); site.stuck = () => false; site.stop();
+});
+job('one version, signal comes back', async n => {
+  const { site, p } = await start(); publish(site, 2); let cut = true; site.stuck = f => cut && f.startsWith('assets/');
+  await p.open('index.html', 300); same(await p.run(shows()), all(1), `${n}: the one before, complete`);
+  cut = false; site.http.closeAllConnections(); await p.open('index.html', 500); same(await p.run(shows()), all(2), `${n}: then all of the new one`); await clean(p, n); await p.close(); site.stop();
+});
+job('one version, in a page left open', async n => {
+  const { site, p } = await start(f => (f.startsWith('assets/') ? 600 : 0)); await p.open('index.html', 500); publish(site, 2); site.stuck = f => f === 'assets/stops.js'; await p.run('window.__same=1');
+  await p.run(moved); await sleep(1500); ok(await p.run(`window.__same===1&&${shows()}==='${all(1)}'`), `${n}: it stays as it is while the new one is not all here`);
+  site.stuck = () => false; site.http.closeAllConnections(); await sleep(500); ok(await p.run('window.__same===1'), `${n}: and does not reload for nothing`);
+  await p.run(moved); ok(await p.until(`${shows()}==='${all(2)}'`, 9000), `${n}: then it changes over by itself`); await clean(p, n); await p.close(); site.stop();
+});
+job('one version, the Refresh button', async n => {
+  const { site, p } = await start(f => (f.startsWith('assets/') ? 600 : 0)); await p.open('index.html', 500); publish(site, 2);
+  await p.run('void BeachRefresh.refresh()'); ok(await p.until(`${shows()}==='${all(2)}'`, 9000), `${n}: brings all of it`); await clean(p, n); await p.close(); site.stop();
+});
+job('one version, old copies on the way', async n => {
+  const { site, p } = await start(); publish(site, 2); site.behind = f => (/^assets\/(stops|safe)\.js$/.test(f) ? version(1) : null);
+  await p.open('index.html', 500); same(await p.run(shows()), all(2), `${n}: an old script with the new page is noticed`);
+  site.behind = () => version(1); await p.open('index.html', 500); same(await p.run(shows()), all(2), `${n}: and it never goes back to an older one`); await clean(p, n); await p.close(); site.stop();
 });
 
 title('Little signal, or none');
