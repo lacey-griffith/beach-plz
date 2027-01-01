@@ -2,11 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- What this page may run and talk to. A new service has to be added here: see assets/safe.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-beach'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://beach-plz-proxy.lacey-griffith04.workers.dev https://qlfewdeokwzotqiqozud.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://overpass.private.coffee https://api.open-meteo.com https://geocoding-api.open-meteo.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Trip plan · Beach Please</title>
 <link rel="stylesheet" href="assets/accounts.css">
+<script src="assets/safe.js"></script>
 <script src="assets/accounts-config.js"></script>
 </head>
 <body>
@@ -14,7 +17,7 @@
   <div class="top"><div class="wave" id="em" aria-hidden="true">🌊</div><h1 id="title">Trip plan</h1><p class="quiet" id="sub"></p></div>
   <div class="card" id="card"><div class="spin" role="status" aria-label="Loading"></div></div>
 </main>
-<script>
+<script nonce="beach">
 'use strict';
 // A trip's plan for someone who is not on it, from a link made on the trips
 // page. No sign-in, and it only ever receives what the link allows.

@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- What this page may run and talk to. A new service has to be added here: see assets/safe.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-beach'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://beach-plz-proxy.lacey-griffith04.workers.dev https://qlfewdeokwzotqiqozud.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://overpass.private.coffee https://api.open-meteo.com https://geocoding-api.open-meteo.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Port A Trip Lists</title>
@@ -413,13 +415,14 @@ body {
   <a href="profile.html" id="listsProfileLink" style="color:var(--ocean);text-decoration:none;font-weight:800;font-size:13px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.7)">Me</a>
 </div>
 <div id="saveStatus" role="status" aria-live="polite"><span id="saveStatusText"></span></div>
+<script src="assets/safe.js"></script>
 <script src="assets/merge3.js"></script>
 <script src="assets/pending.js"></script>
 <script src="assets/tripkeys.js"></script>
 <script src="assets/accounts-config.js"></script>
 <script src="assets/beach-data.js"></script>
 <script src="assets/beach-accounts.js"></script>
-<script>
+<script nonce="beach">
 // If this phone uses accounts and the files above didn't all arrive, hold every
 // change here rather than send it to the old storage. See assets/beach-accounts.js.
 (function (w) {
@@ -442,8 +445,8 @@ body {
 
   <!-- TOP ACTIONS -->
   <div class="top-actions">
-    <button class="btn-print" onclick="printMyLists()">🖨 Print my list + shopping</button>
-    <button class="btn-clear" onclick="clearAll()">↺ Clear all checks</button>
+    <button class="btn-print" data-tap="printMyLists">🖨 Print my list + shopping</button>
+    <button class="btn-clear" data-tap="clearAll">↺ Clear all checks</button>
     <span class="sync-note">Checks sync automatically across your devices</span>
   </div>
   <!-- HEADER -->
@@ -594,7 +597,7 @@ body {
 
 </div>
 
-<script>
+<script nonce="beach">
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 // ?trip= wins; otherwise follow the planner's active trip out of the shared
 // manifest, so opening Lists from a Hawaii planner doesn't land on Port A.
@@ -687,6 +690,9 @@ function authHeaders(extra = {}) {
   const t = tokenFor(typeof TRIP_DATA_PATH !== 'undefined' ? TRIP_DATA_PATH : DATA_PATH);
   return t ? Object.assign({}, extra, { Authorization: `Bearer ${t}` }) : Object.assign({}, extra);
 }
+
+// What a button on this page may call (assets/safe.js).
+BeachTap.allow('printMyLists', 'clearAll');
 
 let _fullRecord = null; // cached full trip record, so saves don't clobber other fields
 
@@ -952,7 +958,7 @@ async function retirePackingFromSharedRecord() {
 function saveMasterChecklist() { saveRecord({ masterChecklist: MASTER_CHECKLIST }); }
 
 function personName(id) { return PEOPLE.find(p => p.id === id)?.name || id || 'Someone'; }
-function personColor(id) { return PEOPLE.find(p => p.id === id)?.color || '#6E949E'; }
+function personColor(id) { return BeachSafe.color(PEOPLE.find(p => p.id === id)?.color); }   // goes into styles
 function mcColColor(id) {
   if (id === 'all') return '#0a7a6d';
   return personColor(id);
@@ -976,8 +982,7 @@ function renderTripHeader() {
   set('hdrAddress', t.address || '');
 }
 
-function stripHtml(html) { const d = document.createElement('div'); d.innerHTML = html; return d.textContent || d.innerText || ''; }
-function escHtml(str) { return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+const stripHtml = v => BeachSafe.plain(v);
 
 function renderPersonalSub() {
   // One heading, not two: the card used to say "Personal Packing" and then
@@ -990,18 +995,18 @@ function renderPersonalItems() {
   const el = document.getElementById('personalItems');
   const items = PERSONAL_LISTS[CURRENT_PERSON] || [];
   if (!items.length) {
-    el.innerHTML = `<div class="personal-empty">No items yet — add what ${personName(CURRENT_PERSON)} needs below.</div>`;
+    el.innerHTML = `<div class="personal-empty">No items yet — add what ${escHtml(personName(CURRENT_PERSON))} needs below.</div>`;
     return;
   }
   const bySection = {};
   items.forEach(it => { (bySection[it.section || 'Added Items'] ||= []).push(it); });
   el.innerHTML = Object.entries(bySection).map(([section, its]) => `
     <div class="list-section" data-section="${escHtml(section)}">
-      <h3><span class="ls-chev">\u25bc</span>${section}<span class="ls-count">${its.filter(i => i.checked).length}/${its.length}</span></h3>
+      <h3><span class="ls-chev">\u25bc</span>${escHtml(section)}<span class="ls-count">${its.filter(i => i.checked).length}/${its.length}</span></h3>
       ${its.map(it => `
-        <div class="check-item" data-id="${it.id}">
+        <div class="check-item" data-id="${escHtml(it.id)}">
           <input type="checkbox" ${it.checked ? 'checked' : ''}>
-          <label style="${it.checked ? 'opacity:.45;text-decoration:line-through' : ''}">${it.html}</label>
+          <label style="${it.checked ? 'opacity:.45;text-decoration:line-through' : ''}">${BeachSafe.rich(it.html)}</label>
           <button type="button" class="item-edit" title="Edit">✎</button>
           <button type="button" class="item-del" title="Remove">✕</button>
         </div>`).join('')}
@@ -1415,7 +1420,7 @@ function renderPrivateList() {
   el.innerHTML = PRIVATE_ITEMS.map(it => `
     <div class="check-item">
       <input type="checkbox" data-priv="${escHtml(it.id)}" ${it.checked ? 'checked' : ''}>
-      <label>${it.html}</label>
+      <label>${BeachSafe.rich(it.html)}</label>
       <button class="item-del" data-privdel="${escHtml(it.id)}" title="Remove">×</button>
     </div>`).join('');
   el.querySelectorAll('[data-priv]').forEach(cb => {
@@ -1728,7 +1733,7 @@ function renderSouvenirList() {
   el.innerHTML = SOUVENIR_ITEMS.map(it => `
     <div class="check-item">
       <input type="checkbox" data-souv="${escHtml(it.id)}" ${it.checked ? 'checked' : ''}>
-      <label style="${it.checked ? 'opacity:.45;text-decoration:line-through' : ''}">${it.html}</label>
+      <label style="${it.checked ? 'opacity:.45;text-decoration:line-through' : ''}">${BeachSafe.rich(it.html)}</label>
       <button class="item-del" data-souvdel="${escHtml(it.id)}" title="Remove">×</button>
     </div>`).join('');
   el.querySelectorAll('[data-souv]').forEach(cb => {
@@ -1792,14 +1797,14 @@ function renderMasterChecklist() {
   el.innerHTML = mcColumns().map(col => {
     const items = MASTER_CHECKLIST.filter(it => it.column === col.id);
     return `
-      <div class="list-section mc-col" data-col="${col.id}">
-        <h3 style="color:${mcColColor(col.id)}">${col.label}</h3>
-        <div class="mc-items" id="mcItems-${col.id}">
+      <div class="list-section mc-col" data-col="${escHtml(col.id)}">
+        <h3 style="color:${mcColColor(col.id)}">${escHtml(col.label)}</h3>
+        <div class="mc-items" id="mcItems-${escHtml(col.id)}">
           ${items.length ? '' : '<div class="personal-empty" style="padding:2px 0 6px">Nothing here yet</div>'}
         </div>
         <div class="personal-add-row" style="padding:6px 0 10px">
-          <input type="text" placeholder="Add item…" id="mcAdd-${col.id}" />
-          <button type="button" data-mc-add="${col.id}">+</button>
+          <input type="text" placeholder="Add item…" id="mcAdd-${escHtml(col.id)}" />
+          <button type="button" data-mc-add="${escHtml(col.id)}">+</button>
         </div>
       </div>`;
   }).join('');
@@ -1849,7 +1854,7 @@ function renderMasterChecklist() {
         row.dataset.id = it.id;
         row.innerHTML = `
           <input type="checkbox" ${it.checked ? 'checked' : ''}>
-          <label style="${it.checked ? 'opacity:.45;text-decoration:line-through' : ''}">${it.text}</label>
+          <label style="${it.checked ? 'opacity:.45;text-decoration:line-through' : ''}">${BeachSafe.rich(it.text)}</label>
           ${isAll ? `<button type="button" class="item-dup" title="Duplicate">⎘</button><button type="button" class="item-edit" title="Edit">✎</button>` : ''}
           <button type="button" class="item-del" title="Remove">✕</button>
         `;
@@ -1873,7 +1878,7 @@ function renderMasterChecklist() {
     });
     const addInput = document.getElementById(`mcAdd-${col.id}`);
     addInput.addEventListener('keydown', e => { if (e.key === 'Enter') addMcItem(col.id); });
-    document.querySelector(`[data-mc-add="${col.id}"]`).addEventListener('click', () => addMcItem(col.id));
+    document.querySelector(`[data-mc-add="${CSS.escape(col.id)}"]`).addEventListener('click', () => addMcItem(col.id));
   });
   refreshFoldCounts();
 }
@@ -1953,7 +1958,7 @@ function printMyLists() {
   const mySections = Object.entries(bySection).map(([section, its]) => `
       <div class="list-section">
         <h3>${escHtml(section)}</h3>
-        ${its.map(it => `<div class="check-item"><input type="checkbox" ${it.checked ? 'checked' : ''} disabled><label>${it.html}</label></div>`).join('')}
+        ${its.map(it => `<div class="check-item"><input type="checkbox" ${it.checked ? 'checked' : ''} disabled><label>${BeachSafe.rich(it.html)}</label></div>`).join('')}
       </div>`).join('');
 
   // The shared shopping list, grouped the way the screen groups it.
@@ -1964,7 +1969,7 @@ function printMyLists() {
     return `
       <div class="list-section">
         <h3>${escHtml(col.label)}</h3>
-        ${items.map(it => `<div class="check-item"><input type="checkbox" ${it.checked ? 'checked' : ''} disabled><label>${it.text}</label></div>`).join('')}
+        ${items.map(it => `<div class="check-item"><input type="checkbox" ${it.checked ? 'checked' : ''} disabled><label>${BeachSafe.rich(it.text)}</label></div>`).join('')}
       </div>`;
   }).join('');
 

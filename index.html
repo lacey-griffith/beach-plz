@@ -2,10 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- What this page may run and talk to. A new service has to be added here: see assets/safe.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-beach'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://beach-plz-proxy.lacey-griffith04.workers.dev https://qlfewdeokwzotqiqozud.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://overpass.private.coffee https://api.open-meteo.com https://geocoding-api.open-meteo.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>beach-plz</title>
-<script>
+<script src="assets/safe.js"></script>
+<script nonce="beach">
 /* ── CROSS-DEVICE TRIP JOIN ────────────────────────────────────────────────
    The trip list lives in localStorage, so a trip created on one device was
    invisible on every other one even though its calendar, lists and chat all
@@ -68,7 +71,7 @@
 <script src="assets/accounts-config.js"></script>
 <script src="assets/beach-data.js"></script>
 <script src="assets/beach-accounts.js"></script>
-<script>
+<script nonce="beach">
 // If this phone uses accounts and the files above didn't all arrive, hold every
 // change here rather than send it to the old storage. See assets/beach-accounts.js.
 (function (w) {
@@ -1121,7 +1124,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
 <!-- TRIPS HOME SCREEN -->
 <div id="tripsHome" class="trips-home" style="display:none">
-  <button class="trips-close-btn" onclick="hideTripsHome()" title="Back to current trip">✕</button>
+  <button class="trips-close-btn" data-tap="hideTripsHome" title="Back to current trip">✕</button>
   <div class="trips-home-inner">
     <div class="trips-hero">
       <div class="trips-logo"><img src="assets/blue-star.png" alt="" style="width:56px;height:56px;object-fit:contain"></div>
@@ -1129,17 +1132,17 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       <p class="trips-sub">your trip planner</p>
     </div>
     <div class="trips-list" id="tripsList"></div>
-    <button class="trips-new-btn" onclick="openNewTripForm()">＋ Plan a new trip</button>
+    <button class="trips-new-btn" data-tap="openNewTripForm">＋ Plan a new trip</button>
     <a class="trips-new-btn trips-party-btn" href="party.html">🎉 Party planner</a>
   </div>
 </div>
 
 <!-- NEW TRIP FORM -->
-<div class="modal-overlay" id="newTripModal" style="display:none" onclick="if(event.target===this)closeNewTripForm()">
+<div class="modal-overlay" id="newTripModal" style="display:none" data-tap-self="closeNewTripForm">
   <div class="sea-glass-modal" style="max-width:460px;border-radius:20px">
     <div class="dm-hdr" style="margin-bottom:16px">
       <div class="dm-title"><h3>New Trip</h3></div>
-      <div class="dm-close" onclick="closeNewTripForm()">✕</div>
+      <div class="dm-close" data-tap="closeNewTripForm">✕</div>
     </div>
     <div class="edit-form">
       <div class="edit-row">
@@ -1192,19 +1195,19 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       </div>
       <div id="ntStatus" class="edit-lbl" style="color: var(--coral-d);min-height:16px"></div>
       <div class="dm-actions" style="margin-top:12px">
-        <button class="dm-btn maps" id="ntSubmitBtn" onclick="submitNewTrip()">Create Trip</button>
-        <button class="dm-btn site" onclick="closeNewTripForm()">Cancel</button>
+        <button class="dm-btn maps" id="ntSubmitBtn" data-tap="submitNewTrip">Create Trip</button>
+        <button class="dm-btn site" data-tap="closeNewTripForm">Cancel</button>
       </div>
     </div>
   </div>
 </div>
 
 <!-- TRIP SETTINGS (edit trip meta + theme) -->
-<div class="modal-overlay" id="tripSettingsModal" style="display:none" onclick="if(event.target===this)closeTripSettings()">
+<div class="modal-overlay" id="tripSettingsModal" style="display:none" data-tap-self="closeTripSettings">
   <div class="sea-glass-modal" style="max-width:460px;border-radius:20px">
     <div class="dm-hdr" style="margin-bottom:16px">
       <div class="dm-title"><h3>Trip Settings</h3></div>
-      <div class="dm-close" onclick="closeTripSettings()">✕</div>
+      <div class="dm-close" data-tap="closeTripSettings">✕</div>
     </div>
     <div class="edit-form">
       <div class="edit-field">
@@ -1243,7 +1246,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       </div>
       <div class="edit-field">
         <label class="edit-lbl">Plan times</label>
-        <button type="button" class="dm-btn edit-btn" style="font-family:inherit;min-height:44px" onclick="openTimes()">Choose which plans keep a time</button>
+        <button type="button" class="dm-btn edit-btn" style="font-family:inherit;min-height:44px" data-tap="openTimes">Choose which plans keep a time</button>
       </div>
       <!-- Inviting people comes first and gets the big buttons: it is what this
            part of the page is nearly always opened for. It used to sit below
@@ -1259,15 +1262,15 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
         </div>
         <div id="tsInviteState" class="ts-state"></div>
         <div id="tsInviteWrap" style="display:none">
-          <input class="edit-inp ts-link" id="tsInviteLink" readonly aria-label="Invite link" onclick="this.select()">
+          <input class="edit-inp ts-link" id="tsInviteLink" readonly aria-label="Invite link" data-select>
           <div class="ts-btns">
-            <button type="button" class="dm-btn maps" id="tsInviteShare" onclick="shareInviteLink()">Send invite…</button>
-            <button type="button" class="dm-btn edit-btn" id="tsInviteCopy" onclick="copyInviteLink()">Copy invite link</button>
+            <button type="button" class="dm-btn maps" id="tsInviteShare" data-tap="shareInviteLink">Send invite…</button>
+            <button type="button" class="dm-btn edit-btn" id="tsInviteCopy" data-tap="copyInviteLink">Copy invite link</button>
           </div>
         </div>
         <div class="ts-btns">
-          <button type="button" class="dm-btn maps" id="tsInviteMake" onclick="createInvite()">Create an invite link</button>
-          <button type="button" class="dm-btn site" id="tsInviteOff" style="display:none" onclick="disableInvite()">Turn invites off</button>
+          <button type="button" class="dm-btn maps" id="tsInviteMake" data-tap="createInvite">Create an invite link</button>
+          <button type="button" class="dm-btn site" id="tsInviteOff" style="display:none" data-tap="disableInvite">Turn invites off</button>
         </div>
       </div>
       <details class="ts-device">
@@ -1276,15 +1279,15 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
           For your own second phone or laptop: it adds this trip to a device that has
           not seen it yet. To bring someone else in, use the invite link above.
         </div>
-        <input class="edit-inp ts-link" id="tsShareLink" readonly aria-label="Link for your own other device" onclick="this.select()">
+        <input class="edit-inp ts-link" id="tsShareLink" readonly aria-label="Link for your own other device" data-select>
         <div class="ts-btns">
-          <button type="button" class="dm-btn edit-btn" onclick="copyTripLink()">Copy my-device link</button>
+          <button type="button" class="dm-btn edit-btn" data-tap="copyTripLink">Copy my-device link</button>
         </div>
       </details>
       <div id="tsStatus" class="edit-lbl" style="color: var(--coral-d);min-height:16px"></div>
       <div class="dm-actions" style="margin-top:6px">
-        <button class="dm-btn maps" onclick="saveTripSettings()">Save</button>
-        <button class="dm-btn site" onclick="closeTripSettings()">Cancel</button>
+        <button class="dm-btn maps" data-tap="saveTripSettings">Save</button>
+        <button class="dm-btn site" data-tap="closeTripSettings">Cancel</button>
       </div>
     </div>
   </div>
@@ -1302,11 +1305,11 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 </div>
 
 <!-- ACCOUNT CREATION MODAL -->
-<div class="modal-overlay" id="acctModal" style="display:none" onclick="if(event.target===this)closeAcctModal()">
+<div class="modal-overlay" id="acctModal" style="display:none" data-tap-self="closeAcctModal">
   <div class="sea-glass-modal" style="max-width:380px">
     <div class="dm-hdr" style="margin-bottom:6px">
       <div class="dm-title"><h3>New Account</h3></div>
-      <div class="dm-close" onclick="closeAcctModal()">✕</div>
+      <div class="dm-close" data-tap="closeAcctModal">✕</div>
     </div>
     <div class="mfield"><label>Your name</label><input id="acctName" placeholder="e.g. Tyler" maxlength="24"/></div>
     <label style="display:block;font-size:10px;font-weight:800;color: var(--ocean-d);letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px">Pick a color</label>
@@ -1317,8 +1320,8 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     </div>
     <div id="acctStatus" class="edit-lbl" style="color: var(--coral-d);min-height:16px"></div>
     <div class="mbtn-row">
-      <button class="mbtn mbtn-cancel" onclick="closeAcctModal()">Cancel</button>
-      <button class="mbtn mbtn-add" onclick="submitAccount()">Create & Join</button>
+      <button class="mbtn mbtn-cancel" data-tap="closeAcctModal">Cancel</button>
+      <button class="mbtn mbtn-add" data-tap="submitAccount">Create & Join</button>
     </div>
   </div>
 </div>
@@ -1326,10 +1329,10 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 <!-- HEADER -->
 <div class="hdr">
   <div class="hdr-left">
-    <button class="trips-toggle-btn" onclick="showTripsHome()" title="All trips">Trips</button>
+    <button class="trips-toggle-btn" data-tap="showTripsHome" title="All trips">Trips</button>
     <a class="trips-toggle-btn" id="listsLink" href="lists.html" title="Packing &amp; grocery lists">Lists</a>
     <a class="trips-toggle-btn" id="profileLink" href="profile.html" title="Your trips and badges">Me</a>
-    <button class="trips-toggle-btn" onclick="openTripSettings()" title="Trip settings">⚙︎</button>
+    <button class="trips-toggle-btn" data-tap="openTripSettings" title="Trip settings">⚙︎</button>
     <div class="hdr-logo-tile"><img src="assets/blue-star.png" alt=""></div>
     <div style="min-width:0">
       <h1 id="hdrTitle">beach-plz</h1>
@@ -1363,7 +1366,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 <!-- WHO BAR (mobile) -->
 <div class="who-bar">
   <div class="who-row2">
-    <button class="filter-toggle-btn" onclick="openFilterPopover(event)">Show: <span id="mFilterLbl">Everyone</span></button>
+    <button class="filter-toggle-btn" data-tap="openFilterPopover" data-event>Show: <span id="mFilterLbl">Everyone</span></button>
     <div class="clocks" id="clocks"></div>
   </div>
 </div>
@@ -1418,10 +1421,10 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   <div class="sidebar">
     <div class="sidebar-inner">
       <div class="who-bar" style="margin-bottom:8px;border-bottom:none;padding:0;background:transparent">
-        <button class="filter-toggle-btn" onclick="openFilterPopover(event)">Show: <span id="dFilterLbl">Everyone</span></button>
+        <button class="filter-toggle-btn" data-tap="openFilterPopover" data-event>Show: <span id="dFilterLbl">Everyone</span></button>
       </div>
-      <button class="add-btn" onclick="openModal()">＋ Add custom activity</button>
-      <div class="ideas-side-hdr"><h2>Activities</h2><button type="button" class="map-btn" onclick="BeachMap.open()" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button></div>
+      <button class="add-btn" data-tap="openModal">＋ Add custom activity</button>
+      <div class="ideas-side-hdr"><h2>Activities</h2><button type="button" class="map-btn" data-tap="openMap" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button></div>
       <div class="ftabs" id="ftabs">
         <div class="ftab on" data-f="all">All</div>
         <div class="ftab" data-f="starred">Starred</div>
@@ -1435,15 +1438,15 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
   <!-- CALENDAR. On a phone this bar picks how it is shown (assets/calviews.js) -->
   <div class="cv-bar" role="group" aria-label="Calendar view">
-    <button type="button" data-view="day" aria-pressed="true" onclick="BeachViews.set('day', true)">Day</button>
-    <button type="button" data-view="trip" aria-pressed="false" onclick="BeachViews.set('trip', true)">Trip</button>
+    <button type="button" data-view="day" aria-pressed="true" data-tap="calView" data-args='["day"]'>Day</button>
+    <button type="button" data-view="trip" aria-pressed="false" data-tap="calView" data-args='["trip"]'>Trip</button>
   </div>
   <div class="cal-carousel-wrap">
-    <button class="carousel-arrow carousel-arrow-l" id="calPrevBtn" onclick="navDay(-1)" aria-label="Previous day">‹</button>
+    <button class="carousel-arrow carousel-arrow-l" id="calPrevBtn" data-tap="navDay" data-args="[-1]" aria-label="Previous day">‹</button>
     <div class="cal-wrap">
       <div class="cal-grid" id="calGrid"></div>
     </div>
-    <button class="carousel-arrow carousel-arrow-r" id="calNextBtn" onclick="navDay(1)" aria-label="Next day">›</button>
+    <button class="carousel-arrow carousel-arrow-r" id="calNextBtn" data-tap="navDay" data-args="[1]" aria-label="Next day">›</button>
   </div>
 
   <!-- IDEAS, on phones: the same list as behind +, in view under the day -->
@@ -1451,11 +1454,11 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <div class="ideas-below-hdr">
       <h3 id="ideasBelowTitle">Ideas</h3>
       <span class="ideas-below-day" id="ideasBelowDay"></span>
-      <button type="button" class="map-btn" onclick="BeachMap.open()" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button>
+      <button type="button" class="map-btn" data-tap="openMap" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button>
     </div>
     <div class="ideas-tabs" role="group" aria-label="Which ideas to show">
-      <button type="button" id="ideasTabAll" aria-pressed="true" onclick="showStarredIdeas(false)">All</button>
-      <button type="button" id="ideasTabStarred" aria-pressed="false" onclick="showStarredIdeas(true)">Starred</button>
+      <button type="button" id="ideasTabAll" aria-pressed="true" data-tap="showStarredIdeas" data-args="[false]">All</button>
+      <button type="button" id="ideasTabStarred" aria-pressed="false" data-tap="showStarredIdeas" data-args="[true]">Starred</button>
     </div>
     <div class="local-strip" data-local hidden></div>
     <div id="ideasBelowList"></div>
@@ -1464,23 +1467,23 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
   <!-- DINNER PLANNING + SHOPPING LISTS -->
   <div class="dinner-outer">
-    <button class="carousel-arrow carousel-arrow-l" id="dinnerPrevBtn" onclick="navDay(-1)" aria-label="Previous day" hidden>‹</button>
+    <button class="carousel-arrow carousel-arrow-l" id="dinnerPrevBtn" data-tap="navDay" data-args="[-1]" aria-label="Previous day" hidden>‹</button>
     <div class="dinner-section" id="dinnerSection"></div>
-    <button class="carousel-arrow carousel-arrow-r" id="dinnerNextBtn" onclick="navDay(1)" aria-label="Next day" hidden>›</button>
+    <button class="carousel-arrow carousel-arrow-r" id="dinnerNextBtn" data-tap="navDay" data-args="[1]" aria-label="Next day" hidden>›</button>
   </div>
 
   <!-- MASTER CHECKLIST: house + food packing, drag between columns to assign -->
   <div class="checklist-outer">
     <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
       <button type="button" class="dm-btn edit-btn" style="flex:0 0 auto;padding:8px 14px;font-size:12px"
-              onclick="openPasteList()">✎ Paste a list</button>
+              data-tap="openPasteList">✎ Paste a list</button>
     </div>
     <div class="checklist-grid" id="checklistGrid"></div>
     <div id="checklistHidden" style="display:none;margin-top:10px;padding:8px 12px;border-radius:12px;background:var(--btn-white);font-size:11.5px;color:var(--muted);font-weight:650"></div>
   </div>
 
   <!-- PASTE A LIST: bulk-add from a note, message or email -->
-  <div class="modal-overlay" id="pasteModal" style="display:none" onclick="if(event.target===this)closePasteList()">
+  <div class="modal-overlay" id="pasteModal" style="display:none" data-tap-self="closePasteList">
     <div class="modal-card">
       <h3>✎ Paste a list</h3>
       <div class="edit-lbl" style="font-weight:600;color:var(--muted);margin-bottom:8px">
@@ -1503,26 +1506,26 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       </div>
       <div id="pasteStatus" class="edit-lbl" style="min-height:16px;color:var(--muted)"></div>
       <div class="dm-actions" style="margin-top:6px">
-        <button class="dm-btn maps" onclick="commitPasteList()">Add items</button>
-        <button class="dm-btn edit-btn" onclick="closePasteList()">Cancel</button>
+        <button class="dm-btn maps" data-tap="commitPasteList">Add items</button>
+        <button class="dm-btn edit-btn" data-tap="closePasteList">Cancel</button>
       </div>
     </div>
   </div>
 </div>
 
 <!-- FAB (mobile) -->
-<button class="fab" id="fab" onclick="openSheet()">＋</button>
+<button class="fab" id="fab" data-tap="openSheet">＋</button>
 
 <!-- BOTTOM SHEET (mobile) -->
-<div class="sheet-overlay" id="sheetOverlay" onclick="closeSheet()"></div>
+<div class="sheet-overlay" id="sheetOverlay" data-tap="closeSheet"></div>
 <div class="sheet" id="sheet">
   <div class="sheet-handle"></div>
   <div class="sheet-hdr">
     <h3>Add to <span id="sheetDayName">Wed</span></h3>
-    <button class="sh-close" onclick="closeSheet()">✕</button>
+    <button class="sh-close" data-tap="closeSheet">✕</button>
   </div>
   <div class="sheet-body">
-    <button class="add-btn" onclick="closeSheet();openModal()">＋ Add custom activity</button>
+    <button class="add-btn" data-tap="addOwn">＋ Add custom activity</button>
     <div id="sheetAcList"></div>
   </div>
 </div>
@@ -1534,30 +1537,30 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <div class="tp-sub" id="tpSub"></div>
     <div class="tp-day-row" id="tpDayRow"></div>
     <div class="tp-grid" id="tpGrid"></div>
-    <button class="tp-cancel" onclick="closeTpicker()">Cancel</button>
+    <button class="tp-cancel" data-tap="closeTpicker">Cancel</button>
   </div>
 </div>
 
 <!-- EVENT DETAIL MODAL -->
-<div class="modal-overlay" id="detailModal" style="display:none" onclick="if(event.target===this)closeDetailModal()">
+<div class="modal-overlay" id="detailModal" style="display:none" data-tap-self="closeDetailModal">
   <div class="sea-glass-modal" id="detailModalBody"></div>
 </div>
 
 <!-- WHICH PLANS KEEP A TIME -->
-<div class="modal-overlay" id="timesModal" style="display:none" onclick="if(event.target===this)closeTimes()">
+<div class="modal-overlay" id="timesModal" style="display:none" data-tap-self="closeTimes">
   <div class="sea-glass-modal times-card" role="dialog" aria-labelledby="timesTitle">
     <div class="dm-hdr">
       <div class="dm-title"><h3 id="timesTitle">Which plans keep a time?</h3></div>
-      <button type="button" class="dm-close" onclick="closeTimes()" aria-label="Close">✕</button>
+      <button type="button" class="dm-close" data-tap="closeTimes" aria-label="Close">✕</button>
     </div>
     <p class="times-help">Ticked plans keep theirs. The rest stay on their day, in the same order.</p>
     <div id="timesList"></div>
-    <div class="times-foot"><button type="button" class="dm-btn maps" id="timesGo" onclick="dropTimes()"></button></div>
+    <div class="times-foot"><button type="button" class="dm-btn maps" id="timesGo" data-tap="dropTimes"></button></div>
   </div>
 </div>
 
 <!-- CUSTOM ACTIVITY MODAL -->
-<div class="modal-overlay" id="modal" style="display:none" onclick="if(event.target===this)closeModal()">
+<div class="modal-overlay" id="modal" style="display:none" data-tap-self="closeModal">
   <div class="modal-card">
     <h3>Add Custom Activity</h3>
     <div class="mfield"><label>Name *</label><input id="mName" placeholder="e.g. Coffee at sunrise" maxlength="50"/></div>
@@ -1577,8 +1580,8 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <div class="mfield"><label>Website (optional)</label><input id="mUrl" placeholder="https://…" maxlength="200"/></div>
     <div class="mfield"><label for="mSocial">Instagram or Facebook (optional)</label><input id="mSocial" placeholder="@name or a link" maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false"/></div>
     <div class="mbtn-row">
-      <button class="mbtn mbtn-cancel" onclick="closeModal()">Cancel</button>
-      <button class="mbtn mbtn-add" onclick="submitCustom()">Add</button>
+      <button class="mbtn mbtn-cancel" data-tap="closeModal">Cancel</button>
+      <button class="mbtn mbtn-add" data-tap="submitCustom">Add</button>
     </div>
   </div>
 </div>
@@ -1590,22 +1593,21 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 <div class="chat-panel" id="chatPanel">
   <div class="chat-hdr">
     <h4>NFL Chat</h4>
-    <button class="ch-close" onclick="Chat.toggle()">✕</button>
+    <button class="ch-close" data-tap="chatToggle">✕</button>
   </div>
   <div class="chat-messages" id="chatMessages"></div>
   <div class="chat-input-row">
-    <input class="chat-input" id="chatInput" placeholder="Message the crew..." maxlength="280"
-      onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();Chat.send();}"/>
-    <button class="chat-send" onclick="Chat.send()">➤</button>
+    <input class="chat-input" id="chatInput" placeholder="Message the crew..." maxlength="280"/>
+    <button class="chat-send" data-tap="chatSend">➤</button>
   </div>
 </div>
 
 
 <!-- TOAST -->
 <div class="toast-c" id="toastContainer"></div>
-<div class="unsaved-bar" id="unsavedBar" role="status" hidden><span>Not saved yet. It's kept on this phone and will save when you have signal.</span><button type="button" onclick="saveBin()">Try now</button></div>
+<div class="unsaved-bar" id="unsavedBar" role="status" hidden><span>Not saved yet. It's kept on this phone and will save when you have signal.</span><button type="button" data-tap="saveBin">Try now</button></div>
 
-<script>
+<script nonce="beach">
 'use strict';
 
 // ── THEMES ────────────────────────────────────────────────────────
@@ -1889,7 +1891,7 @@ function adoptTripMeta(meta) {
   }
   if ((!t.crew || !t.crew.length) && Array.isArray(meta.crew) && meta.crew.length) { t.crew = meta.crew; changed = true; }
   if (!t.actsKey && meta.actsKey) { t.actsKey = meta.actsKey; changed = true; }
-  if ((!t.days || !t.days.length) && Array.isArray(meta.days) && meta.days.length) { t.days = meta.days; changed = true; }
+  if ((!t.days || !t.days.length) && Array.isArray(meta.days) && meta.days.length && meta.days.every(d => d && /^[a-z]{3}\d{0,2}$/.test(d.id))) { t.days = meta.days; changed = true; }
   if (changed) saveTripManifest(manifest);
 }
 function reloadForNewDates() {
@@ -2106,7 +2108,8 @@ function slugifyName(name) {
 }
 function personById(id) { return state.people.find(p => p.id === id); }
 function personName(id) { return personById(id)?.name || id || 'Someone'; }
-function personColor(id) { return personById(id)?.color || '#6E949E'; }
+function personColor(id) { return BeachSafe.color(personById(id)?.color); }   // goes into styles
+const colorOf = p => BeachSafe.color(p && p.color);
 function personInitial(id) { return (personName(id).trim()[0] || '?').toUpperCase(); }
 
 // Turns the active trip's `crew` list (plain names typed at trip creation) into
@@ -2232,7 +2235,6 @@ function changeStop(dayId, at, change) {
   }
 }
 // As it goes into a button's onclick. Ids are letters, digits and - only (BeachOrder.ID).
-const atArg = at => (isTimed(at) ? String(at) : `'${at}'`);
 const atWords = at => (isTimed(at) ? ` at ${slotToTime(at)}` : '');
 // Everything on a day in order: { key, at, timed, pos, entry, act }, and with it
 // the day's flights: { key, flight, who, timed: true, pos }.
@@ -3142,8 +3144,8 @@ function openFilterPopover(evt) {
     <div style="display:flex;flex-direction:column;gap:4px;max-height:180px;overflow-y:auto">
       ${state.people.map(p => `
         <label style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;cursor:pointer;padding:3px 4px;">
-          <input type="checkbox" data-pid="${p.id}" ${ui.visibleIds.has(p.id) ? 'checked' : ''} style="accent-color:${p.color}"/>
-          <span style="width:9px;height:9px;border-radius:50%;background:${p.color};flex-shrink:0"></span>${p.name}
+          <input type="checkbox" data-pid="${escAttr(p.id)}" ${ui.visibleIds.has(p.id) ? 'checked' : ''} style="accent-color:${colorOf(p)}"/>
+          <span style="width:9px;height:9px;border-radius:50%;background:${colorOf(p)};flex-shrink:0"></span>${escHtml(p.name)}
         </label>`).join('')}
     </div>
     <button type="button" id="filterAddPerson" style="margin-top:8px;width:100%;font-size:11px;font-weight:800;padding:6px;border-radius:8px;border:1.5px dashed var(--tan-d);background:var(--sand);color:var(--ocean-d);cursor:pointer">＋ Add person</button>
@@ -3237,10 +3239,10 @@ function renderLoginGate() {
   const title = document.getElementById('loginTitle');
   if (title) title.textContent = _activeTrip.name || 'Trip Planner';
   opts.innerHTML = state.people.map(p => `
-    <button class="login-opt" style="background:${ownerBg([p.id])};color:${inkOn([p.id])}" onclick="completeLogin('${p.id}')">
-      <span class="login-glass"></span>${p.name}
+    <button class="login-opt" style="background:${ownerBg([p.id])};color:${inkOn([p.id])}" ${does('completeLogin', p.id)}>
+      <span class="login-glass"></span>${escHtml(p.name)}
     </button>`).join('') + `
-    <button class="login-opt add-new" onclick="openAcctModal('onboard')">
+    <button class="login-opt add-new" data-tap="openAcctModal" data-args='["onboard"]'>
       <span class="login-glass"></span>＋ I'm new here
     </button>`;
 }
@@ -3295,8 +3297,8 @@ function renderDayTabs() {
     tab.className = 'day-tab' + (d.id === ui.curDay ? ' on' : '');
     tab.dataset.dayId = d.id;
     const twx = wxLineFor(i, i === 0 || i === DAYS.length - 1);
-    tab.innerHTML = `<div class="dt-name">${d.name}</div><div class="dt-date">${d.date}</div>`
-      + (twx ? `<div class="dt-wx">${twx}</div>` : '');
+    tab.innerHTML = `<div class="dt-name">${escHtml(d.name)}</div><div class="dt-date">${escHtml(d.date)}</div>`
+      + (twx ? `<div class="dt-wx">${escHtml(twx)}</div>` : '');
     tab.onclick = () => { ui.curDay = d.id; renderAll(); syncFab(); };
     el.appendChild(tab);
   });
@@ -3369,7 +3371,7 @@ function ratingDetailHtml(actId) {
   const r = ratingFor(actId);
   if (!r) return '';
   const rows = r.sites.map(x => {
-    const own = x.outOf === 5 ? '' : ` <span class="pr-own">(${x.score} out of ${x.outOf})</span>`;
+    const own = x.outOf === 5 ? '' : ` <span class="pr-own">(${escHtml(x.score)} out of ${escHtml(x.outOf)})</span>`;
     const n = x.count ? `${x.count.toLocaleString('en-US')} review${x.count === 1 ? '' : 's'}` : 'review count not shown';
     return `<div class="ac-rate-row"><span class="ac-rate-site">${escHtml(x.site)}</span><span class="ac-rate-score">★ ${x.of5.toFixed(1)}${own}</span><span class="ac-rate-n">${n}</span></div>`;
   }).join('');
@@ -3458,21 +3460,21 @@ function buildActCard(a, forSheet = false, opts = {}) {
   div.className = `ac${a.isCustom ? ' custom-card' : ''}${used ? ' used' : ''}`;
   div.dataset.idea = a.id;
   const mine = isStarredByMe(a.id);
-  const cp = priceUnknown(null, a) ? '' : a.cost === 0 ? `<span class="pill pf">Free</span>` : `<span class="pill pc">~$${a.cost}/p</span>`;
+  const cp = priceUnknown(null, a) ? '' : a.cost === 0 ? `<span class="pill pf">Free</span>` : `<span class="pill pc">~$${escHtml(a.cost)}/p</span>`;
   const closedText = closed
-    ? `<div class="ac-closed">⚠ Closed ${DAYS.find(d=>d.id===ui.curDay)?.name}</div>`
-    : a.cl?.length ? `<div class="ac-closed">⚠ Closed: ${closedDayNames(a.cl)}</div>` : '';
-  const badge = a.local ? `<span class="pill pk">${escHtml(a.local)}</span>` : a.isCustom ? `<span class="pill" style="background:var(--mint-l);color:var(--ocean-d)">${personName(a.createdBy)}</span>` : '';
+    ? `<div class="ac-closed">⚠ Closed ${escHtml(DAYS.find(d=>d.id===ui.curDay)?.name)}</div>`
+    : a.cl?.length ? `<div class="ac-closed">⚠ Closed: ${escHtml(closedDayNames(a.cl))}</div>` : '';
+  const badge = a.local ? `<span class="pill pk">${escHtml(a.local)}</span>` : a.isCustom ? `<span class="pill" style="background:var(--mint-l);color:var(--ocean-d)">${escHtml(personName(a.createdBy))}</span>` : '';
   div.innerHTML = `
     <button type="button" class="ac-star" aria-pressed="${mine}" aria-label="${escAttr(`Star ${name}`)}">${starIconHtml(mine)}</button>
     <div class="ac-left">
-      <div class="ac-name">${name}</div>
-      <div class="ac-meta">${cp}<span class="pill pt">~${dur*30}min</span>${ratingPillHtml(a.id)}${badge}${ideaStatusHtml(a.id)}${starPillHtml(a.id)}</div>
+      <div class="ac-name">${escHtml(name)}</div>
+      <div class="ac-meta">${cp}<span class="pill pt">~${Number(dur) * 30}min</span>${ratingPillHtml(a.id)}${badge}${ideaStatusHtml(a.id)}${starPillHtml(a.id)}</div>
       ${closedText}
       ${ratingDetailHtml(a.id)}
     </div>
-    ${!used && !closed ? `<button class="ac-add" data-aid="${a.id}" title="Add — or drag onto the calendar">＋</button>` : ''}
-    <button class="ac-del" data-del="${a.id}" title="${a.isCustom ? 'Delete' : 'Remove from list'}">✕</button>
+    ${!used && !closed ? `<button class="ac-add" data-aid="${escAttr(a.id)}" title="Add — or drag onto the calendar">＋</button>` : ''}
+    <button class="ac-del" data-del="${escAttr(a.id)}" title="${a.isCustom ? 'Delete' : 'Remove from list'}">✕</button>
   `;
   const star = div.querySelector('.ac-star');
   star.addEventListener('click', e => { e.stopPropagation(); setStar(a.id, !isStarredByMe(a.id)); });
@@ -3554,7 +3556,7 @@ function renderSidebar() {
       const div = document.createElement('div');
       div.className = 'ac';
       div.innerHTML = `
-        <div class="ac-left"><div class="ac-name">${a.name}</div></div>
+        <div class="ac-left"><div class="ac-name">${escHtml(a.name)}</div></div>
         <button class="ac-add" title="Restore to list">↺</button>
       `;
       div.querySelector('.ac-add').addEventListener('click', e => { e.stopPropagation(); restoreBaseAct(a.id); });
@@ -3583,7 +3585,7 @@ function renderSidebar() {
       hidden.forEach(a => {
         const row = document.createElement('div');
         row.className = 'ac';
-        row.innerHTML = `<div class="ac-left"><div class="ac-name">${a.name}</div></div><button type="button" class="ideas-below-more">Show again</button>`;
+        row.innerHTML = `<div class="ac-left"><div class="ac-name">${escHtml(a.name)}</div></div><button type="button" class="ideas-below-more">Show again</button>`;
         row.querySelector('button').addEventListener('click', () => restoreBaseAct(a.id));
         box.appendChild(row);
       });
@@ -3941,12 +3943,12 @@ function ideaStatusHtml(actId) {
   const on = daysWithAct(actId);
   if (on.length) {
     const names = on.slice(0, 3).map(d => d.name).join(', ') + (on.length > 3 ? ` +${on.length - 3}` : '');
-    return `<span class="pill pon">On ${names}</span>`;
+    return `<span class="pill pon">On ${escHtml(names)}</span>`;
   }
   const sets = shelfSetsIn(state.shelved, actId);
   const from = DAYS.filter(d => sets.some(x => x.from === d.id)).map(d => d.name);
   const names = from.slice(0, 3).join(', ') + (from.length > 3 ? ` +${from.length - 3}` : '');
-  return sets.length ? `<span class="pill pback">Moved back${from.length ? ` from ${names}` : ''}</span>` : '';
+  return sets.length ? `<span class="pill pback">Moved back${from.length ? ` from ${escHtml(names)}` : ''}</span>` : '';
 }
 
 // Gives a stop a time, or another one. It may not have had one before.
@@ -4163,8 +4165,8 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
           <div class="jelly-people-list">
             ${state.people.every(p => attendees.includes(p.id)) ? '' : '<button type="button" class="jelly-add-all">Add all</button>'}
             ${state.people.map(p => `
-              <div class="jelly-person-row${attendees.includes(p.id) ? ' on' : ''}" data-p="${p.id}">
-                <span class="jelly-person-dot" style="background:${p.color}"></span>${p.name}
+              <div class="jelly-person-row${attendees.includes(p.id) ? ' on' : ''}" data-p="${escAttr(p.id)}">
+                <span class="jelly-person-dot" style="background:${colorOf(p)}"></span>${escHtml(p.name)}
               </div>`).join('')}
           </div>
         </div>
@@ -4569,7 +4571,7 @@ function buildFlightCard({ f, who }) {
     <div class="cc-rail" style="background:${who.length ? ownerBg(who) : 'var(--muted)'}"></div>
     <div class="cc-time"><div class="h">${t ? t.h : '\u2013'}</div><div class="m">${t ? t.ap : ''}</div></div>
     <div class="cc-body"><a class="nm" href="${escAttr(flightsHref())}" aria-label="${escAttr(says)}">${escHtml(title)}</a><div class="mt">${escHtml(flightDetailLine(f))}</div></div>
-    <div class="cc-who">${who.map(id => `<div class="av" style="background:${personColor(id)};color:${inkOn([id])}">${personInitial(id)}</div>`).join('')}</div>`;
+    <div class="cc-who">${who.map(id => `<div class="av" style="background:${personColor(id)};color:${inkOn([id])}">${escHtml(personInitial(id))}</div>`).join('')}</div>`;
   const tick = card.querySelector('.cc-done');
   if (tick) tick.addEventListener('click', e => { e.stopPropagation(); setFlightDone(f.id, !isFlightDone(f)); });
   // Anywhere else on the card goes where its name does.
@@ -4649,8 +4651,8 @@ function renderCardCalendar(grid) {
     // is the jump control, a native list so it works the same on every phone.
     const dayIdx = DAYS.indexOf(day);
     const wx = wxLineFor(dayIdx, dayIdx === 0 || dayIdx === DAYS.length - 1);
-    hdr.innerHTML = `<div class="dn">${BeachViews.when(dayIdx) === 'today' ? 'Today, ' : ''}${day.name}<span class="dn-caret" aria-hidden="true"> ▾</span></div><div class="dd">${day.date} · ${day.label}</div>${wx ? `<div class="dw">${wx}</div>` : ''}${dayWishHtml(dayIdx)}
-      <select class="cc-day-jump" aria-label="Jump to another day">${DAYS.map(d => `<option value="${d.id}"${d.id === day.id ? ' selected' : ''}>${d.name}, ${d.date}</option>`).join('')}</select>
+    hdr.innerHTML = `<div class="dn">${BeachViews.when(dayIdx) === 'today' ? 'Today, ' : ''}${escHtml(day.name)}<span class="dn-caret" aria-hidden="true"> ▾</span></div><div class="dd">${escHtml(day.date)} · ${escHtml(day.label)}</div>${wx ? `<div class="dw">${escHtml(wx)}</div>` : ''}${dayWishHtml(dayIdx)}
+      <select class="cc-day-jump" aria-label="Jump to another day">${DAYS.map(d => `<option value="${escAttr(d.id)}"${d.id === day.id ? ' selected' : ''}>${escHtml(`${d.name}, ${d.date}`)}</option>`).join('')}</select>
       ${dayIdx > 0 ? '<button type="button" class="cc-nav cc-nav-l" aria-label="Day before">‹</button>' : ''}
       ${dayIdx < DAYS.length - 1 ? '<button type="button" class="cc-nav cc-nav-r" aria-label="Day after">›</button>' : ''}`;
     [['.cc-nav-l', -1], ['.cc-nav-r', 1]].forEach(([sel, step]) => {
@@ -4673,8 +4675,8 @@ function renderCardCalendar(grid) {
       const noteCard = document.createElement('div');
       noteCard.className = 'cc-note';
       noteCard.innerHTML = `
-        <label class="day-note-lbl" for="dayNote-${day.id}">Saved note</label>
-        <textarea class="day-note" id="dayNote-${day.id}" data-day-note="${day.id}" rows="2"></textarea>`;
+        <label class="day-note-lbl" for="dayNote-${escAttr(day.id)}">Saved note</label>
+        <textarea class="day-note" id="dayNote-${escAttr(day.id)}" data-day-note="${escAttr(day.id)}" rows="2"></textarea>`;
       wireDayNote(noteCard.querySelector('textarea'), day.id);
       body.appendChild(noteCard);
     }
@@ -4701,14 +4703,14 @@ function renderCardCalendar(grid) {
       card.dataset.key = x.key;
       const timeParts = x.timed ? slotToTime(s).match(/^(\d+:\d+)\s*([ap]m)$/i) : null;
       const avatarsHtml = att.length > 1
-        ? att.map(id => `<div class="av" style="background:${personColor(id)};color:${inkOn([id])}">${personInitial(id)}</div>`).join('')
-        : `<div class="av" style="background:${personColor(att[0])};color:${inkOn([att[0]])}">${personInitial(att[0])}</div>`;
+        ? att.map(id => `<div class="av" style="background:${personColor(id)};color:${inkOn([id])}">${escHtml(personInitial(id))}</div>`).join('')
+        : `<div class="av" style="background:${personColor(att[0])};color:${inkOn([att[0]])}">${escHtml(personInitial(att[0]))}</div>`;
       card.innerHTML = `
         <div class="cc-drag-handle" title="Drag to move"><span></span><span></span><span></span></div>
         ${doneBtnHtml('cc-done', entry, eff.name)}
         <div class="cc-rail" style="background:${ownerBg(att)}"></div>
         ${timeParts ? `<div class="cc-time"><div class="h">${timeParts[1]}</div><div class="m">${timeParts[2].toUpperCase()}</div></div>` : ''}
-        <div class="cc-body"><div class="nm">${eff.name}</div><div class="mt">${durLabel(entry.span)}${priceUnknown(entry, a) ? '' : ` · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}`}${isDrivingThere(entry, a) ? ' · <span class="cc-maps">Maps ↗</span>' : ''}</div></div>
+        <div class="cc-body"><div class="nm">${escHtml(eff.name)}</div><div class="mt">${durLabel(entry.span)}${priceUnknown(entry, a) ? '' : ` · ${eff.cost === 0 ? 'Free' : `$${escHtml(eff.cost)}/p`}`}${isDrivingThere(entry, a) ? ' · <span class="cc-maps">Maps ↗</span>' : ''}</div></div>
         <div class="cc-who" title="Tap to change who's going">
           ${avatarsHtml}
         </div>
@@ -4835,14 +4837,14 @@ function renderCalendar() {
       if (isArrival) { h.style.background = 'var(--green-bg)'; h.style.color = 'var(--green-d)'; }
       if (isCheckout) { h.style.background = 'var(--coral-bg)'; h.style.color = 'var(--coral-d)'; }
         const wx = wxLineFor(i, isArrival || isCheckout);
-      h.innerHTML = `<div class="dn">${day.name}</div><div class="dd">${day.date} · ${day.label}</div>`
-        + (wx ? `<div class="wx">${wx}</div>` : '')
+      h.innerHTML = `<div class="dn">${escHtml(day.name)}</div><div class="dd">${escHtml(day.date)} · ${escHtml(day.label)}</div>`
+        + (wx ? `<div class="wx">${escHtml(wx)}</div>` : '')
         + dayWishHtml(i)
         // The time grid runs 8am to 11pm in half hours and holds one event a
         // slot, so a flight sits here in the header at its real time instead.
         + flightsForDay(day.id).map(({ f }) => {
             const t = flightClock(f.dep);
-            return `<a class="col-flight${isFlightDone(f) ? ' done' : ''}" href="${flightsHref()}" title="${escAttr(`${flightDetailLine(f)}${isFlightDone(f) ? ' · Done' : ''}`)}">${escHtml(`${t ? `${t.h} ${t.ap} ` : ''}${flightTitle(f)}`)}</a>`;
+            return `<a class="col-flight${isFlightDone(f) ? ' done' : ''}" href="${escAttr(flightsHref())}" title="${escAttr(`${flightDetailLine(f)}${isFlightDone(f) ? ' · Done' : ''}`)}">${escHtml(`${t ? `${t.h} ${t.ap} ` : ''}${flightTitle(f)}`)}</a>`;
           }).join('');
       grid.appendChild(h);
     });
@@ -4938,11 +4940,11 @@ function renderCalendar() {
           pa.draggable = true;
           const isTiny = entry.span <= 1;
           pa.innerHTML = `
-            <div class="pa-name">${eff.name}</div>
+            <div class="pa-name">${escHtml(eff.name)}</div>
             ${isTiny ? '' : `<div class="pa-dur">${durLabel(entry.span)}</div>
-            <div class="pa-meta">${slotToTime(s)}${priceUnknown(entry, a) ? '' : ` · ${eff.cost === 0 ? 'Free' : `$${eff.cost}/p`}`}</div>`}
+            <div class="pa-meta">${slotToTime(s)}${priceUnknown(entry, a) ? '' : ` · ${eff.cost === 0 ? 'Free' : `$${escHtml(eff.cost)}/p`}`}</div>`}
             <div class="pa-menu-btn" title="Options">⋯</div>
-            <div class="pa-avatars">${att.map(id => `<span class="av-dot" style="background:${personColor(id)};color:${inkOn([id])}">${personInitial(id)}</span>`).join('')}</div>
+            <div class="pa-avatars">${att.map(id => `<span class="av-dot" style="background:${personColor(id)};color:${inkOn([id])}">${escHtml(personInitial(id))}</span>`).join('')}</div>
             <div class="pa-resize" title="Drag to resize"></div>
           `;
 
@@ -5517,13 +5519,13 @@ function renderMasterChecklist() {
     colEl.dataset.col = col.id;
     const items = state.masterChecklist.filter(it => it.column === col.id);
     colEl.innerHTML = `
-      <div class="checklist-col-hdr" style="background:${checklistColColor(col.id)}">${col.label}</div>
-      <div class="checklist-items" id="checklistItems-${col.id}">
+      <div class="checklist-col-hdr" style="background:${checklistColColor(col.id)}">${escHtml(col.label)}</div>
+      <div class="checklist-items" id="checklistItems-${escAttr(col.id)}">
         ${items.length ? '' : '<div class="checklist-empty-hint">Drag items here, or add below</div>'}
       </div>
       <div class="checklist-add-row">
-        <input type="text" placeholder="Add item…" id="checklistAdd-${col.id}" />
-        <button type="button" data-add-col="${col.id}">+</button>
+        <input type="text" placeholder="Add item…" id="checklistAdd-${escAttr(col.id)}" />
+        <button type="button" data-add-col="${escAttr(col.id)}">+</button>
       </div>
     `;
     const itemsEl = colEl.querySelector('.checklist-items');
@@ -5569,8 +5571,8 @@ function renderMasterChecklist() {
       row.dataset.itemId = it.id;
       const isAllCol = col.id === 'all';
       row.innerHTML = `
-        <input type="checkbox" ${it.checked ? 'checked' : ''} id="ci-${it.id}">
-        <label for="ci-${it.id}" class="ci-label">${it.text}</label>
+        <input type="checkbox" ${it.checked ? 'checked' : ''} id="ci-${escAttr(it.id)}">
+        <label for="ci-${escAttr(it.id)}" class="ci-label">${BeachSafe.rich(it.text)}</label>
         ${isAllCol ? `<button type="button" class="item-dup" title="Duplicate (e.g. both bringing it)">⎘</button><button type="button" class="item-edit" title="Edit">✎</button>` : ''}
         <button type="button" class="item-del" title="Remove">✕</button>
       `;
@@ -5666,7 +5668,7 @@ function openPasteList() {
   const sel = document.getElementById('pasteCol');
   if (sel) {
     sel.innerHTML = checklistColumns()
-      .map(c => `<option value="${c.id}">${escHtml(c.label)}</option>`).join('');
+      .map(c => `<option value="${escAttr(c.id)}">${escHtml(c.label)}</option>`).join('');
     const first = [...sel.options].find(o => o.value === 'all');
     if (first) first.selected = true;
   }
@@ -5714,7 +5716,7 @@ function commitPasteList() {
 
 // Checklist text is kept in the form the page shows it in ("Mac &amp; cheese"),
 // so it is turned back into plain words to edit or compare.
-function plainListText(html) { const d = document.createElement('div'); d.innerHTML = html; return d.textContent || ''; }
+const plainListText = v => BeachSafe.plain(v);
 function addChecklistItem(column) {
   const input = document.getElementById(`checklistAdd-${column}`);
   const text = input.value.trim();
@@ -5806,17 +5808,17 @@ function openChecklistActionSheet(itemId) {
   const it = state.masterChecklist.find(x => x.id === itemId);
   if (!it) return;
   document.querySelectorAll('.cl-sheet-overlay').forEach(el => el.remove());
-  const plainText = it.text.replace(/<[^>]+>/g, '');
+  const plainText = plainListText(it.text);
   const overlay = document.createElement('div');
   overlay.className = 'cl-sheet-overlay';
   overlay.innerHTML = `
     <div class="cl-sheet">
       <div class="cl-sheet-handle"></div>
-      <div class="cl-sheet-item">Move <b>${plainText}</b> to…</div>
+      <div class="cl-sheet-item">Move <b>${escHtml(plainText)}</b> to…</div>
       ${checklistColumns().map(col => `
-        <button type="button" class="cl-sheet-opt${col.id === it.column ? ' current' : ''}" data-col="${col.id}">
+        <button type="button" class="cl-sheet-opt${col.id === it.column ? ' current' : ''}" data-col="${escAttr(col.id)}">
           <span class="dot" style="background:${checklistColColor(col.id)}"></span>
-          ${col.label}${col.id === it.column ? ' ✓' : ''}
+          ${escHtml(col.label)}${col.id === it.column ? ' ✓' : ''}
         </button>
       `).join('')}
       <button type="button" class="cl-sheet-cancel">Cancel</button>
@@ -5861,8 +5863,6 @@ function migrateSnacks(meals) {
   });
   return meals;
 }
-function escAttr(str) { return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
-function escHtml(str) { return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
 function addMealItem(dayId, slotKey, text) {
   const val = (text || '').trim();
@@ -5959,16 +5959,16 @@ function buildMealCard(day, desktop) {
     card.innerHTML = `
       ${desktop ? `<div class="dinner-hdr">
         <div class="dinner-day-row">
-          <div class="dinner-day">${day.name} <span class="dinner-date">${day.date}</span></div>
+          <div class="dinner-day">${escHtml(day.name)} <span class="dinner-date">${escHtml(day.date)}</span></div>
         </div>
       </div>` : `<div class="day-note-lbl">Meals</div>`}
-      <div id="mealSlots-${day.id}"></div>
+      <div id="mealSlots-${escAttr(day.id)}"></div>
       <div class="dinner-add-row">
-        <input type="text" class="dinner-add-input" id="addItemInput-${day.id}" placeholder="Add an item…" maxlength="60" />
-        <select class="dinner-add-select" id="addItemSelect-${day.id}">
+        <input type="text" class="dinner-add-input" id="addItemInput-${escAttr(day.id)}" placeholder="Add an item…" maxlength="60" />
+        <select class="dinner-add-select" id="addItemSelect-${escAttr(day.id)}">
           ${MEAL_SLOTS.map(s => `<option value="${s.key}">${s.label}</option>`).join('')}
         </select>
-        <button class="dinner-add-btn" id="addItemBtn-${day.id}" type="button" aria-label="Add item">＋</button>
+        <button class="dinner-add-btn" id="addItemBtn-${escAttr(day.id)}" type="button" aria-label="Add item">＋</button>
       </div>
     `;
     const slotsEl = card.querySelector(`#mealSlots-${day.id}`);
@@ -5988,7 +5988,7 @@ function buildMealCard(day, desktop) {
         <div class="meal-items-list">
           ${items.length ? items.map(item => `
             <div class="meal-item">
-              <button class="meal-item-x" type="button" onclick="removeMealItem('${day.id}','${slotDef.key}','${item.id}')" aria-label="Remove item">✕</button>
+              <button class="meal-item-x" type="button" ${does('removeMealItem', day.id, slotDef.key, item.id)} aria-label="Remove item">✕</button>
               <span>${escHtml(item.text)}</span>
             </div>
           `).join('') : ''}
@@ -6040,10 +6040,10 @@ function takeWithListHtml(dayId) {
   return takeWithItems(dayId).map(item => `
     <div class="tw-item${item.done ? ' done' : ''}">
       <label class="tw-check">
-        <input type="checkbox" ${item.done ? 'checked' : ''} onchange="toggleTakeWith('${dayId}','${item.id}')" />
+        <input type="checkbox" ${item.done ? 'checked' : ''} ${picks('toggleTakeWith', dayId, item.id)} />
         <span>${escHtml(item.text)}</span>
       </label>
-      <button class="tw-x" type="button" onclick="removeTakeWith('${dayId}','${item.id}')" aria-label="Remove ${escAttr(item.text)}">✕</button>
+      <button class="tw-x" type="button" ${does('removeTakeWith', dayId, item.id)} aria-label="Remove ${escAttr(item.text)}">✕</button>
     </div>`).join('');
 }
 function takeWithLabel(dayId) {
@@ -6353,7 +6353,7 @@ function socialAddress(v) {
   return /^https?:\/\/[^\s"'<>`@]+\.[^\s"'<>`]+$/i.test(link) ? link : null;
 }
 // A link going into an href or a value: it can't end the attribute it sits in.
-function linkAttr(v) { return String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+const linkAttr = v => escAttr(v);
 function getEffective(entry, act) {
   const o = entry.override || {};
   // A place the trip has no link for may be one whose own website is known.
@@ -6393,27 +6393,27 @@ function openDetailModal(dayId, slot, entry, act) {
   let html = `
     <div class="dm-hdr">
       <div class="dm-emoji" id="dmEmoji" style="background:${categoryStyle(act.type).border}"></div>
-      <div class="dm-title"><h3 id="dmName">${eff.name}</h3></div>
-      <div class="dm-close" onclick="closeDetailModal()">✕</div>
+      <div class="dm-title"><h3 id="dmName">${escHtml(eff.name)}</h3></div>
+      <div class="dm-close" data-tap="closeDetailModal">✕</div>
     </div>
     <div class="dm-badges">
-      <div class="dm-badge owner" style="background:${ownerBg(att)};color:${inkOn(att)}">${ownerLbl}</div>
-      <div class="dm-badge">${day ? `${day.name}, ${day.date}` : ''}${isTimed(slot) ? ` · ${slotToTime(slot)}` : ''}</div>
+      <div class="dm-badge owner" style="background:${ownerBg(att)};color:${inkOn(att)}">${escHtml(ownerLbl)}</div>
+      <div class="dm-badge">${day ? escHtml(`${day.name}, ${day.date}`) : ''}${isTimed(slot) ? ` · ${slotToTime(slot)}` : ''}</div>
       <div class="dm-badge">${durLabel(entry.span)}</div>
-      ${priceUnknown(entry, act) ? '' : `<div class="dm-badge" id="dmCostBadge">${eff.cost === 0 ? 'Free' : `$${eff.cost}/person`}</div>`}
+      ${priceUnknown(entry, act) ? '' : `<div class="dm-badge" id="dmCostBadge">${eff.cost === 0 ? 'Free' : `$${escHtml(eff.cost)}/person`}</div>`}
     </div>
   `;
-  if (isClosedToday) html += `<div class="dm-closed-note">⚠️ Heads up — this is normally closed on ${day ? day.name : 'this day'}.</div>`;
-  if (eff.n) html += `<div class="dm-section"><div class="lbl">Notes</div><div class="val" id="dmNotes">${eff.n}</div></div>`;
-  if (act.loc) html += `<div class="dm-section"><div class="lbl">Location</div><div class="val">${act.loc}</div></div>`;
-  if (act.addr) html += `<div class="dm-section"><div class="lbl">Address</div><div class="val">${act.addr}</div></div>`;
+  if (isClosedToday) html += `<div class="dm-closed-note">⚠️ Heads up — this is normally closed on ${day ? escHtml(day.name) : 'this day'}.</div>`;
+  if (eff.n) html += `<div class="dm-section"><div class="lbl">Notes</div><div class="val" id="dmNotes">${escHtml(eff.n)}</div></div>`;
+  if (act.loc) html += `<div class="dm-section"><div class="lbl">Location</div><div class="val">${escHtml(act.loc)}</div></div>`;
+  if (act.addr) html += `<div class="dm-section"><div class="lbl">Address</div><div class="val">${escHtml(act.addr)}</div></div>`;
 
-  const mealNow = eventMeal(dayId, slot, entry), ref = atArg(slot);
+  const mealNow = eventMeal(dayId, slot, entry);
   html += `<div class="dm-section"><div class="lbl">Getting there</div><div class="dm-meals">
-    <button type="button" class="dm-meal${driving ? ' on' : ''}" aria-pressed="${driving}" onclick="setEventDriving('${dayId}',${ref},${!driving})">We're driving there</button>
+    <button type="button" class="dm-meal${driving ? ' on' : ''}" aria-pressed="${driving}" ${does('setEventDriving', dayId, slot, !driving)}>We're driving there</button>
   </div><div class="dm-hint">${driving ? 'Tapping this event on the calendar opens Maps. Its details are under ⋯.' : 'Turn this on and tapping the event on the calendar opens Maps.'}</div></div>`;
   html += `<div class="dm-section"><div class="lbl">Counts as a meal</div><div class="dm-meals">${
-    MEAL_SLOTS.map(m => `<button type="button" class="dm-meal${mealNow === m.key ? ' on' : ''}" aria-pressed="${mealNow === m.key}" onclick="setEventMeal('${dayId}',${ref},'${m.key}')">${m.label}</button>`).join('')
+    MEAL_SLOTS.map(m => `<button type="button" class="dm-meal${mealNow === m.key ? ' on' : ''}" aria-pressed="${mealNow === m.key}" ${does('setEventMeal', dayId, slot, m.key)}>${m.label}</button>`).join('')
   }</div></div>`;
 
   const cached = state.enrichment[entry.actId];
@@ -6427,21 +6427,21 @@ function openDetailModal(dayId, slot, entry, act) {
 
   html += `
     <div class="dm-actions">
-      <a class="dm-btn maps" href="${mapsUrl}" target="_blank" rel="noopener">Directions</a>
-      ${eff.url ? `<a class="dm-btn site" href="${linkAttr(eff.url)}" target="_blank" rel="noopener">Website</a>` : ''}
-      ${eff.socialUrl ? `<a class="dm-btn site" href="${linkAttr(eff.socialUrl)}" target="_blank" rel="noopener">${BeachPlaces.socialName(eff.socialUrl)}</a>` : ''}
-      <button class="dm-btn edit-btn" onclick="changeTimeFromDetail('${dayId}',${ref})">${isTimed(slot) ? 'Change time' : 'Add a time'}</button>
-      <button class="dm-btn edit-btn" onclick="openEditMode('${dayId}',${ref})">Edit</button>
+      <a class="dm-btn maps" href="${escAttr(mapsUrl)}" target="_blank" rel="noopener">Directions</a>
+      ${eff.url ? `<a class="dm-btn site" href="${escAttr(BeachSafe.link(eff.url))}" target="_blank" rel="noopener">Website</a>` : ''}
+      ${eff.socialUrl ? `<a class="dm-btn site" href="${escAttr(BeachSafe.link(eff.socialUrl))}" target="_blank" rel="noopener">${escHtml(BeachPlaces.socialName(eff.socialUrl))}</a>` : ''}
+      <button class="dm-btn edit-btn" ${does('changeTimeFromDetail', dayId, slot)}>${isTimed(slot) ? 'Change time' : 'Add a time'}</button>
+      <button class="dm-btn edit-btn" ${does('openEditMode', dayId, slot)}>Edit</button>
     </div>
     ${isTimed(slot) ? '' : `<div class="dm-actions" style="margin-top:8px">
-      <button class="dm-btn edit-btn" onclick="nudgeStop('${dayId}',${ref},-1)">↑ Move up</button>
-      <button class="dm-btn edit-btn" onclick="nudgeStop('${dayId}',${ref},1)">↓ Move down</button>
+      <button class="dm-btn edit-btn" ${does('nudgeStop', dayId, slot, -1)}>↑ Move up</button>
+      <button class="dm-btn edit-btn" ${does('nudgeStop', dayId, slot, 1)}>↓ Move down</button>
     </div>`}
     <div class="dm-actions" style="margin-top:8px">
-      <button class="dm-btn edit-btn" aria-pressed="${isEventDone(entry)}" onclick="setEventDone('${dayId}',${ref},${!isEventDone(entry)},true)">${isEventDone(entry) ? '✓ Done. Tap to undo' : 'Mark done'}</button>
-      <button class="dm-btn edit-btn" onclick="moveToIdeasFromDetail('${dayId}',${ref})">Move to ideas</button>
+      <button class="dm-btn edit-btn" aria-pressed="${isEventDone(entry)}" ${does('setEventDone', dayId, slot, !isEventDone(entry), true)}>${isEventDone(entry) ? '✓ Done. Tap to undo' : 'Mark done'}</button>
+      <button class="dm-btn edit-btn" ${does('moveToIdeasFromDetail', dayId, slot)}>Move to ideas</button>
     </div>
-    <div class="dm-hint">Takes it off ${DAYS.find(d => d.id === dayId)?.name || 'this day'} and keeps it in the ideas list behind +, with its people and edits.</div>
+    <div class="dm-hint">Takes it off ${escHtml(DAYS.find(d => d.id === dayId)?.name || 'this day')} and keeps it in the ideas list behind +, with its people and edits.</div>
   `;
   document.getElementById('detailModalBody').innerHTML = html;
   document.getElementById('detailModal').style.display = 'flex';
@@ -6471,12 +6471,12 @@ function changeTimeFromDetail(dayId, slot) {
 
 function renderEnrichmentHTML(data) {
   let html = '<div class="lbl">Trip Details</div><div class="enrich-box">';
-  if (data.driveMinutes != null) html += `<div class="enrich-row">~${data.driveMinutes} min drive from condo</div>`;
-  if (data.menuUrl) html += `<div class="enrich-row"><a href="${data.menuUrl}" target="_blank" rel="noopener">View menu</a></div>`;
+  if (data.driveMinutes != null) html += `<div class="enrich-row">~${escHtml(data.driveMinutes)} min drive from condo</div>`;
+  if (BeachSafe.link(data.menuUrl)) html += `<div class="enrich-row"><a href="${escAttr(BeachSafe.link(data.menuUrl))}" target="_blank" rel="noopener">View menu</a></div>`;
   if (data.hours) html += `<div class="enrich-row">Hours found on site — check the website link above for current hours</div>`;
   if (data.tips && data.tips.length) {
     data.tips.forEach(tip => {
-      html += `<div class="enrich-row enrich-tip"><b>${tip.label}:</b> <span class="enrich-snippet">${tip.snippet}</span></div>`;
+      html += `<div class="enrich-row enrich-tip"><b>${escHtml(tip.label)}:</b> <span class="enrich-snippet">${escHtml(tip.snippet)}</span></div>`;
     });
   }
   if (data.driveMinutes == null && !data.menuUrl && !data.hours && (!data.tips || !data.tips.length)) html += `<div class="enrich-row" style="color:var(--muted)">No extra details found for this one.</div>`;
@@ -6520,13 +6520,13 @@ function openEditMode(dayId, slot) {
   document.getElementById('detailModalBody').innerHTML = `
     <div class="dm-hdr">
       <div class="dm-title"><h3>Edit Event</h3></div>
-      <div class="dm-close" onclick="closeDetailModal()">✕</div>
+      <div class="dm-close" data-tap="closeDetailModal">✕</div>
     </div>
     <div class="edit-form">
       <div class="edit-row">
         <div class="edit-field">
           <label class="edit-lbl">Cost / person ($)</label>
-          <input class="edit-inp" id="editCost" type="number" min="0" value="${eff.cost}">
+          <input class="edit-inp" id="editCost" type="number" min="0" value="${escAttr(eff.cost)}">
         </div>
         <div class="edit-field">
           <label class="edit-lbl" for="editLen">Length</label>
@@ -6537,11 +6537,11 @@ function openEditMode(dayId, slot) {
       </div>
       <div class="edit-field">
         <label class="edit-lbl">Title</label>
-        <input class="edit-inp" id="editName" maxlength="60" value="${eff.name.replace(/"/g,'&quot;')}">
+        <input class="edit-inp" id="editName" maxlength="60" value="${escAttr(eff.name)}">
       </div>
       <div class="edit-field">
         <label class="edit-lbl">Notes</label>
-        <textarea class="edit-inp edit-ta" id="editNotes" rows="3">${eff.n}</textarea>
+        <textarea class="edit-inp edit-ta" id="editNotes" rows="3">${escHtml(eff.n)}</textarea>
       </div>
       <div class="edit-field">
         <label class="edit-lbl">Website URL</label>
@@ -6552,8 +6552,8 @@ function openEditMode(dayId, slot) {
         <input class="edit-inp" id="editSocial" placeholder="@name or a link" maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false" value="${linkAttr(eff.socialUrl)}">
       </div>
       <div class="dm-actions" style="margin-top:16px">
-        <button class="dm-btn maps" onclick="saveEdit('${dayId}',${atArg(slot)})">Save</button>
-        <button class="dm-btn site" onclick="clearOverride('${dayId}',${atArg(slot)})">↺ Reset to default</button>
+        <button class="dm-btn maps" ${does('saveEdit', dayId, slot)}>Save</button>
+        <button class="dm-btn site" ${does('clearOverride', dayId, slot)}>↺ Reset to default</button>
       </div>
     </div>
   `;
@@ -6767,8 +6767,8 @@ const Chat = {
       const time = ts.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       const day = ts.toLocaleDateString([], { month: 'short', day: 'numeric' });
       div.innerHTML = `
-        ${!isMe ? `<div class="chat-who" style="color:${personColor(m.who)}">${personName(m.who)}</div>` : ''}
-        <div class="chat-bubble">${m.text}</div>
+        ${!isMe ? `<div class="chat-who" style="color:${personColor(m.who)}">${escHtml(personName(m.who))}</div>` : ''}
+        <div class="chat-bubble">${escHtml(m.text)}</div>
         <div class="chat-ts">${day} · ${time}</div>
       `;
       el.appendChild(div);
@@ -6816,6 +6816,25 @@ const Chat = {
 document.getElementById('chatInput').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); Chat.send(); }
 });
+
+// What a button on this page may call (assets/safe.js). One that is not listed
+// here does nothing, whatever the page says.
+BeachTap.allow(
+  'changeTimeFromDetail', 'clearOverride', 'closeAcctModal', 'closeDetailModal', 'closeModal', 'closeNewTripForm',
+  'closePasteList', 'closeSheet', 'closeTimes', 'closeTpicker', 'closeTripSettings', 'commitPasteList',
+  'completeLogin', 'copyInviteLink', 'copyTripLink', 'createInvite', 'disableInvite', 'dropTimes', 'hideTripsHome',
+  'moveToIdeasFromDetail', 'navDay', 'nudgeStop', 'openAcctModal', 'openEditMode', 'openFilterPopover', 'openModal',
+  'openNewTripForm', 'openPasteList', 'openSheet', 'openTimes', 'openTripSettings', 'removeMealItem',
+  'removeTakeWith', 'saveBin', 'saveEdit', 'saveTripSettings', 'setEventDone', 'setEventDriving', 'setEventMeal',
+  'shareInviteLink', 'showStarredIdeas', 'showTripsHome', 'submitAccount', 'submitCustom', 'submitNewTrip',
+  'toggleTakeWith',
+  {
+    openMap: () => BeachMap.open(),
+    calView: view => BeachViews.set(view, true),
+    addOwn: () => { closeSheet(); openModal(); },
+    chatToggle: () => Chat.toggle(),
+    chatSend: () => Chat.send(),
+  });
 
 // ── CLOCKS ────────────────────────────────────────────────────────
 // Two live clocks in the who-bar. Intl does the whole job: naming the zone
@@ -7008,9 +7027,9 @@ function renderTripsHome() {
     card.innerHTML = `
       <div class="trip-card-emoji"><img src="assets/blue-star.png" alt="" style="width:32px;height:32px;object-fit:contain"></div>
       <div class="trip-card-body">
-        <div class="trip-card-name">${trip.name}</div>
-        <div class="trip-card-meta">${trip.startDate ? new Date(trip.startDate+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : ''} · ${trip.location || ''}</div>
-        ${crew ? `<div class="trip-card-crew">Crew: ${crew}</div>` : ''}
+        <div class="trip-card-name">${escHtml(trip.name)}</div>
+        <div class="trip-card-meta">${trip.startDate ? new Date(trip.startDate+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : ''} · ${escHtml(trip.location || '')}</div>
+        ${crew ? `<div class="trip-card-crew">Crew: ${escHtml(crew)}</div>` : ''}
       </div>
       <span class="trip-card-status ${status.cls}">${status.label}</span>
     `;

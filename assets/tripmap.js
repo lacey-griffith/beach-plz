@@ -413,7 +413,7 @@
     if (it.stay) return `<span class="tpin stay">${HOUSE}</span>`;
     if (it.port) return `<span class="tpin port">${PLANE}</span>`;
     const kind = isPlanned(it) ? `planned${it.on.every(o => o.done) ? ' done' : ''}` : 'idea';
-    return `<span class="tpin ${kind}"><i>${it.tag || it.n}</i></span>`;
+    return `<span class="tpin ${kind}"><i>${escHtml(it.tag || it.n)}</i></span>`;
   }
   function pinLabel(it) {
     if (it.stay) return `${it.name}. Where you're staying`;
@@ -497,7 +497,7 @@
             iconSize: [PIN, PIN], iconAnchor: [PIN / 2, teardrop ? PIN : PIN / 2],
             // On a day the numbers are the order, so a bubble says which they are.
             html: one ? pinHtml(one) : day && g.pins.length < 4 && g.pins.every(x => !x.tag)
-              ? `<span class="tpin many ${mix} nums"><i>${g.pins.map(x => x.n).join('·')}</i></span>`
+              ? `<span class="tpin many ${mix} nums"><i>${g.pins.map(x => escHtml(x.n)).join('·')}</i></span>`
               : `<span class="tpin many ${mix}"><i>${g.pins.length}<small>spots</small></i></span>`,
           }),
         });

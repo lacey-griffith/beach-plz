@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- What this page may run and talk to. A new service has to be added here: see assets/safe.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-beach'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://beach-plz-proxy.lacey-griffith04.workers.dev https://qlfewdeokwzotqiqozud.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://overpass.private.coffee https://api.open-meteo.com https://geocoding-api.open-meteo.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Profile · beach-plz</title>
@@ -203,12 +205,13 @@ h2.sec {
 
 </div>
 
+<script src="assets/safe.js"></script>
 <script src="assets/merge3.js"></script>
 <script src="assets/tripkeys.js"></script>
 <script src="assets/accounts-config.js"></script>
 <script src="assets/beach-data.js"></script>
 <script src="assets/beach-accounts.js"></script>
-<script>
+<script nonce="beach">
 // If this phone uses accounts and the files above didn't all arrive, hold every
 // change here rather than send it to the old storage. See assets/beach-accounts.js.
 (function (w) {
@@ -226,17 +229,12 @@ h2.sec {
 </script>
 <script src="assets/fresh.js"></script>
 <script src="assets/refresh.js"></script>
-<script>
+<script nonce="beach">
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 const TRIPS_KEY = 'beachplz_trips';
 const TOKENS_KEY = 'bp_members';
 
 const $ = (id) => document.getElementById(id);
-function escHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 function shade(hex, pct) {
   let h = String(hex || '#1B7A8A').replace('#', '');
   if (h.length === 3) h = h.split('').map(c => c + c).join('');

@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- What this page may run and talk to. A new service has to be added here: see assets/safe.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-beach'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://beach-plz-proxy.lacey-griffith04.workers.dev https://qlfewdeokwzotqiqozud.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://overpass.private.coffee https://api.open-meteo.com https://geocoding-api.open-meteo.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Trip Info 🌊</title>
@@ -76,8 +78,9 @@ body{
 
 <div class="footer">🌊 beach-plz · <a href="home.html">Plan your own trip</a></div>
 
+<script src="assets/safe.js"></script>
 <script src="assets/dayorder.js"></script>
-<script>
+<script nonce="beach">
 const params = new URLSearchParams(location.search);
 const DATA_PATH = params.get('data');
 const TRIP_NAME= params.get('name')  || 'Trip Info';
@@ -112,7 +115,9 @@ const BUILT_IN_NAMES = {
 const DAYS_ORDER = ['wed','thu','fri','sat','sun','mon','tue'];
 const DAY_LABELS = {wed:'Wednesday',thu:'Thursday',fri:'Friday',sat:'Saturday',sun:'Sunday',mon:'Monday',tue:'Tuesday'};
 
-function copyText(text, btn) {
+BeachTap.allow('copyText');
+function copyText(text) {
+  const btn = this;   // the button that was tapped
   navigator.clipboard.writeText(text).then(() => {
     btn.textContent = '✓ Copied';
     btn.classList.add('copied');
@@ -159,8 +164,8 @@ function renderAll(record) {
         <div class="info-ico">${f.ico}</div>
         <div class="info-body">
           <div class="info-lbl">${f.lbl}</div>
-          <div class="info-val${f.code?' code':''}">${f.val}</div>
-          ${f.copyable ? `<button class="copy-btn" onclick="copyText('${f.val.replace(/'/g,"\\'")}',this)">Copy</button>` : ''}
+          <div class="info-val${f.code?' code':''}">${escHtml(f.val)}</div>
+          ${f.copyable ? `<button class="copy-btn" ${does('copyText', f.val)}>Copy</button>` : ''}
         </div>
       </div>`;
     });
@@ -174,7 +179,6 @@ function renderAll(record) {
   const orderOf = id => { const i = tripDays.findIndex(d => d.id === id); return i !== -1 ? i : 100 + DAYS_ORDER.indexOf(id); };
   // Days cut from the trip keep their plans in the file but are not on it.
   const dayKeys = [...new Set([...Object.keys(placed), ...loose.map(x => x.e.day)])].filter(id => !tripDays.length || tripDays.some(d => d.id === id)).sort((a,b) => orderOf(a) - orderOf(b));
-  const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const nameOf = id => {
     const own = (record.customActs || []).find(a => a && a.id === id);
     if (own) return own.name;
@@ -188,18 +192,18 @@ function renderAll(record) {
       const acts = [];
       planOf(dayId).forEach(({ at, timed, entry: e }) => {
         const eff = e.override || {};
-        acts.push({ slot: timed ? at : null, name: esc(eff.name || nameOf(e.actId)), span: e.span||1, cost: eff.cost!==undefined?eff.cost:null, e: eff.e||'📅' });
+        acts.push({ slot: timed ? at : null, name: eff.name || nameOf(e.actId), span: e.span||1, cost: eff.cost!==undefined?eff.cost:null, e: eff.e||'📅' });
       });
       if (!acts.length) return;
       const td = tripDays.find(d => d.id === dayId);
       const dayName = (td && `${td.name}, ${td.date}`) || DAY_LABELS[dayId] || dayId.charAt(0).toUpperCase()+dayId.slice(1);
       html += `<div class="day-card">
-        <div class="day-hdr"><div class="day-name">${dayName}</div></div>`;
+        <div class="day-hdr"><div class="day-name">${escHtml(dayName)}</div></div>`;
       acts.forEach(a => {
         html += `<div class="act-row">
           <div class="act-time">${a.slot === null ? '' : slotToTime(a.slot)}</div>
-          <div class="act-name">${a.e} ${a.name}</div>
-          <div class="act-cost">${a.cost===0||a.cost==='0'?'Free':a.cost?'$'+a.cost+'/p':''}</div>
+          <div class="act-name">${escHtml(a.e)} ${escHtml(a.name)}</div>
+          <div class="act-cost">${a.cost===0||a.cost==='0'?'Free':a.cost?'$'+escHtml(a.cost)+'/p':''}</div>
         </div>`;
       });
       html += `</div>`;

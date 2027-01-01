@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- What this page may run and talk to. A new service has to be added here: see assets/safe.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-beach'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://beach-plz-proxy.lacey-griffith04.workers.dev https://qlfewdeokwzotqiqozud.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://overpass.private.coffee https://api.open-meteo.com https://geocoding-api.open-meteo.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>beach-plz 🌊</title>
@@ -129,12 +131,13 @@ h1{
   </svg>
 </div>
 
+<script src="assets/safe.js"></script>
 <script src="assets/merge3.js"></script>
 <script src="assets/tripkeys.js"></script>
 <script src="assets/accounts-config.js"></script>
 <script src="assets/beach-data.js"></script>
 <script src="assets/beach-accounts.js"></script>
-<script>
+<script nonce="beach">
 // If this phone uses accounts and the files above didn't all arrive, hold every
 // change here rather than send it to the old storage. See assets/beach-accounts.js.
 (function (w) {
@@ -151,7 +154,7 @@ h1{
 })(window);
 </script>
 <script src="assets/fresh.js"></script>
-<script>
+<script nonce="beach">
 // Who you signed in as, and whether you have seen the picker, are remembered
 // per trip (assets/tripkeys.js) — one trip's answer should not stand in for
 // another's. TRIP is resolved just below; these read it when they are called.
@@ -229,10 +232,6 @@ function shade(hex, pct) {
   return '#' + (0x1000000 + r*0x10000 + g*0x100 + b).toString(16).slice(1);
 }
 
-function escHtml(str) {
-  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-}
 
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 
@@ -386,7 +385,7 @@ function render() {
     const sub = IS_PORT_A ? 'Go to my map \u2192' : 'Open the planner \u2192';
     el.innerHTML = PEOPLE.map(p => `
       <button class="choice" data-who="${escHtml(p.id)}"
-              style="background:linear-gradient(150deg,${shade(p.color,30)},${shade(p.color,-18)})">
+              style="background:linear-gradient(150deg,${escHtml(shade(p.color,30))},${escHtml(shade(p.color,-18))})">
         <span class="choice-sheen"></span>
         <div class="choice-initial">${escHtml((p.name.trim()[0] || '?').toUpperCase())}</div>
         <div class="choice-text">
