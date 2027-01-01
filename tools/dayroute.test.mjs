@@ -292,14 +292,26 @@ const again = o => o.flat().map((s, i) => ({ ...s, pos: 720 + i }));
 const far = o => { let n = 0, x = HILO; o.forEach(s => { n += P.metres(x, s.at); x = s.at; }); return n; };
 check('one long drive does not hide a zigzag at the other end of the day', () => {
   const p = R.plan(day(FAR(), OUT), {});
-  assert.ok(p.better && p.better.saves >= 3 && p.better.saves < p.min * .1, JSON.stringify([p.min, p.better && p.better.saves]));
+  assert.ok(p.better && p.better.saves >= 5 && p.better.saves < p.min * .1, JSON.stringify([p.min, p.better && p.better.saves]));
   assert.equal(names(p.better.order).at(-1), 'Punaluu Black Sand Beach');
 });
 check('whatever order the day starts in, what is shown is within a few minutes of the best', () => {
   const perms = a => (a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(q => [x, ...q])));
   const shown = perms(FAR('Wild Crafted Hawaii')).map(o => { const p = R.plan(day(again(o), OUT), {}); const x = p.better ? p.better : p; return x.legs.flat().reduce((n, l) => n + l.exact, 0); });
   assert.equal(shown.length, 120);
-  assert.ok(Math.max(...shown) - Math.min(...shown) < 5, String([Math.min(...shown), Math.max(...shown)]));
+  assert.ok(Math.max(...shown) - Math.min(...shown) < 6.5, String([Math.min(...shown), Math.max(...shown)]));
+});
+check('a few minutes are not worth shuffling a day for, with a flight at the end of it or not', () => {
+  const perms = a => (a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(q => [x, ...q])));
+  [OUT, { homes: [HILO] }].forEach(x => {
+    const all = perms(FAR('Wild Crafted Hawaii')).map(o => R.plan(day(again(o), x), {}).better);
+    assert.ok(all.some(b => !b) && all.every(b => !b || b.saves >= 5), String(all.map(b => b && b.saves)));
+  });
+});
+check('getting to a place just before it closes is no way to save time for a flight', () => {
+  const o = FAR('Wild Crafted Hawaii', 'Perfect Harmony').map(x => ({ ...x, span: 3, open: x.name === 'Hilo Coffee Corner' ? [[420, 720]] : null }));
+  const p = R.plan(day(o, OUT), {}), was = p.visits.get('Hilo Coffee Corner').wrong;
+  if (p.better && !was) assert.equal(p.better.visits.get('Hilo Coffee Corner').wrong, '');
 });
 check('once the better order is saved, nothing more is suggested', () => {
   const p = R.plan(day(FAR(), OUT), {});

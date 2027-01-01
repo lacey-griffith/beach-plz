@@ -182,7 +182,9 @@
         const over = Math.max(0, begin + lasts - fits[1]);
         out.cost += over * WORTH.short;
         if (over > 10 && !out.wrong) { out.wrong = 'short'; out.until = fits[1]; }
-        return Object.assign(out, { begin, end: Math.min(begin + lasts, fits[1]) });
+        // The whole visit is counted even when it is cut short, or arriving just
+        // before closing would look like a way to save time.
+        return Object.assign(out, { begin, end: begin + lasts });
       }
     }
     return Object.assign(out, { begin, end: begin + lasts });
@@ -200,7 +202,7 @@
       return v;
     });
     const go = part.end ? minutes(at, part.end, known) : 0;
-    return { visits, back: t + go, cost: cost + go + flightCost(part, t + go) };
+    return { visits, back: t + go, late: flightCost(part, t + go), cost: cost + go };
   }
   // At the airport an hour and a half ahead.
   const flightCost = (part, t) => (part.leaves && !part.leaves.done && part.end ? Math.max(0, t - (part.leaves.at - 90)) * WORTH.late : 0);
@@ -259,12 +261,13 @@
   // The whole day: what it is now and, when there is one, a better order. That is
   // one that keeps a stop from being missed, or that comes out at least WORTHWHILE
   // minutes ahead once driving, waiting at a closed door and the rest are added up.
+  // Less than that is within the guesswork, and not worth shuffling a plan for.
   // The bar is the same for every day. It used to rise with the day's driving, and
   // one long drive then hid every zigzag at the other end of it.
   // Saving is only claimed when it is sure. With the drive from or to where they
   // are staying not known, an order that starts or ends far away looks shorter
   // than it is, so the first or last stop is held and the rest goes round it.
-  const WORTHWHILE = 3;
+  const WORTHWHILE = 5;
   function better(p, was, known, dayStart) {
     const pinned = p.stops.filter(s => s.at && !s.still), held = [!p.start && pinned[0], !p.end && pinned[pinned.length - 1]].filter(Boolean).map(s => s.key);
     const open = best(p, known, dayStart);
@@ -273,7 +276,10 @@
     const o = held.length ? best(p, known, dayStart, held) : open;
     if (!o) return null;
     const w = walk(p, o, known, dayStart);
-    return wrongs(w) === wrongs(was) && was.cost - w.cost >= WORTHWHILE ? o : null;
+    // A minute sooner at the airport counts for three when orders are made, so it
+    // is weighed by itself here: three minutes are still only three.
+    const gains = was.cost - w.cost >= WORTHWHILE || (was.late - w.late) / WORTH.late >= 2 * WORTHWHILE;
+    return wrongs(w) === wrongs(was) && gains ? o : null;
   }
   function plan(day, known) {
     const { driven: ps, all } = parts(day), dayStart = day.dayStart;
