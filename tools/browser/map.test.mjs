@@ -47,15 +47,19 @@ const open = async (r, o = {}) => {
 const shot = (p, name) => (process.env.SHOTS ? p.shot(`${process.env.SHOTS}/map-${name}.png`) : null);
 const text = s => `(document.querySelector('${s}')||{}).textContent||''`;
 const order = "[...document.querySelectorAll('.tmap-stoprow:not(.tmap-port) .tmap-row b')].map(b=>b.textContent)";
-// Every pin of a stop that can be seen: on screen, above the panel, and with no other one over its middle.
-const pins = `(()=>{const sheet=document.querySelector('.tmap-sheet').getBoundingClientRect().top,top=document.querySelector('.tmap-stage').getBoundingClientRect().top;return [...document.querySelectorAll('.tpin-wrap')].filter(w=>w.querySelector('.tpin.planned:not(.many)')).map(w=>{const b=w.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+18,hit=document.elementFromPoint(x,y);return {n:w.querySelector('i').textContent,seen:x>0&&x<innerWidth&&y>top&&y<sheet&&w.contains(hit)}}).sort((a,b)=>a.n-b.n)})()`;
+// Every pin with a stop's number on it, or several: whether it can be seen and
+// tapped, above the panel and with nothing over its middle.
+const pins = `(()=>{const sheet=document.querySelector('.tmap-sheet').getBoundingClientRect().top,top=document.querySelector('.tmap-stage').getBoundingClientRect().top;return [...document.querySelectorAll('.tpin-wrap')].filter(w=>w.querySelector('.tpin.planned,.tpin.many')).map(w=>{const b=w.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2-4,i=w.querySelector('i'),t=i.getBoundingClientRect();return {n:i.textContent,at:[Math.round(x),Math.round(y)],fits:t.width<=44&&t.height<22,seen:x>0&&x<innerWidth&&y>top&&y<sheet&&w.contains(document.elementFromPoint(x,y))}})})()`;
+const numbers = ps => ps.filter(x => x.seen && x.fits).flatMap(x => x.n.split(', ').flatMap(r => { const [a, b = a] = r.split(' to ').map(Number); return Array.from({ length: b - a + 1 }, (_, i) => a + i); })).sort((a, b) => a - b);
 
 title('A day with one stop far from the rest');
 {
   const p = await open(made());
   const own = ['Bookends', 'Lanikai Beach', 'Waimea Bay', 'Crystal shop', 'Kailua Beach', 'Picnic lunch'];
   same(await p.run(order), own, 'opens in the day\'s own order');
-  same((await p.run(pins)).filter(x => x.seen).map(x => x.n), ['1', '2', '4', '5'], 'the stops in town each have a pin that can be seen and tapped');
+  const town = await p.run(pins);
+  same(numbers(town), [1, 2, 4, 5], `every stop in town can be seen, tapped and told apart (${JSON.stringify(town)})`);
+  ok(town.filter(x => x.seen).length >= 3, 'and they are not one pile');
   const bar = await p.run("[...document.querySelectorAll('.tmap-jump button')].map(b=>{const r=b.getBoundingClientRect();return [b.textContent,b.getAttribute('aria-pressed'),r.left>=0&&r.right<=innerWidth-52,r.height>=44]})");
   same(bar, [['Whole day', 'false', true, true], ['Stops 1, 2, 4, 5', 'true', true, true]], 'both buttons fit beside the close button');
   ok(await p.run("document.querySelectorAll('.tarrow').length>1"), 'arrows say which way the road goes');
@@ -64,8 +68,9 @@ title('A day with one stop far from the rest');
   ok(/would save about/.test(await p.run(text('.tmap-better'))) && /open for the whole visit/.test(await p.run(text('.tmap-better'))), `a faster order is offered (${await p.run(text('.tmap-better'))})`);
   await shot(p, 'town');
   await p.run("document.querySelector('.tmap-jump button').click()"); await sleep(1200);
-  ok(await p.run("[...document.querySelectorAll('.tpin-wrap')].some(w=>w.textContent.includes('3'))"), 'the whole day shows the far stop'); await shot(p, 'whole');
-  ok(await p.run("[...document.querySelectorAll('.tpin.many.nums')].some(b=>/1/.test(b.textContent)&&b.scrollWidth<=b.parentElement.offsetWidth+2)||document.querySelectorAll('.tpin.many').length>0"), 'and the ones in town as a bubble');
+  const all = await p.run(pins);
+  ok(all.some(x => x.n === '3' && x.seen) && all.length === 2, `the whole day shows the far stop, and the ones in town as one bubble (${JSON.stringify(all)})`);
+  await shot(p, 'whole');
   await p.run("document.querySelectorAll('.tmap-jump button')[1].click()"); await sleep(1000);
   await p.run("document.querySelector('[data-act=try]').click()"); await sleep(3500);
   const other = await p.run(order);
