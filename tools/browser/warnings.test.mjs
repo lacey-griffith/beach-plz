@@ -70,7 +70,7 @@ title('A flight to catch, on the day itself');
   const r = made({ anytime: loose(['c-wai', 'c-kai', 'c-shop'], { 'c-wai': 8 }), flights: [{ id: 'f2', date: '2027-01-02', from: 'HNL', to: 'AUS', num: 'X2', dep: '18:55', arr: '07:20', nextDay: true, who: ['ann', 'bob'] }] });
   const p = await open(r, { now: '2027-01-02T12:05:00-10:00' });
   ok(await p.until(`${day}.querySelector('.cc-late')`), 'the day page says so, above the stops');
-  ok(/6:55pm flight/.test(await p.run(text('.cc-late'))) && /by .*pm|Head to/.test(await p.run(text('.cc-late'))), `with when to leave (${await p.run(text('.cc-late'))})`);
+  ok(/6:55pm flight/.test(await p.run(text('.cc-late'))) && /by .*pm|Head to|drop a stop/.test(await p.run(text('.cc-late'))), `with when to leave (${await p.run(text('.cc-late'))})`);
   ok(/Tick off stops/.test(await p.run(text('.cc-warn-why'))), 'and that ticking off keeps it right');
   await shot(p, 'flight');
   const before = p.server.files[T].text;

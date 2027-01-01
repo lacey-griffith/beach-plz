@@ -86,7 +86,7 @@ title('The day itself, with a flight to catch');
 {
   const r = made({ flights: [{ id: 'f2', date: '2027-01-02', from: 'HNL', to: 'AUS', num: 'X2', dep: '18:55', arr: '07:20', nextDay: true, who: ['ann', 'bob'] }] });
   const p = await open(r, { now: '2027-01-02T12:05:00-10:00' });
-  ok(/flight/.test(await p.run(text('.tmap-late'))) && /Leave |Head to/.test(await p.run(text('.tmap-late'))), `says the flight is at risk (${await p.run(text('.tmap-late'))})`);
+  ok(/flight/.test(await p.run(text('.tmap-late'))) && /Leave |Head to|drop a stop/.test(await p.run(text('.tmap-late'))), `says the flight is at risk (${await p.run(text('.tmap-late'))})`);
   ok(/set off around 12:(00|15)pm/.test(await p.run(text('.tmap-body > .tmap-hint'))), `planned from the time it is (${await p.run(text('.tmap-body > .tmap-hint'))})`);
   await shot(p, 'flight');
   same(await p.broke(), [], 'nothing broke');

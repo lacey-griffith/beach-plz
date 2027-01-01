@@ -4921,7 +4921,7 @@ function showDayWarnings() {
   cards.forEach(([card, says]) => { if (says) card.querySelector('.cc-body').append(put('cc-warn', says)); });
   const top = col.querySelector('.cc-daymap');
   if (show.flight && top) top.after(put('cc-late', ...show.flight));
-  if (some) col.querySelector('.cc-meals')?.before(put('cc-warn-why', `Worked out as if you set off around ${show.from}, without traffic.${show.today ? ' Tick off stops as you go to keep this right.' : ''} Roads © OpenStreetMap contributors.`));
+  if (some) col.querySelector('.cc-meals')?.before(put('cc-warn-why', `Worked out as if you set off around ${show.from}, without traffic.${show.today ? ' Tick off stops as you go.' : ''} Roads © OpenStreetMap contributors.`));
 }
 // The roads for the day on screen, once: the phone keeps them.
 async function askRoads(w, id) {

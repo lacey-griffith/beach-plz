@@ -418,6 +418,7 @@ check('a flight the day would miss is known, with when to leave the last stop', 
   const ok = on(1135), bad = on(900), today = on(1135, 780);
   assert.ok(ok.late <= 90 && bad.late > 200 && today.late > 100, JSON.stringify([ok, bad, today]));
   assert.equal(bad.stop, 'Punaluu Black Sand Beach'); assert.ok(bad.by < 900 - 90 - 60);
+  assert.ok(ok.there < ok.by && bad.there >= bad.by, JSON.stringify([ok, bad]));   // no leaving the last stop in time when it isn't reached by then
   assert.deepEqual(R.plan(day(FAR(), { homes: [HILO] }), {}).flights, []);
 });
 check('part way through today it goes on from the last stop ticked off, and the clock counts', () => {

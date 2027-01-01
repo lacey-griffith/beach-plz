@@ -235,11 +235,12 @@
   const flightCost = (part, t) => (part.leaves && !part.leaves.done && part.end ? Math.max(0, t - (part.leaves.at - AHEAD)) * WORTH.late : 0);
   // The flights the day drives to: when it would get to the airport, how late that
   // is, and when to leave the last stop, { stop, by }, to be there in time.
+  // `there` is when that stop would begin: past `by`, and the day is one too long.
   function catches(parts, order, ls, ws) {
     return parts.map((p, i) => {
       if (!p.leaves || p.leaves.done || !p.end || !p.end.code) return null;
       const go = ls[i].find(l => !l.to), last = order[i].filter(s => s.at).pop();
-      return { at: p.leaves.at, name: p.end.name, back: ws[i].back, late: ws[i].back - (p.leaves.at - AHEAD), stop: last && last.key, by: p.leaves.at - AHEAD - (go ? go.exact : 0) };
+      return { at: p.leaves.at, name: p.end.name, back: ws[i].back, late: ws[i].back - (p.leaves.at - AHEAD), stop: last && last.key, there: last ? ws[i].visits.find(v => v.key === last.key).begin : null, by: p.leaves.at - AHEAD - (go ? go.exact : 0) };
     }).filter(Boolean);
   }
   const WRONG = ['shut', 'missed', 'late'];

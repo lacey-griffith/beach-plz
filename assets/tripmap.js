@@ -967,7 +967,7 @@
     if (!x) return null;
     const last = d.stops.find(s => s.key === x.stop), by = Math.floor(x.by / 15) * 15, gone = d.now !== null && d.now >= by;
     return [`This day ${x.back > x.at - 30 ? 'misses' : 'is tight for'} your ${H.say(x.at)} flight`,
-      `You'd reach ${x.name} around ${near15(x.back)}. ${gone ? 'Head to the airport now.' : `Leave ${last ? last.name : 'your last stop'} by ${H.say(by)}, or drop a stop.`}`];
+      `You'd reach ${x.name} around ${near15(x.back)}${!gone && x.there >= by ? ', so drop a stop to make it.' : `. ${gone ? 'Head to the airport now.' : `Leave ${last ? last.name : 'your last stop'} by ${H.say(by)}, or drop a stop.`}`}`];
   }
   function stopRow(s, v) {
     const it = items.find(x => x.stop && x.stop.key === s.key);
