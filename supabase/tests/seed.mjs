@@ -4,7 +4,7 @@ import { sql, signUp, rpc } from './lib.mjs';
 import './make-old-files.mjs';
 import { readFolder, toSql } from '../copy/copy.mjs';
 import { writeFileSync, mkdirSync } from 'node:fs';
-const OUT = process.env.SHOTS || '/tmp/shots', BASE_SLUG = 'trip-test-2027', N = Number(process.env.COPIES) || 10;
+const OUT = process.env.SHOTS || '/tmp/shots', BASE_SLUG = 'trip-test-2027', N = Number(process.env.COPIES) || 12;
 mkdirSync(OUT, { recursive: true });
 sql(`delete from auth.users; delete from public.trips; delete from private.settings; delete from private.legacy_files`);
 const folder = readFolder(new URL('./old-files/', import.meta.url).pathname), first = [], ben = [];

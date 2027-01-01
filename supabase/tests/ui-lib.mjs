@@ -13,12 +13,15 @@ export const engine = process.env.ENGINE === 'webkit' || process.argv.includes('
 export async function launch() { return (engine === 'webkit' ? webkit : chromium).launch(); }
 // A phone of its own. Accounts are on, only the local stack is reachable, and
 // anything the page complains about is kept.
-export async function phone(browser, { on = true, ...opt } = {}) {
-  const ctx = await browser.newContext({ ...devices['iPhone 14'], defaultBrowserType: undefined, timezoneId: 'Pacific/Honolulu', ...opt });
+// The look around a first sign-in gets would sit on top of everything else, so
+// it is left out unless a test is about it.
+export async function phone(browser, { on = true, tour = false, ...opt } = {}) {
+  const ctx = await browser.newContext({ ...devices['iPhone 14'], defaultBrowserType: undefined, timezoneId: 'Pacific/Honolulu', serviceWorkers: 'block', ...opt });   // sw.js would fetch the real switch past the one below
   const state = { errors: [], old: [] };
   await ctx.route('**/*', r => {
     const u = r.request().url();
     if (u.startsWith(BASE + '/assets/accounts-config.js')) return r.fulfill({ contentType: 'text/javascript', body: `window.BEACH_ACCOUNTS={on:${on},url:'${BASE}',key:'sb_publishable_local'}` });
+    if (!tour && u.startsWith(BASE + '/assets/tour.js')) return r.fulfill({ contentType: 'text/javascript', body: 'window.BeachTour={loaded(){},isOpen:()=>false}' });
     if (u.startsWith(BASE)) return r.continue();
     if (/beach-plz-proxy/.test(u)) state.old.push(`${r.request().method()} ${u}`);
     return r.abort();

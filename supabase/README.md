@@ -11,6 +11,7 @@ one file each. It is all switched off until `assets/accounts-config.js` says so.
 | `dev/stack.sh` | a local copy of what a Supabase project runs, for tests. |
 | `tests/all.sh` | every test: access checks against the data API, then the real pages in Chrome's and Safari's engines. |
 | `../assets/beach-accounts.js` | signs people in and answers the pages' requests from the new storage. |
+| `../assets/tour.js` | the look around a first sign-in gets, once per person. My account shows it again. |
 | `../assets/beach-data.js` | turns rows into the record the pages know, and a changed record into the rows that changed. |
 
 ## Who can do what
@@ -34,7 +35,9 @@ Done on Dec 30, 2026 for the project named in `assets/accounts-config.js`, up to
 step 2. The three files of Dec 28 in `migrations/` have been run there, so they are
 fixed from now on: any change to a table or a rule goes in a new file. Not run there
 yet: `20261231000001_untimed.sql` (stops with no time). Until it is, a trip on the
-new storage refuses a stop with no time and says it wasn't saved.
+new storage refuses a stop with no time and says it wasn't saved. Nor is
+`20270101000001_tour.sql` (who has seen the look around): until it is, each phone
+remembers that by itself, so a new phone shows it again.
 
 1. Run the files in `migrations/` in order.
 2. Authentication settings:

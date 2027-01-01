@@ -101,6 +101,8 @@
 <script src="assets/calviews.js"></script>
 <script src="assets/localideas.js"></script>
 <link rel="stylesheet" href="assets/localideas.css">
+<script src="assets/tour.js"></script>
+<link rel="stylesheet" href="assets/tour.css">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -2476,6 +2478,7 @@ function isMidTask() {
   if ([...document.querySelectorAll('.dinner-add-input')].some(el => el.value.trim())) return true;
   if (document.getElementById('sheetOverlay')?.classList.contains('on')) return true;
   if (document.querySelector('.jelly-overlay')) return true;
+  if (window.BeachTour && BeachTour.isOpen()) return true;
   return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal', 'mapView', 'timesModal']
     .some(id => { const el = document.getElementById(id); return !!el && el.style.display !== 'none'; });
 }
@@ -7763,7 +7766,7 @@ startCountdown();
 startClocks();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }
 loadBin()
-  .then(() => { BeachRefresh.loaded(!!_snap); startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
+  .then(() => { BeachRefresh.loaded(!!_snap); if (window.BeachTour) BeachTour.loaded(!!_snap); startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
   .catch(() => { setSyncState('err'); renderAll(); });
 </script>
 <script src="assets/phone.js"></script>

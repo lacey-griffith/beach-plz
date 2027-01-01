@@ -35,6 +35,8 @@ jobs:
       - run: node tools/saves.test.mjs
       # Accounts: the trip as rows, and back.
       - run: node tools/beach-data.test.mjs
+      # Which stops a first look around has, and that it is shown once.
+      - run: node tools/tour.test.mjs
       # A day's order, for stops with and without a time.
       - run: node tools/dayorder.test.mjs
       # The map's day view: the drive between stops, when places are open, and a
