@@ -35,12 +35,16 @@ jobs:
       - run: node tools/saves.test.mjs
       # Accounts: the trip as rows, and back.
       - run: node tools/beach-data.test.mjs
+      # Which stops a first look around has, and that it is shown once.
+      - run: node tools/tour.test.mjs
       # A day's order, for stops with and without a time.
       - run: node tools/dayorder.test.mjs
       # The map's day view: the drive between stops, when places are open, and a
       # better order.
       - run: node tools/dayroute.test.mjs
       - run: node tools/hours.test.mjs
+      # What to know before going to a place.
+      - run: node tools/know.test.mjs
 
   pages:
     name: Page assets
@@ -90,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [text, saves, offline]
+        test: [text, saves, offline, map]
     steps:
       - uses: actions/checkout@v4
       # 22 for its built-in WebSocket. The browser is the Chrome that is

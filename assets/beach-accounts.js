@@ -168,7 +168,7 @@
     try { const c = await A.ready; await c.auth.signOut({ scope: 'local' }); } catch (e) { /* offline: still signed out here */ }
     // What this phone kept for offline use goes with the account. The trips it
     // had before accounts are not the account's, and stay put by.
-    [AUTH_KEY, TRIPS_KEY, MANIFEST, ACTIVE].forEach(k => put(k, null));
+    [AUTH_KEY, TRIPS_KEY, MANIFEST, ACTIVE, 'bp_tour'].forEach(k => put(k, null));
     if (!keep) unsentKeys().forEach(k => put(k, null));
     dropKept();
   };
@@ -339,8 +339,10 @@
   }
 
   // ── The few things on the pages that accounts change ─────────────────────
+  // The trip on screen, with what this person is on it.
+  A.tripHere = () => { const t = A.trips().find(x => D.tripId(x) === get(ACTIVE)); return t ? Object.assign({}, t, { role: role.get(t.slug) || t.role }) : null; };
   function dress() {
-    const t = A.trips().find(x => D.tripId(x) === get(ACTIVE)), r = (t && (role.get(t.slug) || t.role)) || '';
+    const r = (A.tripHere() || {}).role || '';
     document.documentElement.classList.toggle('bp-look', r === 'read_only');
     document.documentElement.classList.toggle('bp-crew', r === 'crew' || r === 'read_only');
   }

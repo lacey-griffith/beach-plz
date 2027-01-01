@@ -94,12 +94,15 @@
 <link rel="stylesheet" href="assets/refresh.css">
 <script src="assets/places.js"></script>
 <script src="assets/hours.js"></script>
+<script src="assets/know.js"></script>
 <script src="assets/dayroute.js"></script>
 <script src="assets/tripmap.js"></script>
 <link rel="stylesheet" href="assets/tripmap.css">
 <script src="assets/calviews.js"></script>
 <script src="assets/localideas.js"></script>
 <link rel="stylesheet" href="assets/localideas.css">
+<script src="assets/tour.js"></script>
+<link rel="stylesheet" href="assets/tour.css">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap');
 
@@ -531,6 +534,9 @@ button.dm-close { padding: 0; border: 0; font: inherit; font-weight: 800; }
 body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
 .sea-glass-modal { background: var(--modal-bg); border-radius: 22px 26px 20px 24px / 24px 20px 26px 22px; padding: 22px 20px 28px; width: 100%; max-width: 460px; max-height: 82vh; overflow-y: auto; box-shadow: var(--modal-shadow); }
+/* The glass is a tint over a solid layer: what is behind a window never shows
+   through its words. */
+.sea-glass-modal { background-color: var(--white); }
 .dm-hdr { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 4px; }
 .dm-emoji { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; margin-top: 6px; }
 .dm-title { flex: 1; }
@@ -553,6 +559,15 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .dm-btn.edit-btn { background: var(--sand-d); color: var(--ocean-d); border: 1.5px solid var(--tan-d); }
 .enrich-btn { width: 100%; background: var(--mint-l); color: var(--ocean-d); border: 1.5px dashed var(--line); border-radius: 12px; padding: 10px; font-weight: 700; font-size: 12.5px; }
 .enrich-btn:disabled { opacity: .6; }
+.enrich-box + .dm-hint, .enrich-box + .enrich-btn, .dm-hint + .enrich-btn { margin-top: 8px; }
+.dm-open { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-weight: 700; }
+.dm-now { font-size: 11.5px; font-weight: 800; padding: 3px 10px; border-radius: 12px; }
+.dm-now.yes { background: var(--mint-l); color: var(--ocean-d); }
+.dm-now.no { background: var(--coral-bg); color: var(--coral-d); }
+.dm-now.ask { background: var(--sand-d); color: var(--ocean-d); }
+.dm-call { display: inline-flex; align-items: center; min-height: 40px; margin-top: 6px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--tan-d); background: var(--white); color: var(--ocean-d); font-weight: 800; font-size: 13px; text-decoration: none; }
+.dm-need { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.45; color: var(--text); }
+.dm-need li + li { margin-top: 3px; }
 .enrich-box { display: flex; flex-direction: column; gap: 6px; background: var(--mint-l); border-radius: 10px; padding: 8px 10px; }
 .enrich-row { font-size: 12px; color: var(--text); }
 .enrich-row a { color: var(--ocean-d); font-weight: 700; }
@@ -1019,9 +1034,6 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
    at 2100, under the card (5000), so the form opened where nobody could see
    it and the button looked dead. */
 #acctModal { z-index: 5100; }
-/* Its glass is see-through, which suits a dimmed planner behind it but lets
-   the card's own buttons show through the form. A solid layer underneath. */
-#acctModal .sea-glass-modal, #timesModal .sea-glass-modal { background-color: var(--white); }
 .login-gate {
   position: fixed; inset: 0; z-index: 5000;
   background-color: var(--sand);
@@ -2466,6 +2478,7 @@ function isMidTask() {
   if ([...document.querySelectorAll('.dinner-add-input')].some(el => el.value.trim())) return true;
   if (document.getElementById('sheetOverlay')?.classList.contains('on')) return true;
   if (document.querySelector('.jelly-overlay')) return true;
+  if (window.BeachTour && BeachTour.isOpen()) return true;
   return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal', 'mapView', 'timesModal']
     .some(id => { const el = document.getElementById(id); return !!el && el.style.display !== 'none'; });
 }
@@ -4011,7 +4024,11 @@ function moveToIdeasFromDetail(dayId, slot) {
 }
 // Nobody has looked up what a local spot costs, so it does not say Free until
 // somebody has saved a cost for it, 0 included.
-function priceUnknown(entry, act) { return !!(act && act.local) && !act.cost && !(entry && entry.override && entry.override.cost !== undefined); }
+function priceUnknown(entry, act) {
+  const o = entry && entry.override;
+  if (act && !act.cost && !(o && o.cost) && BeachKnow.about(act, _activeTrip).fee) return true;   // it does charge, whatever was saved
+  return !!(act && act.local) && !act.cost && !(o && o.cost !== undefined);
+}
 // Which days an idea is on, for the ideas list.
 function daysWithAct(actId) {
   return DAYS.filter(d => Object.values(state.placed[d.id] || {}).some(e => e && e.isStart && e.actId === actId)
@@ -6235,7 +6252,7 @@ function mapDayPlan(actId, dayId) {
 function openOn(act, name, dayId) {
   const i = DAYS.findIndex(d => d.id === dayId), iso = dayIso(i);
   if (!act || !iso) return { open: null, says: 'Hours not known' };
-  const look = (state.enrichment || {})[act.id];
+  const look = lookFor(act.id);
   const h = BeachHours.on({ name: act.name, addr: act.addr, closed: act.cl, typed: (state.openHours || {})[act.id], found: look && look.hours }, iso, _activeTrip);
   return { ...h, says: BeachHours.words(h, DAYS[i].name) };
 }
@@ -6254,14 +6271,14 @@ function mapDay(dayId) {
   if (i < 0 || !slots) return null;
   const when = BeachViews.when(i), n = new Date(), now = n.getHours() * 60 + n.getMinutes();
   return {
-    id: dayId, name: DAYS[i].name, past: when === 'past', dayStart: H_START * 60,
+    id: dayId, name: DAYS[i].name, past: when === 'past', dayStart: H_START * 60, holiday: dayIso(i) ? BeachHours.holiday(dayIso(i)) : '',
     // To the quarter hour, so a map left open is not redrawn every minute.
     now: when === 'today' ? Math.ceil(now / 15) * 15 : null,
     stops: dayStops(dayId).map(({ at, timed, pos, entry: e, act }) => {
       const past = when === 'past' || (when === 'today' && timed && pos <= now), done = isEventDone(e), name = getEffective(e, act).name;
       const hours = openOn(act, name, dayId), meal = timed ? null : eventMeal(dayId, at, e);
       return { act: e.actId, ref: at, slot: timed ? at : null, pos, span: Number(e.span) || 1, name, takes: durLabel(Number(e.span) || 1), done, past,
-        still: done || past, lock: timed ? null : lockOf(e, meal), meal, open: hours.open, hours };
+        still: done || past, lock: timed ? null : lockOf(e, meal), meal, open: hours.open, maybe: !!hours.holiday, unsure: !!hours.holiday || (!hours.open && hours.from !== 'outdoors'), hours };
     }),
     flights: flightsForDay(dayId, true).map(({ f }) => {
       const at = flightMinutes(f.dep), clock = t => { const c = flightClock(t); return c && `${c.h}${c.ap.toLowerCase()}`; };
@@ -6383,24 +6400,25 @@ async function geocodeAddress(addr) {
   } catch { return null; }
 }
 
-async function getDriveMinutesFromCondo(lat, lng) {
-  if (!state.condoInfo?.lat || !state.condoInfo?.lng || lat == null || lng == null) return null;
+// A fetch that gives up, answer and all. On a weak signal one can hang for minutes.
+async function fetchJsonWithin(url, ms) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms);
   try {
-    const coordStr = `${state.condoInfo.lng},${state.condoInfo.lat};${lng},${lat}`;
-    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=false`);
-    if (!r.ok) return null;
-    const data = await r.json();
-    if (!data.routes || !data.routes.length) return null;
-    return Math.round(data.routes[0].duration / 60);
-  } catch { return null; }
+    const r = await fetch(url, { signal: stop.signal });
+    return r.ok ? await r.json() : null;
+  } catch { return null; } finally { clearTimeout(t); }
 }
 
-async function fetchUrlEnrichment(targetUrl) {
-  try {
-    const r = await fetch(`${PROXY_BASE}/enrich?url=${encodeURIComponent(targetUrl)}`);
-    if (!r.ok) return null;
-    return await r.json();
-  } catch { return null; }
+async function getDriveMinutesFromCondo(lat, lng) {
+  if (!state.condoInfo?.lat || !state.condoInfo?.lng || lat == null || lng == null) return null;
+  const coordStr = `${state.condoInfo.lng},${state.condoInfo.lat};${lng},${lat}`;
+  const data = await fetchJsonWithin(`https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=false`, 4000);
+  return data && data.routes && data.routes.length ? Math.round(data.routes[0].duration / 60) : null;
+}
+
+// The server itself gives a website 8 seconds.
+function fetchUrlEnrichment(targetUrl) {
+  return fetchJsonWithin(`${PROXY_BASE}/enrich?url=${encodeURIComponent(targetUrl)}`, 9000);
 }
 
 // ── SHEET (mobile) ────────────────────────────────────────────────
@@ -6461,14 +6479,14 @@ function getEffective(entry, act) {
   // A place the trip has no link for may be one whose own website is known.
   const known = BeachPlaces.links(act, _activeTrip);
   // One menu, wherever it came from: typed, known, or found by the look-up.
-  const found = state.enrichment[act.id];
+  const found = lookFor(act.id);
   return {
     e:    o.e    !== undefined ? o.e    : act.e,
     name: o.name !== undefined ? o.name : act.name,
     cost: o.cost !== undefined ? o.cost : act.cost,
     n:    o.n    !== undefined ? o.n    : (act.n || ''),
     url:  webAddress(o.url !== undefined ? o.url : (act.url || known.url || '')),
-    menuUrl: webAddress(o.menuUrl !== undefined ? o.menuUrl : (act.menuUrl || known.menuUrl || (known.noMenu ? '' : BeachPlaces.menuFound(found && found.menuUrl)))),
+    menuUrl: webAddress(o.menuUrl !== undefined ? o.menuUrl : (act.menuUrl || known.menuUrl || (known.noMenu ? '' : BeachPlaces.menuFound(found.menuUrl)))),
     noMenu: !!known.noMenu,
     socialUrl: webAddress(o.socialUrl !== undefined ? o.socialUrl : (act.socialUrl || known.socialUrl || '')),
   };
@@ -6494,6 +6512,7 @@ function openDetailModal(dayId, slot, entry, act) {
   const isClosedToday = isClosed(act.id, dayId);
   const eff = getEffective(entry, act);
   const driving = isDrivingThere(entry, act);
+  const { fee } = BeachKnow.about(act, _activeTrip);
 
   let html = `
     <div class="dm-hdr">
@@ -6505,15 +6524,15 @@ function openDetailModal(dayId, slot, entry, act) {
       <div class="dm-badge owner" style="background:${ownerBg(att)};color:${inkOn(att)}">${escHtml(ownerLbl)}</div>
       <div class="dm-badge">${day ? escHtml(`${day.name}, ${day.date}`) : ''}${isTimed(slot) ? ` · ${slotToTime(slot)}` : ''}</div>
       <div class="dm-badge">${durLabel(entry.span)}</div>
-      ${priceUnknown(entry, act) ? '' : `<div class="dm-badge" id="dmCostBadge">${eff.cost === 0 ? 'Free' : `$${escHtml(eff.cost)}/person`}</div>`}
+      ${priceUnknown(entry, act) ? (fee ? `<div class="dm-badge" id="dmCostBadge">${escHtml(fee)}</div>` : '') : `<div class="dm-badge" id="dmCostBadge">${eff.cost === 0 ? 'Free' : `$${escHtml(eff.cost)}/person`}</div>`}
     </div>
   `;
   // The place first: where it is, its own pages, then what was written about it.
   html += `<div class="dm-actions dm-links" id="dmLinks">${placeLinksHtml(entry, act)}</div>`;
   if (isClosedToday) html += `<div class="dm-closed-note">⚠️ Heads up — this is normally closed on ${day ? escHtml(day.name) : 'this day'}.</div>`;
+  html += `<div class="dm-section" id="dmHours">${hoursHtml(act, dayId)}</div>${needHtml(act)}${addressHtml(act)}`;
   if (eff.n) html += `<div class="dm-section"><div class="lbl">Notes</div><div class="val" id="dmNotes">${escHtml(eff.n)}</div></div>`;
   if (act.loc) html += `<div class="dm-section"><div class="lbl">Location</div><div class="val">${escHtml(act.loc)}</div></div>`;
-  if (act.addr) html += `<div class="dm-section"><div class="lbl">Address</div><div class="val">${escHtml(act.addr)}</div></div>`;
 
   const mealNow = eventMeal(dayId, slot, entry);
   html += `<div class="dm-section"><div class="lbl">Getting there</div><div class="dm-meals">
@@ -6523,14 +6542,7 @@ function openDetailModal(dayId, slot, entry, act) {
     MEAL_SLOTS.map(m => `<button type="button" class="dm-meal${mealNow === m.key ? ' on' : ''}" aria-pressed="${mealNow === m.key}" ${does('setEventMeal', dayId, slot, m.key)}>${m.label}</button>`).join('')
   }</div></div>`;
 
-  const cached = state.enrichment[entry.actId];
-  html += `<div class="dm-section" id="dmEnrichSection">`;
-  if (cached) {
-    html += renderEnrichmentHTML(cached, eff);
-  } else if (act.lat != null || eff.url) {
-    html += `<button class="dm-btn enrich-btn" id="dmEnrichBtn" type="button">${lookupLabel(eff)}</button>`;
-  }
-  html += `</div>`;
+  html += `<div class="dm-section" id="dmEnrichSection">${lookHtml(act, eff)}</div>`;
 
   html += `
     <div class="dm-actions">
@@ -6554,10 +6566,8 @@ function openDetailModal(dayId, slot, entry, act) {
   document.getElementById('detailModal').dataset.slot = slot;
   document.getElementById('detailModal').dataset.actId = entry.actId;
 
-  const enrichBtn = document.getElementById('dmEnrichBtn');
-  if (enrichBtn) {
-    enrichBtn.addEventListener('click', () => runEnrichment(entry.actId, act, eff));
-  }
+  // Hours nobody knows yet may be on its website. Only looked at, not saved.
+  if (eff.url && !lookSeen[act.id] && lookNote[act.id] !== 'busy' && openOn(act, act.name, dayId).from === '' && !BeachKnow.about(act, _activeTrip).hours) lookQuietly(act, eff.url);
 }
 
 // The day-and-time picker the Time jellyfish opens, reached from the event's
@@ -6579,8 +6589,75 @@ function placeLinksHtml(entry, act) {
   const link = (to, says, look) => (to ? `<a class="dm-btn ${look}" href="${escAttr(BeachSafe.link(to))}" target="_blank" rel="noopener">${escHtml(says)}</a>` : '');
   return link(directionsUrl(entry, act), 'Directions', 'maps') + link(eff.url, 'Website', 'site') + link(eff.menuUrl, 'Menu', 'site') + link(eff.socialUrl, BeachPlaces.socialName(eff.socialUrl), 'site');
 }
+// ── What a place's website says ─────────────────────────────────────
+// A look-up somebody asked for is kept with the trip when it found something.
+// One the details window makes by itself is only held here, until the page is
+// closed: looking at a place never changes the trip.
+const lookSeen = {};   // act id → what its website said
+const lookNote = {};   // act id → 'busy', 'failed' (no answer) or 'empty' (nothing it can read)
+const lookHas = d => !!d && (d.driveMinutes != null || !!d.menuUrl || !!d.hours || !!(d.tips && d.tips.length));
+function lookFor(actId) {
+  const kept = (state.enrichment || {})[actId] || {}, seen = lookSeen[actId] || {};
+  return { menuUrl: kept.menuUrl || seen.menuUrl || null, hours: kept.hours || seen.hours || null,
+    tips: kept.tips && kept.tips.length ? kept.tips : seen.tips || [], driveMinutes: kept.driveMinutes != null ? kept.driveMinutes : null };
+}
 // The look-up only offers to find what isn't there yet.
-function lookupLabel(eff) { return eff.menuUrl || eff.noMenu ? 'Get hours & drive time' : 'Get menu, hours & drive time'; }
+function lookupLabel(act, eff) {
+  const want = [!eff.url || eff.menuUrl || eff.noMenu ? '' : 'menu', !eff.url || lookFor(act.id).hours || (state.openHours || {})[act.id] ? '' : 'hours', act.lat != null ? 'drive time' : ''].filter(Boolean);
+  return want.length ? `Get ${want.join(', ').replace(/, ([^,]*)$/, ' & $1')}` : '';
+}
+function lookHtml(act, eff) {
+  const data = lookFor(act.id), note = lookNote[act.id], kept = lookHas((state.enrichment || {})[act.id]);
+  const says = note === 'failed' ? "Its website didn't answer. The signal may be weak." : note === 'empty' ? "Its website has no hours or menu the app can read." : '';
+  const label = says ? 'Try again' : kept || !(act.lat != null || eff.url) ? '' : lookupLabel(act, eff);
+  return (lookHas(data) ? renderEnrichmentHTML(data, eff) : '') + (says ? `<div class="dm-hint" id="dmLookSays" role="status">${escHtml(says)} Directions at the top opens Maps, which lists its hours.</div>` : '')
+    + (label ? `<button class="dm-btn enrich-btn" id="dmEnrichBtn" type="button" ${does('runEnrichment', act.id)}>${escHtml(label)}</button>` : '');
+}
+// Redraws what a look-up can change, if its place is still the one on screen.
+function showLook(actId) {
+  const m = document.getElementById('detailModal'), section = document.getElementById('dmEnrichSection');
+  if (!section || detailActId() !== actId) return;
+  const at = m.dataset.slot, entry = entryAt(m.dataset.dayId, /^\d+$/.test(at) ? +at : at), act = getAct(actId);
+  if (!entry || !act) return;
+  section.innerHTML = lookHtml(act, getEffective(entry, act));
+  document.getElementById('dmHours').innerHTML = hoursHtml(act, m.dataset.dayId);
+  document.getElementById('dmLinks').innerHTML = placeLinksHtml(entry, act);
+}
+
+function callHtml(phone) {
+  return phone ? `<a class="dm-call" href="tel:+1${escAttr(phone.replace(/\D/g, ''))}">Call ${escHtml(phone)}</a>` : '';
+}
+// When it is open on the day it is on, and right now if that is today.
+function hoursHtml(act, dayId) {
+  const h = openOn(act, act.name, dayId), know = BeachKnow.about(act, _activeTrip), day = DAYS.findIndex(d => d.id === dayId);
+  const now = BeachHours.nowAt(_activeTrip), today = dayIso(day) === now.iso, past = dayIso(day) < now.iso;
+  const is = today ? BeachHours.status(h, now.min) : null;
+  let says = h.says, pill = is ? is.says : '', tone = is && is.open ? 'yes' : 'no', hint = '';
+  if (h.from === 'outdoors') says = 'Outdoors, with no set hours';
+  else if (!h.open) {
+    pill = 'Call first'; tone = 'ask';
+    if (know.hours) says = know.hours;
+    else if (lookNote[act.id] === 'busy') { says = 'Looking on its website…'; pill = ''; }
+    else hint = 'Maps may have them. If you know them, add them with Edit.';
+  } else if (h.open.length && (h.holiday || h.about)) {
+    hint = (is ? `By these hours it's ${is.open ? 'open' : 'closed'} now. ` : '') + (h.holiday ? `${h.holiday} may be different.` : "These aren't certain.");
+    pill = 'Call first'; tone = 'ask';
+  } else if (h.from === 'typed') hint = 'Filled in by the crew.';
+  else hint = 'From its website.';
+  if (past) { pill = ''; hint = ''; }
+  return `<div class="lbl">Hours${DAYS[day] ? ` on ${escHtml(`${DAYS[day].name}, ${DAYS[day].date}`)}` : ''}</div>
+    <div class="val dm-open"><span>${escHtml(says)}</span>${pill ? `<span class="dm-now ${escAttr(tone)}">${escHtml(pill)}</span>` : ''}</div>
+    ${hint ? `<div class="dm-hint">${escHtml(hint)}</div>` : ''}${past ? '' : callHtml(know.phone)}`;
+}
+function needHtml(act) {
+  const { notes } = BeachKnow.about(act, _activeTrip);
+  return notes ? `<div class="dm-section" id="dmNeed"><div class="lbl">Need to know</div><ul class="dm-need">${notes.map(n => `<li>${escHtml(n)}</li>`).join('')}</ul></div>` : '';
+}
+function addressHtml(act) {
+  const addr = eventAddress(act) || BeachKnow.about(act, _activeTrip).addr;
+  return `<div class="dm-section" id="dmAddr"><div class="lbl">Address</div>${addr ? `<div class="val">${escHtml(addr)}</div>`
+    : `<div class="val">Not added yet</div><div class="dm-hint">Directions looks for it by name.${state.customActs.some(a => a.id === act.id) ? ' Add one with Edit.' : ''}</div>`}</div>`;
+}
 function renderEnrichmentHTML(data, eff) {
   let html = '<div class="lbl">Trip Details</div><div class="enrich-box">';
   if (data.driveMinutes != null) html += `<div class="enrich-row">~${escHtml(data.driveMinutes)} min drive from condo</div>`;
@@ -6595,36 +6672,41 @@ function renderEnrichmentHTML(data, eff) {
       html += `<div class="enrich-row enrich-tip"><b>${escHtml(tip.label)}:</b> <span class="enrich-snippet">${escHtml(tip.snippet)}</span></div>`;
     });
   }
-  if (data.driveMinutes == null && !menu && !data.hours && (!data.tips || !data.tips.length)) html += `<div class="enrich-row" style="color:var(--muted)">No extra details found for this one.</div>`;
   html += '</div>';
   return html;
 }
 
-async function runEnrichment(actId, act, eff) {
-  const btn = document.getElementById('dmEnrichBtn');
+// Only what the trip still has: null when the site gave no answer in time.
+function lookAt(data) {
+  return data && { menuUrl: data.menuUrl || null, hours: data.hours || null, tips: data.tips || [] };
+}
+async function lookQuietly(act, url) {
+  lookNote[act.id] = 'busy';
+  showLook(act.id);
+  const got = lookAt(await fetchUrlEnrichment(url));
+  if (got) lookSeen[act.id] = got;
+  lookNote[act.id] = got ? (lookHas(got) ? '' : 'empty') : 'failed';
+  showLook(act.id);
+}
+async function runEnrichment(actId) {
+  const m = document.getElementById('detailModal'), at = m.dataset.slot;
+  const entry = entryAt(m.dataset.dayId, /^\d+$/.test(at) ? +at : at), act = getAct(actId);
+  if (!entry || !act) return;
+  const url = getEffective(entry, act).url, btn = document.getElementById('dmEnrichBtn');
   if (btn) { btn.textContent = 'Looking that up…'; btn.disabled = true; }
 
-  const [urlData, driveMinutes] = await Promise.all([
-    eff.url ? fetchUrlEnrichment(eff.url) : Promise.resolve(null),
+  const [data, driveMinutes] = await Promise.all([
+    url ? fetchUrlEnrichment(url) : null,
     getDriveMinutesFromCondo(act.lat, act.lng),
   ]);
-
-  const result = {
-    menuUrl: urlData?.menuUrl || null,
-    hours: urlData?.hours || null,
-    tips: urlData?.tips || [],
-    driveMinutes,
-    fetchedAt: Date.now(),
-  };
-  state.enrichment[actId] = result;
-  saveBin();
-
-  const section = document.getElementById('dmEnrichSection');
-  if (!section || detailActId() !== actId) return;   // closed, or another one opened meanwhile
-  section.innerHTML = renderEnrichmentHTML(result, eff);
-  const m = document.getElementById('detailModal'), at = m.dataset.slot;
-  const entry = entryAt(m.dataset.dayId, /^\d+$/.test(at) ? +at : at), links = document.getElementById('dmLinks');
-  if (entry && links) links.innerHTML = placeLinksHtml(entry, act);
+  const got = lookAt(data), old = (state.enrichment || {})[actId] || {};
+  // Nothing found is not kept, so it can be asked again, and it never takes
+  // away what an earlier look-up found.
+  const result = { menuUrl: (got && got.menuUrl) || old.menuUrl || null, hours: (got && got.hours) || old.hours || null,
+    tips: got && got.tips.length ? got.tips : old.tips || [], driveMinutes: driveMinutes != null ? driveMinutes : old.driveMinutes != null ? old.driveMinutes : null, fetchedAt: Date.now() };
+  if (lookHas(got) || driveMinutes != null) { state.enrichment[actId] = result; saveBin(); }
+  lookNote[actId] = url && !got ? 'failed' : lookHas(got) || driveMinutes != null ? '' : 'empty';
+  showLook(actId);
 }
 
 function openEditMode(dayId, slot) {
@@ -6636,6 +6718,7 @@ function openEditMode(dayId, slot) {
   const act = getAct(entry.actId);
   if (!act) return;
   const eff = getEffective(entry, act);
+  const own = state.customActs.some(a => a.id === act.id), typed = (state.openHours || {})[act.id] || {};
 
   document.getElementById('detailModalBody').innerHTML = `
     <div class="dm-hdr">
@@ -6658,6 +6741,20 @@ function openEditMode(dayId, slot) {
       <div class="edit-field">
         <label class="edit-lbl">Title</label>
         <input class="edit-inp" id="editName" maxlength="60" value="${escAttr(eff.name)}">
+      </div>
+      ${own ? `<div class="edit-field">
+        <label class="edit-lbl" for="editAddr">Address</label>
+        <input class="edit-inp" id="editAddr" maxlength="200" autocomplete="off" value="${escAttr(eventAddress(act))}">
+      </div>` : ''}
+      <div class="edit-row">
+        <div class="edit-field half">
+          <label class="edit-lbl" for="editOpens">Opens</label>
+          <input class="edit-inp" id="editOpens" type="time" value="${escAttr(typed.open || '')}">
+        </div>
+        <div class="edit-field half">
+          <label class="edit-lbl" for="editCloses">Closes</label>
+          <input class="edit-inp" id="editCloses" type="time" value="${escAttr(typed.close || '')}">
+        </div>
       </div>
       <div class="edit-field">
         <label class="edit-lbl">Notes</label>
@@ -6700,6 +6797,16 @@ function saveEdit(dayId, slot) {
   const menuUrl = linkAddress(document.getElementById('editMenu').value);
   if (menuUrl === null) { toast(BAD_MENU, 'w', 5000); return; }
 
+  // The place's own, the same on every day it is on.
+  const addrEl = document.getElementById('editAddr'), addr = addrEl ? addrEl.value.trim() : null;
+  const typed = (state.openHours || {})[act.id], opens = document.getElementById('editOpens').value, closes = document.getElementById('editCloses').value;
+  if (!opens !== !closes) { toast('Fill in both Opens and Closes, or leave both empty.', 'w', 5000); return; }
+  const savePlace = () => {
+    if (url !== getEffective(entry, act).url) { delete lookSeen[act.id]; delete lookNote[act.id]; }
+    if (opens !== ((typed && typed.open) || '') || closes !== ((typed && typed.close) || '')) setOpenHours(act.id, opens ? { open: opens, close: closes, closed: (typed && typed.closed) || [] } : null);
+    if (addr !== null && addr !== eventAddress(act)) setPlaceAddress(act.id, addr);
+  };
+
   const override = { name, cost, n, url, socialUrl };
   // Kept with the event only when someone changed it, so an edit to the notes
   // doesn't hold on to a menu that is corrected later.
@@ -6710,6 +6817,7 @@ function saveEdit(dayId, slot) {
   const newSpan = Math.max(1, Math.min(isTimed(slot) ? TOTAL_SLOTS - slot : TOTAL_SLOTS, parseInt(lenEl && lenEl.value) || entry.span));
   if (!isTimed(slot)) {   // it fills no time, so it can't run into anything
     changeStop(dayId, slot, { span: newSpan, override });
+    savePlace();
     renderCalendar();
     saveBin();
     openDetailModal(dayId, slot, entryAt(dayId, slot), act);
@@ -6734,6 +6842,7 @@ function saveEdit(dayId, slot) {
   for (let i = slot; i < slot + newSpan; i++) {
     state.placed[dayId][i] = { actId: entry.actId, isStart: i === slot, span: newSpan, who: entry.who, attendees: entry.attendees, ...keep, override };
   }
+  savePlace();
   renderCalendar();
   saveBin();
   openDetailModal(dayId, slot, entryAt(dayId, slot), act);
@@ -6796,18 +6905,28 @@ function submitCustom() {
   // Straight onto the day being looked at. Nothing says "added" until it is on
   // that day, and if it can't be, the message says where it is instead.
   addAnytime(ui.curDay, act.id);
-  if (addr && !isStayAddress(addr)) {
-    geocodeAddress(addr).then(coords => {
-      if (!coords) return;
-      // The list may have been replaced by a refresh while this was looked up.
-      const live = state.customActs.find(a => a.id === act.id);
-      if (!live) return;
-      live.lat = coords.lat;
-      live.lng = coords.lng;
-      if (coords.approx) live.approx = true;
-      saveBin();
-    });
-  }
+  pinAddress(act.id, addr);
+}
+function pinAddress(actId, addr) {
+  if (!addr || isStayAddress(addr)) return;
+  geocodeAddress(addr).then(coords => {
+    if (!coords) return;
+    // The list may have been replaced by a refresh while this was looked up.
+    const live = state.customActs.find(a => a.id === actId);
+    if (!live || live.addr !== addr) return;
+    live.lat = coords.lat;
+    live.lng = coords.lng;
+    if (coords.approx) live.approx = true;
+    saveBin();
+  });
+}
+// A new address for a place somebody added. Its old pin goes with the old one.
+function setPlaceAddress(actId, addr) {
+  const live = state.customActs.find(a => a.id === actId);
+  if (!live) return;
+  ['lat', 'lng', 'approx'].forEach(k => delete live[k]);
+  if (addr) live.addr = addr; else delete live.addr;
+  pinAddress(actId, addr);
 }
 function deleteCustom(id) {
   const act = state.customActs.find(a => a.id === id);
@@ -6956,7 +7075,7 @@ BeachTap.allow(
   'changeTimeFromDetail', 'clearOverride', 'closeAcctModal', 'closeDetailModal', 'closeModal', 'closeNewTripForm',
   'closePasteList', 'closeSheet', 'closeTimes', 'closeTpicker', 'closeTripSettings', 'commitPasteList',
   'completeLogin', 'copyInviteLink', 'copyTripLink', 'createInvite', 'disableInvite', 'dropTimes', 'hideTripsHome',
-  'moveToIdeasFromDetail', 'navDay', 'nudgeStop', 'openAcctModal', 'openEditMode', 'openFilterPopover', 'openModal',
+  'moveToIdeasFromDetail', 'navDay', 'nudgeStop', 'openAcctModal', 'openEditMode', 'runEnrichment', 'openFilterPopover', 'openModal',
   'openNewTripForm', 'openPasteList', 'openSheet', 'openTimes', 'openTripSettings', 'removeMealItem',
   'removeTakeWith', 'tryNow', 'saveEdit', 'saveTripSettings', 'setEventDone', 'setEventDriving', 'setEventMeal',
   'shareInviteLink', 'showStarredIdeas', 'showTripsHome', 'submitAccount', 'submitCustom', 'submitNewTrip',
@@ -7647,7 +7766,7 @@ startCountdown();
 startClocks();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }
 loadBin()
-  .then(() => { BeachRefresh.loaded(!!_snap); startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
+  .then(() => { BeachRefresh.loaded(!!_snap); if (window.BeachTour) BeachTour.loaded(!!_snap); startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
   .catch(() => { setSyncState('err'); renderAll(); });
 </script>
 <script src="assets/phone.js"></script>

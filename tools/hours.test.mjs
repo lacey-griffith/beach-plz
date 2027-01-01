@@ -16,7 +16,7 @@ check('a market that is only there on Saturday', () => {
   assert.equal(H.words(on("KCC Farmers' Market", SUN), 'Sun'), 'Closed Sun');
 });
 check('a place nobody knows the hours of says so', () => {
-  ['Wild Crafted Hawaii', 'Hanauma Bay', "Somebody's hike"].forEach(n => { assert.equal(on(n, SAT).open, null); assert.equal(H.words(on(n, SAT)), 'Hours not known'); });
+  ["Somebody's lunch truck", 'Hanauma Bay', "Somebody's hike"].forEach(n => { assert.equal(on(n, SAT).open, null); assert.equal(H.words(on(n, SAT)), 'Hours not known'); });
 });
 check('a beach has no hours to check, and hours somebody typed for it still win', () => {
   assert.equal(on('Lanikai Beach', SAT).open, null); assert.equal(H.words(on('Lanikai Beach', SAT)), 'Outdoors');
@@ -65,5 +65,27 @@ check('every row in the list reads as real hours', () => {
   ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', FRI, SAT, SUN].forEach(d => ['Ken\u2019s House of Pancakes', 'Basically Books', 'Byodo-In Temple', 'Polynesian Cultural Center'].forEach(n => {
     const h = on(n, d).open; assert.ok(h && h.every(([a, b]) => a >= 0 && b > a && b <= 1560), `${n} ${d}`);
   }));
+});
+check('open or closed right now, where the trip is', () => {
+  const st = (h, hhmm) => { const r = H.status(h, H.clock(hhmm)); return r && `${r.open} ${r.says}`; };
+  const day = { open: [[420, 660]] }, split = { open: [[480, 810], [1020, 1200]] };
+  assert.equal(st(day, '06:59'), 'false Closed now, opens at 7am');
+  assert.equal(st(day, '07:00'), 'true Open now, until 11am');
+  assert.equal(st(day, '11:00'), 'false Closed for the day');
+  assert.equal(st(split, '14:00'), 'false Closed now, opens at 5pm');
+  assert.equal(st({ open: [] }, '12:00'), 'false Closed today');
+  assert.equal(st({ open: [[0, 1440]] }, '23:59'), 'true Open now');
+  assert.equal(st({ open: null }, '12:00'), null);
+  const late = new Date('2027-01-02T09:30:00Z');
+  assert.deepEqual(H.nowAt(TRIP, late), { iso: '2027-01-01', min: 1410 });
+});
+check('today and Saturday: what was missing is in the list', () => {
+  const w = (place, d) => H.words(on(place, d));
+  assert.equal(w('Rainbow Falls', SAT), 'Open 7am to 5:30pm'); assert.equal(w('Rainbow Falls', FRI), 'Usually 7am to 5:30pm');
+  assert.equal(w('Pu\u2019uloa Petroglyphs', FRI), 'Open all day'); assert.equal(w('Punalu\u02bbu Black Sand Beach', FRI), 'Outdoors');
+  const cafe = '16-586 Old Volcano Rd, Kea\u02bbau, HI';
+  assert.equal(w({ name: 'Countryside Cafe', addr: cafe }, SAT), 'Open 7am to 7:30pm'); assert.equal(w("Countryside Cafe (Kea'au)", SAT), 'Open 7am to 7:30pm');
+  assert.equal(w({ name: 'Countryside Cafe', addr: '87-1 Farrington Hwy, Wai\u02bbanae, HI' }, SAT), 'Hours not known');
+  assert.equal(w('Wild Crafted Hawaii', SAT), 'About 7am to 1:30pm'); assert.equal(w('Wild Crafted Hawaii', FRI), 'Hours not known');
 });
 console.log(`\n${pass} of ${all} passed`);
