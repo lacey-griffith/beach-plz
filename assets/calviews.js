@@ -113,7 +113,7 @@
         const shown = flights.find(y => y.f === x.flight);
         if (!shown) return;
         const t = flightClock(x.flight.dep);
-        items.push({ time: t ? `${t.h}${t.ap.toLowerCase()}` : '', name: flightTitle(x.flight).replace(/^Flight /, ''), flight: true, done: false, who: shown.who, look: categoryStyle('travel') });
+        items.push({ time: t ? `${t.h}${t.ap.toLowerCase()}` : '', name: flightTitle(x.flight).replace(/^Flight /, ''), flight: true, done: isFlightDone(x.flight), who: shown.who, look: categoryStyle('travel') });
         return;
       }
       const { entry, act } = x, who = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || (state.people[0] || {}).id];
