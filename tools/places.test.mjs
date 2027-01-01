@@ -197,6 +197,14 @@ check('the look-up\'s menu counts only when its address is a menu\'s', () => {
   for (const u of ['https://a.com/menu', 'https://a.com/food-menu/', 'https://a.com/files/Dinner%20Menu.pdf', 'https://a.com/x#menu', 'https://menus.a.com/waikiki', 'https://a.com/MENU_2026.pdf', 'https://a.com/menus/lunch']) assert.equal(menuFound(u), u);
   for (const u of ['https://a.com/', 'https://a.com/about', 'https://a.com/menuiserie', 'https://menuhin.com/', 'https://a.com/?ref=menu', 'javascript:alert("menu")', 'menu', '', null, undefined]) assert.equal(menuFound(u), '');
 });
+check('two Big Island places, and the cafe only where it is known which one', () => {
+  const at = (name, addr = '') => locate({ name, addr }, { actsKey: 'hawaii' });
+  assert.equal(at('Pu’uloa Petroglyphs', 'Chain of Craters Rd').lat, 19.2888667);
+  assert.equal(at('Puʻu Loa Petroglyphs').lat, 19.2888667);
+  assert.equal(at('Countryside Cafe', '16-586 Old Volcano Road, Keaau').lat, 19.6224874);
+  assert.equal(at('Countryside Cafe - Keaʻau').lat, 19.6224874);
+  assert.equal(at('Countryside Cafe').lat, undefined);
+});
 check('opening hours are read however a website writes them', () => {
   assert.deepEqual(hoursLines(['Mo-Fr 08:00-17:00', 'Sa 9:00-12:30']), ['Mon to Fri: 8:00am to 5:00pm', 'Sat: 9:00am to 12:30pm', 'Sun: closed']);
   assert.deepEqual(hoursLines('Mo,Tu,We,Th,Fr,Sa,Su 06:30-19:00'), ['Every day: 6:30am to 7:00pm']);

@@ -85,6 +85,8 @@
     { names: ['hilo farmers market'], streets: ['20 mamo st'], lat: 19.7231318, lng: -155.0846254 },
     { names: ['hilo coffee corner'], streets: ['101 aupuni st', '101 aupuni st ste 227b', '101 aupuni st 227b'], lat: 19.7173052, lng: -155.0765869 },   // in the Hilo Lagoon Centre
     { names: ['punaluu black sand beach', 'punaluu black sand beach park', 'punaluu beach park'], lat: 19.1363468, lng: -155.5047435 },   // its parking lot; Oahu has a Punaluu Beach too
+    { names: ['puuloa petroglyphs', 'puu loa petroglyphs', 'puuloa petroglyphs trail', 'puu loa petroglyphs trail'], lat: 19.2888667, lng: -155.1297932 },   // its parking lot on Chain of Craters Rd
+    { names: ['countryside cafe keaau', 'countryside cafe - keaau'], streets: ['16-586 old volcano rd'], lat: 19.6224874, lng: -155.0406796 },   // not the one in Waianae, so its name alone is not enough
     { names: ['akaka falls', 'akaka falls state park'], streets: ['875 akaka falls rd'], lat: 19.8547195, lng: -155.1535558 },
   ];
 
@@ -375,7 +377,7 @@
     return out.sort((a, b) => b.pins.length - a.pins.length);
   }
 
-  const api = { locate, areas, metres, plain, street, houseNumber, inHawaii, links, menuFound, hoursLines, socialLink, socialName };
+  const api = { locate, areas, isleOf, metres, plain, street, houseNumber, inHawaii, links, menuFound, hoursLines, socialLink, socialName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BeachPlaces = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
