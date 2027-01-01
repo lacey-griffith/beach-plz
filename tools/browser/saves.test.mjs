@@ -1,6 +1,5 @@
 // Several phones changing one trip at the same moment, on two kinds of
-// server. Nobody's
-// change may be lost. See phones.mjs for how to run it.
+// server. Nobody's change may be lost. See phones.mjs for how to run it.
 //   OLD_DIRS=/a/copy/of/an/older/version[,/another]   one of the phones runs that
 import { phone, Server, record, act, at, T, ID, sleep, ok, same, title, end } from './phones.mjs';
 
