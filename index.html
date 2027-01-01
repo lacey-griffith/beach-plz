@@ -72,6 +72,7 @@
 <script src="assets/beach-data.js"></script>
 <script src="assets/beach-accounts.js"></script>
 <script src="assets/saves.js"></script>
+<script src="assets/kept.js"></script>
 <script nonce="beach">
 // If this phone uses accounts and the files above didn't all arrive, hold every
 // change here rather than send it to the old storage. See assets/beach-accounts.js.
@@ -1606,7 +1607,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 
 <!-- TOAST -->
 <div class="toast-c" id="toastContainer"></div>
-<div class="unsaved-bar" id="unsavedBar" role="status" hidden><span>Not saved yet. It's kept on this phone and will save when you have signal.</span><button type="button" data-tap="saveBin">Try now</button></div>
+<div class="unsaved-bar" id="unsavedBar" role="status" hidden><span></span><button type="button" data-tap="tryNow">Try now</button></div>
 
 <script nonce="beach">
 'use strict';
@@ -2526,10 +2527,26 @@ function setSyncState(s) {
   const dot = document.getElementById('sdot');
   const lbl = document.getElementById('slbl');
   if (dot) dot.className = 'sdot' + (s === 'busy' ? ' busy' : s === 'err' ? ' err' : '');
-  if (lbl) lbl.textContent = s === 'busy' ? 'Saving...' : s === 'err' ? 'Sync error' : 'Live · synced';
-  // Only for a change that is still waiting. Failing to refresh loses nothing.
+  if (lbl) lbl.textContent = s === 'busy' ? 'Saving...' : s === 'err' ? 'Sync error' : _net.bad ? 'No connection' : 'Live · synced';
+  if (dot && s === 'ok' && _net.bad) dot.classList.add('err');
+  if (s !== 'busy') { _notSent = s === 'err' && _unsaved; renderNetBar(); }
+}
+// One bar for both things a weak signal does: a change that is still waiting,
+// and plans that are not the newest (assets/kept.js).
+let _notSent = false, _oldPlans = '';
+// Nothing to show yet, which must not look like a day with nothing on it.
+function notLoaded() { return !_snap && !_blank; }
+const _net = BeachKept.watch({ what: 'the plan', these: 'This is the plan', show(text) { _oldPlans = text; renderNetBar(); } });
+function renderNetBar() {
   const bar = document.getElementById('unsavedBar');
-  if (bar && s !== 'busy') bar.hidden = !(s === 'err' && _unsaved);
+  if (!bar) return;
+  const text = [_notSent ? 'Your change isn’t saved yet. It’s kept on this phone and will save when you have signal.' : '', _notSent ? _oldPlans.replace('No connection. ', '') : _oldPlans].filter(Boolean).join(' ');
+  if (text && bar.firstElementChild.textContent !== text) bar.firstElementChild.textContent = text;
+  bar.hidden = !text;
+}
+async function tryNow() {
+  if (_unsaved) await saveBin();
+  else { await loadBin(); setSyncState(_unsaved ? 'err' : 'ok'); }
 }
 
 // ── SAVING WITHOUT OVERWRITING EACH OTHER ─────────────────────────
@@ -2599,6 +2616,29 @@ function buildPayload() {
 // changed here since the last one is kept on top. Returns true when showing
 // it meant repairing or extending it, which the caller follows with a save.
 let _bootSnap = null;      // the planner's fields before the trip had loaded
+let _blank = null;         // and before this phone's kept copy was shown, when there is one
+// The last copy this phone was given (assets/kept.js), until the newest one
+// is here. A change made on top of it counts as made on that copy.
+function showKept() {
+  const kept = BeachKept.read(DATA_PATH);
+  if (!kept) return;
+  _blank = BeachMerge.clone(plannerFields());
+  _fullRecord = BeachMerge.clone(kept.record);
+  applyRecordToState(Object.assign(BeachMerge.clone(kept.record), { trip: null }));
+  _net.from(kept.at);
+}
+// On screen only: absorbRemote lays them over the real thing when it is here.
+function showUnsent() {
+  const names = BeachPending.names(unsentName()).filter(n => n !== EARLY_NAME);
+  if (!_blank || !names.length) return;
+  names.forEach(name => {
+    const p = BeachPending.read(name), now = withoutTrip(BeachMerge.clone(plannerFields()));
+    if (!p) return;
+    setPlannerFields(mergePlanner(Object.assign(BeachMerge.clone(now), p.base), Object.assign(BeachMerge.clone(now), p.mine), now));
+    _unsaved = true;
+  });
+  _mergeNews = [];
+}
 let _mergeNews = [];       // things the merge had to move, to tell the person about
 function unsentName() { return `planner:${DATA_PATH}`; }
 // A visit that never managed to load the trip keeps its changes under a name of
@@ -2658,6 +2698,7 @@ function absorbRemote(theirsRaw, sha, lost = []) {
   if (lost.some(e => e.full && e.full.ownTrip)) markTripDirty();
   const mineNow = BeachMerge.clone(plannerFields());
   const mineRest = first ? null : withoutPlannerKeys(_fullRecord);
+  if (first && _blank) { setPlannerFields(BeachMerge.clone(_blank)); state.localIdeas = _blank.localIdeas; }
 
   let needsSave = applyRecordToState(BeachMerge.clone(theirsRaw));
   const theirsNow = BeachMerge.clone(plannerFields());
@@ -2743,7 +2784,7 @@ async function saveOnce() {
       let shaUnknown = false;
       if (!_serverSha) {
         const r = await fetch(url, { headers: authHeaders(), cache: 'no-store' });
-        if (!r.ok) break;
+        if (!r.ok) { BeachKept.refused(DATA_PATH, r.status); break; }
         const body = await r.json();
         ui.lastEtag = r.headers.get('ETag');
         takeRemote(body.record || {}, body.sha, true);
@@ -2771,6 +2812,8 @@ async function saveOnce() {
           own: { snap: builtOn, ownTrip: sentOwnTrip && !!builtOn && !BeachMerge.deepEqual(builtOn.trip, sentSnap.trip) },
         });
         ui.lastEtag = null;   // "nothing new since" has to count from this save
+        BeachKept.keep(DATA_PATH, _baseRaw);
+        _net.ok();
         if (!_fullRecord) _fullRecord = JSON.parse(sentJson);
         else [...PLANNER_KEYS, '_saves'].forEach(k => { _fullRecord[k] = BeachMerge.clone(_baseRaw[k]); });
         _serverSha = null;
@@ -2943,7 +2986,7 @@ function applyRecordToState(record) {
   if (record.dayNotes) {
     // Don't blow away what someone is typing right now: the poll runs every
     // 20s and would otherwise yank the textarea out from under them.
-    const typingIn = document.activeElement && document.activeElement.dataset
+    const typingIn = _snap && document.activeElement && document.activeElement.dataset
       ? document.activeElement.dataset.dayNote : null;
     Object.entries(record.dayNotes).forEach(([dayId, text]) => {
       if (dayId !== typingIn) state.dayNotes[dayId] = text;
@@ -3038,6 +3081,8 @@ function takeRemote(record, sha, must = false) {
   const before = first ? null : BeachMerge.clone(shown());
   const prevChatLen = state.chat.length;
   const needsSave = absorbRemote(record || {}, sha, lost);
+  BeachKept.keep(DATA_PATH, record);
+  _net.ok();
   if (first && maybeRouteToJoin()) return true;
   if (state.chat.length > prevChatLen) {
     const latest = state.chat[state.chat.length - 1];
@@ -3048,7 +3093,7 @@ function takeRemote(record, sha, must = false) {
   if (first || !BeachMerge.deepEqual(before, shown())) {
     // A redraw in the middle of a drag would swap the cards out from under
     // the finger, so it waits for the drop, as it waits for typing.
-    if (!first && (isTypingInBoard() || _drag)) _renderPending = true;
+    if ((!first || _blank) && (isTypingInBoard() || _drag)) _renderPending = true;
     else renderRemote();
   }
   _mergeNews.splice(0).forEach(msg => toast(msg, 'w', 6000));
@@ -3069,21 +3114,27 @@ async function loadBin() {
   try {
     const headers = {};
     if (ui.lastEtag) headers['If-None-Match'] = ui.lastEtag;
-    const r = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, { headers: authHeaders(headers) });
+    const r = await fetch(`${PROXY_BASE}/data/${DATA_PATH}`, { headers: authHeaders(headers), signal: BeachKept.atMost(15000) });
     if (_savePromise || gen !== _writeGen) return;
     if (r.status === 304) {
+      BeachKept.seen(DATA_PATH); _net.ok();
       setSyncState(_unsaved ? 'err' : 'ok');
       if (_unsaved) saveBin();   // an earlier save failed — the connection is back
       return;
     }
-    if (!r.ok) return;
+    if (!r.ok) { BeachKept.refused(DATA_PATH, r.status); loadFailed(); return; }
     const etag = r.headers.get('ETag');
     const { record, sha } = await r.json();
     if (_savePromise || gen !== _writeGen) return;
     if (takeRemote(record || {}, sha)) ui.lastEtag = etag;
     setSyncState(_unsaved ? 'err' : 'ok');
     if (_unsaved) saveBin();
-  } catch { /* silent on poll errors */ }
+  } catch { if (!_savePromise && gen === _writeGen) loadFailed(); }
+}
+function loadFailed() {
+  _net.failed();
+  setSyncState(_unsaved ? 'err' : 'ok');
+  if (notLoaded()) renderCalendar();   // 'Loading…' is no longer true
 }
 
 // renderAll() rebuilds whole containers with innerHTML = '', which throws away
@@ -4789,7 +4840,12 @@ function renderCardCalendar(grid) {
       map.addEventListener('click', () => BeachMap.open(day.id));
       body.children[0].after(map);
     }
-    if (count === 0) {
+    if (count === 0 && notLoaded()) {
+      const empty = document.createElement('div');
+      empty.className = 'cc-empty';
+      empty.textContent = _net.bad ? 'Not loaded yet' : 'Loading…';
+      body.appendChild(empty);
+    } else if (count === 0) {
       const empty = document.createElement('div');
       empty.className = 'cc-empty tappable';
       empty.textContent = '+ Add something';
@@ -6865,7 +6921,7 @@ BeachTap.allow(
   'completeLogin', 'copyInviteLink', 'copyTripLink', 'createInvite', 'disableInvite', 'dropTimes', 'hideTripsHome',
   'moveToIdeasFromDetail', 'navDay', 'nudgeStop', 'openAcctModal', 'openEditMode', 'openFilterPopover', 'openModal',
   'openNewTripForm', 'openPasteList', 'openSheet', 'openTimes', 'openTripSettings', 'removeMealItem',
-  'removeTakeWith', 'saveBin', 'saveEdit', 'saveTripSettings', 'setEventDone', 'setEventDriving', 'setEventMeal',
+  'removeTakeWith', 'tryNow', 'saveEdit', 'saveTripSettings', 'setEventDone', 'setEventDriving', 'setEventMeal',
   'shareInviteLink', 'showStarredIdeas', 'showTripsHome', 'submitAccount', 'submitCustom', 'submitNewTrip',
   'toggleTakeWith',
   {
@@ -7278,7 +7334,7 @@ function renderInviteRow() {
   }
 }
 async function createInvite() {
-  if (!_fullRecord) { toast('Trip is still loading', 'e'); return; }
+  if (!_snap) { toast('Trip is still loading', 'e'); return; }
   const replacing = !!_fullRecord.inviteToken;
   if (replacing && !confirm('Make a new link? The old one stops working, and anyone who has not joined with it yet will need the new one.')) return;
   _fullRecord.inviteToken = newInviteToken();
@@ -7288,7 +7344,7 @@ async function createInvite() {
   toast(replacing ? 'New invite link ready' : 'Invite link ready', 's');
 }
 async function disableInvite() {
-  if (!_fullRecord || !_fullRecord.inviteToken) return;
+  if (!_snap || !_fullRecord.inviteToken) return;
   if (!confirm('Turn invites off? Anyone who has already joined keeps their access; only the link stops working.')) return;
   _fullRecord.inviteEnabled = false;
   await saveBin();
@@ -7541,12 +7597,15 @@ if (condoShareBtn) condoShareBtn.addEventListener('click', shareCondoCard);
 // Back from the Refresh button: open on the day that was on screen.
 const _wasOn = BeachRefresh.place();
 if (_wasOn && _wasOn.trip === DATA_PATH && DAYS.some(d => d.id === _wasOn.day)) ui.curDay = _wasOn.day;
+showKept();
 renderAll();
 updateFilterLabels();
 // DAYS is known by now, so the carousel has a real day to start from.
 if (!ui.curDay || !DAYS.some(d => d.id === ui.curDay)) ui.curDay = defaultDayId();
 followToday();   // notes which day is today, to notice when that changes
 _bootSnap = BeachMerge.clone(plannerFields());
+showUnsent();
+if (_blank) renderAll();
 startCountdown();
 startClocks();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }

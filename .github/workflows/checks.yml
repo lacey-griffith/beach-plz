@@ -31,6 +31,8 @@ jobs:
       # nothing to install.
       - run: node tools/merge3.test.mjs
       - run: node tools/stops.test.mjs
+      # Noticing that another save ran over this one, and putting it back.
+      - run: node tools/saves.test.mjs
       # Accounts: the trip as rows, and back.
       - run: node tools/beach-data.test.mjs
       # A day's order, for stops with and without a time.
@@ -67,3 +69,35 @@ jobs:
       # Contrast of every theme, and that the styles leave the choice of colour
       # to the theme. Plain node, nothing to install.
       - run: node tools/themes.test.mjs
+
+  safe-text:
+    name: Typed text stays text
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      # Everything a page puts on screen goes through assets/safe.js, and every
+      # page has the same security policy. Plain node, nothing to install.
+      - run: node tools/safe-text.test.mjs
+
+  phones:
+    name: Pretend phones (${{ matrix.test }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [text, saves, offline]
+    steps:
+      - uses: actions/checkout@v4
+      # 22 for its built-in WebSocket. The browser is the Chrome that is
+      # already on the runner, so there is nothing to install.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # The real pages with a made-up trip: what people type, several phones
+      # saving at once, and no signal. Nothing reaches the real server.
+      - run: node tools/browser/${{ matrix.test }}.test.mjs
+        env:
+          AT_ONCE: 3

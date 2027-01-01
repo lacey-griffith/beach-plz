@@ -213,6 +213,7 @@ h2.sec {
 <script src="assets/beach-data.js"></script>
 <script src="assets/beach-accounts.js"></script>
 <script src="assets/saves.js"></script>
+<script src="assets/kept.js"></script>
 <script nonce="beach">
 // If this phone uses accounts and the files above didn't all arrive, hold every
 // change here rather than send it to the old storage. See assets/beach-accounts.js.
@@ -295,10 +296,10 @@ async function fetchTrip(entry) {
     const res = await fetch(`${PROXY_BASE}/data/${encodeURIComponent(entry.dataPath)}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
-    if (!res.ok) return null;
+    if (!res.ok) { BeachKept.refused(entry.dataPath, res.status); return null; }
     const { record } = await res.json();
     return record || null;
-  } catch { return null; }
+  } catch { return (BeachKept.read(entry.dataPath) || {}).record || null; }   // no signal: as this phone last had it
 }
 
 function rosterOf(record, entry) {

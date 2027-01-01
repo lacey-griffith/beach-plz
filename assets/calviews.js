@@ -185,7 +185,7 @@
 
     let said;
     if (!items.length) {
-      said = open ? 'Open day' : !all ? 'No plans' : 'Nothing for who you’re showing';
+      said = notLoaded() ? (_net.bad ? 'Not loaded yet' : 'Loading…') : open ? 'Open day' : !all ? 'No plans' : 'Nothing for who you’re showing';
       what.appendChild(el('span', 'cv-none', said));
     } else if (full) {
       said = `${items.length} ${items.length === 1 ? 'plan' : 'plans'}`;

@@ -423,6 +423,7 @@ body {
 <script src="assets/beach-data.js"></script>
 <script src="assets/beach-accounts.js"></script>
 <script src="assets/saves.js"></script>
+<script src="assets/kept.js"></script>
 <script nonce="beach">
 // If this phone uses accounts and the files above didn't all arrive, hold every
 // change here rather than send it to the old storage. See assets/beach-accounts.js.
@@ -464,6 +465,7 @@ body {
 
   <!-- Shown only when this device cannot save private lists. Filled in by
        renderPrivateNote(). -->
+  <div class="private-note no-print" id="oldLists" role="status" hidden></div>
   <div class="private-note no-print" id="privateNote" role="status" hidden>
     <strong id="privateNoteTitle"></strong>
     <span id="privateNoteText"></span>
@@ -739,19 +741,40 @@ function adoptRecord(record) {
   if (!CURRENT_PERSON) CURRENT_PERSON = PEOPLE[0]?.id || (isPortA ? 'lacey' : null);
 }
 
+// The last copy this phone was given (assets/kept.js), with anything still
+// waiting to be sent on top, until the newest one is here.
+function showKept() {
+  const kept = BeachKept.read(TRIP_DATA_PATH);
+  if (!kept) return false;
+  applyRecord(BeachMerge.clone(kept.record));
+  _net.from(kept.at);
+  const unsent = BeachPending.read(sharedName());
+  if (unsent) { adoptRecord(BeachPending.apply(unsent, _fullRecord)); _sharedDirty = true; }
+  return true;
+}
+const _net = BeachKept.watch({ what: 'the lists', these: 'These are the lists', show(text) {
+  const el = document.getElementById('oldLists');
+  if (el.textContent !== text) el.textContent = text;
+  el.hidden = !text;
+} });
 async function loadTripData() {
   try {
-    const r = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, { headers: authHeaders() });
-    if (!r.ok) return;
+    const r = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, { headers: authHeaders(), signal: BeachKept.atMost(15000) });
+    if (!r.ok) { BeachKept.refused(TRIP_DATA_PATH, r.status); _net.failed(); return; }
     const { record } = await r.json();
+    if (_sharedSaving) return;   // something was ticked on the kept copy: that save reads the newest itself
+    BeachKept.keep(TRIP_DATA_PATH, record);
+    _net.ok();
+    const mine = _sharedBase && BeachMerge.merge3(_sharedBase, _fullRecord, record || {});
     applyRecord(record);
+    if (mine) adoptRecord(mine);
     // So does a save that somebody else's ran over before this page opened.
     const { lost } = BeachSaves.look(TRIP_DATA_PATH, record || {}, { must: true });
     if (lost.length) putBack(lost);
     // A change an earlier visit could not send goes back on top.
     const unsent = BeachPending.read(sharedName());
     if (unsent) { adoptRecord(BeachPending.apply(unsent, BeachMerge.clone(_fullRecord))); saveRecord({}); }
-  } catch (e) { /* offline — lists become read-only for this session */ }
+  } catch (e) { _net.failed(); }
 }
 
 // Saves of ours that the server's copy is without (assets/saves.js), on top again.
@@ -885,6 +908,8 @@ async function saveSharedOnce() {
         _sharedGen++;
         BeachSaves.done(TRIP_DATA_PATH, lost);
         signed.sent(merged);
+        BeachKept.keep(TRIP_DATA_PATH, merged);
+        _net.ok();
         adoptRecord(next);
         if (changedOnScreen) renderSharedLists();
         ok = true;
@@ -1327,10 +1352,14 @@ async function loadPrivateListInner() {
     if (!r.ok) {
       PRIVATE_ITEMS = []; SOUVENIR_ITEMS = [];
       _privateState = r.status === 401 ? 'signin' : r.status === 403 ? 'other' : 'error';
+      BeachKept.refused(path, r.status);
+      if (_privateState === 'error') showKeptPrivate(path);
       return;
     }
     const body = await r.json();
     const record = body && body.record;
+    BeachKept.keep(path, record);
+    _privateKept = false;
     _privateBase = BeachMerge.clone(pickPrivate(record));
     PRIVATE_ITEMS = Array.isArray(record && record.items) ? record.items : [];
     // Files written before souvenirs existed carry no such key, and read as
@@ -1352,7 +1381,23 @@ async function loadPrivateListInner() {
     PRIVATE_ITEMS = [];
     SOUVENIR_ITEMS = [];
     _privateState = 'error';
+    showKeptPrivate(path);
   }
+}
+// No signal: this person's own lists as this phone last had them. What is
+// ticked meanwhile waits on the phone and is laid over the real list later.
+let _privateKept = false;
+function showKeptPrivate(path) {
+  const kept = BeachKept.read(path);
+  if (!kept) return;
+  _privateBase = BeachMerge.clone(pickPrivate(kept.record));
+  showPrivate(BeachMerge.clone(_privateBase));
+  const unsent = BeachPending.read(path);
+  if (unsent) { showPrivate(BeachPending.apply(unsent, BeachMerge.clone(privateNow()))); _privateDirty = true; }
+  _packingMigrated = Array.isArray(kept.record.packing);
+  _privateLoadedFor = CURRENT_PERSON;
+  _privateState = 'ok';
+  _privateKept = true;
 }
 
 async function savePrivateList() {
@@ -1410,6 +1455,8 @@ async function savePrivateOnce(path) {
         const next = BeachMerge.merge3(sent, now, saved);
         const changedOnScreen = !BeachMerge.deepEqual(next, now);
         _privateBase = BeachMerge.clone(saved);
+        _privateKept = false;
+        BeachKept.keep(path, merged);
         if (changedOnScreen) {
           showPrivate(next);
           if (!isEditingSomething()) { renderPrivateList(); renderSouvenirList(); renderPersonalItems(); }
@@ -2050,12 +2097,15 @@ async function pollRefresh() {
   if (_privateDirty && !_privateSaving) savePrivateList();   // failed earlier: the connection may be back
   const gen = _sharedGen;
   try {
-    const r = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, { headers: authHeaders() });
-    if (!r.ok) return;
+    const r = await fetch(`${PROXY_BASE}/data/${TRIP_DATA_PATH}`, { headers: authHeaders(), signal: BeachKept.atMost(15000) });
+    if (!r.ok) { BeachKept.refused(TRIP_DATA_PATH, r.status); _net.failed(); return; }
     const { record } = await r.json();
     if (!record || _sharedSaving || gen !== _sharedGen) return;
     const { lost, early } = BeachSaves.look(TRIP_DATA_PATH, record);
     if (early) return;
+    BeachKept.keep(TRIP_DATA_PATH, record);
+    _net.ok();
+    if ((_privateState === 'error' || _privateKept) && !_privateDirty && !_privateSaving) loadPrivateList().then(() => { if (!isEditingSomething()) { renderPrivateList(); renderSouvenirList(); renderPersonalItems(); } });
     const older = goBackTo(lost);
     // Keep anything changed here that has not reached the server (a save that
     // failed while the connection was down) on top of what came back.
@@ -2067,12 +2117,14 @@ async function pollRefresh() {
     if (older.length) putBack(older);
     renderSharedLists();
     if (_sharedDirty) saveRecord({});
-  } catch (e) { /* silent — retries next tick */ }
+  } catch (e) { _net.failed(); }
 }
 
 (async () => {
   PEOPLE = crewToPeople(ACTIVE_TRIP && ACTIVE_TRIP.crew);
+  const kept = showKept();
   renderTripHeader(); // paint from the manifest first, so it still shows offline
+  if (kept) { renderPersonalSub(); renderPersonalItems(); renderMasterChecklist(); renderFlights(); }
   await loadTripData();
   renderTripHeader();
   // After loadTripData, because the private file's name depends on who you are.
@@ -2090,7 +2142,7 @@ async function pollRefresh() {
   renderMasterChecklist();
   // After the first paint, so every card has its rows to count.
   setupFolds();
-  BeachRefresh.loaded(!!_sharedBase);
+  BeachRefresh.loaded(!_net.bad);
   setInterval(pollRefresh, 20000);
   window.addEventListener('online', pollRefresh);
   BeachSaves.check(TRIP_DATA_PATH, pollRefresh);   // a few seconds after each save

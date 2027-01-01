@@ -11,6 +11,7 @@
 //   'live'  the older one that is published today: it takes any save, from
 //           however old a copy, and keeps the _sha the page sent
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -23,6 +24,7 @@ export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'
 export const SITE = 'https://lacey-griffith.github.io/beach-plz/';
 export const PROXY = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
+process.env.TZ = 'Pacific/Honolulu';   // the browser's own clock too, not only the page's
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml' };
 
 // ── The browser ───────────────────────────────────────────────────────────
@@ -32,10 +34,12 @@ async function playwright() {
   const pw = createRequire(path.join(process.env.PW, 'x.js'))('playwright');
   const browser = await pw[process.env.ENGINE || 'chromium'].launch();
   return {
-    async phone(answer, size) {
-      const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, isMobile: true, timezoneId: 'Pacific/Honolulu', serviceWorkers: 'block' });
-      await ctx.route('**/*', async r => {
-        const q = r.request(), a = await answer({ url: q.url(), method: q.method(), headers: q.headers(), body: q.postData() });
+    async phone(answer, size, real) {
+      const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, isMobile: true, timezoneId: 'Pacific/Honolulu', serviceWorkers: real ? 'allow' : 'block' });
+      if (!real) await ctx.route('**/*', async r => {
+        const q = r.request(), headers = q.headers();
+        if (process.env.ENGINE === 'webkit') delete headers['if-none-match'];   // it cannot be handed a 304 here
+        const a = await answer({ url: q.url(), method: q.method(), headers, body: q.postData() });
         try { if (!a) await r.abort(); else await r.fulfill({ status: a.status, headers: a.headers, body: Buffer.from(a.body || '') }); } catch (e) { /* the page has gone */ }
       });
       const open = async init => {
@@ -71,7 +75,7 @@ async function chrome() {
   };
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => { const id = ++n; waiting.set(id, [resolve, reject]); ws.send(JSON.stringify({ id, method, params, sessionId })); });
   return {
-    async phone(answer, size) {
+    async phone(answer, size, real) {
       const { browserContextId } = await send('Target.createBrowserContext');
       const open = async init => {
         const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -91,8 +95,10 @@ async function chrome() {
           }
         });
         await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Network.enable');
-        await cdp('Network.setBypassServiceWorker', { bypass: true });
-        await cdp('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+        if (!real) {
+          await cdp('Network.setBypassServiceWorker', { bypass: true });
+          await cdp('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+        }
         await cdp('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 2, mobile: true });
         await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
         await cdp('Emulation.setTimezoneOverride', { timezoneId: 'Pacific/Honolulu' });
@@ -184,7 +190,9 @@ export class Server {
 
 // ── A phone ───────────────────────────────────────────────────────────────
 // `site` is a folder to serve instead of this one: an older version of the app.
-export async function phone({ server, who = 'ann', store = {}, site = process.env.SITE_DIR || ROOT, now = null, width = 390, height = 844, other = null } = {}) {
+// `real` is the address of a real web server on this machine (see Site), for
+// what only happens with one: a page opened with no signal at all.
+export async function phone({ server, who = 'ann', store = {}, site = process.env.SITE_DIR || ROOT, now = null, width = 390, height = 844, other = null, real = null } = {}) {
   const b = await browser(), p = { offline: false, out: [], asked: [], site };
   const box = await b.phone(async q => {
     p.asked.push(`${q.method} ${q.url}`);
@@ -197,15 +205,15 @@ export async function phone({ server, who = 'ann', store = {}, site = process.en
     if (q.url.startsWith(PROXY)) return server ? server.answer(q) : null;
     p.out.push(q.url);
     return other ? other(q) : null;
-  }, { width, height });
+  }, { width, height }, !!real);
   const first = { ...signedIn(who), ...store };
   const clock = now ? `(()=>{const R=Date,by=${Date.parse(now)}-R.now();class D extends R{constructor(...a){if(a.length)super(...a);else super(R.now()+by);}static now(){return R.now()+by;}}window.Date=D;})();` : '';
   const init = `${clock}window.__broke=[];addEventListener('securitypolicyviolation',e=>__broke.push(e.effectiveDirective+' '+(e.blockedURI||'')+' '+(e.sample||'')));
-    if(location.protocol==='https:')try{if(!localStorage.getItem('__made')){localStorage.setItem('__made','1');const s=${JSON.stringify(first)};for(const k in s)if(s[k]!==null)localStorage.setItem(k,s[k]);}}catch(e){}`;
+    if(/^https?:$/.test(location.protocol))try{if(!localStorage.getItem('__made')){localStorage.setItem('__made','1');const s=${JSON.stringify(first)};for(const k in s)if(s[k]!==null)localStorage.setItem(k,s[k]);}}catch(e){}`;
   p.open = async (pg = 'index.html', wait = 700) => {
     if (p.page) await p.page.close().catch(() => {});
     p.page = await box.open(init);
-    await p.page.go(SITE + pg);
+    await p.page.go((real || SITE) + pg);
     await sleep(wait);
     return p;
   };
@@ -213,9 +221,31 @@ export async function phone({ server, who = 'ann', store = {}, site = process.en
   p.shot = f => p.page.shot(f);
   p.until = async (f, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await p.run(f).catch(() => null); if (v) return v; if (Date.now() > end) return null; await sleep(60); } };
   // Everything the app itself got wrong. What the pretend network refused is not its doing.
-  p.broke = async () => [...p.page.said.filter(t => !/Failed to load resource|ERR_|net::|Load failed|access control checks|due to access control|Not allowed to request resource/.test(t)), ...(await p.run('window.__broke||[]').catch(() => []))];
+  p.broke = async () => [...p.page.said.filter(t => !/Failed to load resource|An unknown error occurred when fetching the script|ERR_|net::|Load failed|access control checks|due to access control|Not allowed to request resource/.test(t)), ...(await p.run('window.__broke||[]').catch(() => []))];
   p.close = () => box.close();
   return p;
+}
+
+// ── A real web server ─────────────────────────────────────────────────────
+// `down`: nobody answers. `slow`: an answer that never comes. `published` is
+// when these files were put there, as GitHub Pages says it.
+export class Site {
+  constructor(dir = process.env.SITE_DIR || ROOT) { this.dir = dir; this.down = false; this.slow = false; this.published = 'Wed, 30 Dec 2026 20:00:00 GMT'; this.asked = []; this.edit = null; }
+  async start() {
+    this.http = http.createServer((q, r) => {
+      const file = decodeURIComponent(new URL(q.url, 'http://x').pathname.replace('/beach-plz/', '')) || 'index.html'; this.asked.push(`${q.method} ${file}`);
+      if (this.down) { q.socket.destroy(); return; }
+      if (this.slow) return;
+      const f = path.join(this.dir, file);
+      if (!fs.existsSync(f) || file.includes('..')) { r.writeHead(404); r.end(); return; }
+      let body = fs.readFileSync(f); if (this.edit) body = this.edit(file, body);
+      r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] || 'text/plain', 'last-modified': this.published, 'cache-control': 'max-age=0', connection: 'close' }); r.end(q.method === 'HEAD' ? '' : body);
+    });
+    await new Promise(ok => this.http.listen(0, '127.0.0.1', ok));
+    this.url = `http://127.0.0.1:${this.http.address().port}/beach-plz/`;
+    return this;
+  }
+  stop() { this.http.closeAllConnections(); this.http.close(); }
 }
 
 // ── A made-up trip ────────────────────────────────────────────────────────

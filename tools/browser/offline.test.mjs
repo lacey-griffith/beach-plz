@@ -1,0 +1,119 @@
+// Little signal, or none: what people see, and that nothing they do is lost.
+// See phones.mjs for how to run it.
+import { phone, Server, Site, record, act, trip, T, ID, signedIn, sleep, ok, same, title, end } from './phones.mjs';
+
+const made = () => { const s = new Server('live'); s.put(T, record()); return s; };
+const clean = async (p, name) => { const r = await p.broke(); ok(!r.length, `${name}: ${r.join(' | ')}`); };
+const bar = `(()=>{const b=document.getElementById('unsavedBar');return b.hidden?'':b.firstElementChild.textContent})()`;
+const old = `(()=>{const b=document.getElementById('oldLists');return b.hidden?'':b.textContent})()`;
+const sees = t => `document.body.innerText.includes(${JSON.stringify(t)})`;
+const thu = "void(ui.curDay='thu31',renderAll())";
+const jobs = [], only = (process.env.ONLY || '').split(',').filter(Boolean);
+const job = (name, fn) => { if (!only.length || only.some(o => name.startsWith(o))) jobs.push(() => fn(name).catch(e => ok(false, `${name}: ${e.stack}`))); };
+
+job('planner, seen before', async n => {
+  const s = made(), p = await phone({ server: s }); await p.open(); await p.run(thu);
+  same(await p.run(bar), '', `${n}: nothing to say with a good signal`);
+  s.down = true; await p.open(); await p.run(thu);
+  ok(await p.run(sees('Farmers market')) && await p.run(sees('Tide pools')), `${n}: the plans are there`);
+  ok(await p.run(`document.querySelectorAll('.cc-card').length>=5`), `${n}: with the flight`);
+  ok(/^No connection\. This is the plan as of \d+:\d\d [AP]M\.$/.test(await p.until(bar)), `${n}: says so (${await p.run(bar)})`);
+  if (process.env.SHOTS) await p.shot(`${process.env.SHOTS}/planner-offline.png`);
+  // Added with no signal, closed, opened again: still there, then it goes out.
+  await p.run(`(()=>{state.customActs.push(${JSON.stringify(act('c-a', 'Shave ice'))});Object.assign(state.placed.thu31,{14:{actId:'c-a',isStart:true,span:2,who:'ann',attendees:['ann']},15:{actId:'c-a',isStart:false,span:2,who:'ann',attendees:['ann']}});renderAll();return void saveBin()})()`);
+  ok(/isn’t saved yet.*This is the plan as of/.test(await p.until(`${bar}.includes('saved yet')&&${bar}`)), `${n}: says a change is waiting, and that the plans may be old`);
+  if (process.env.SHOTS) await p.shot(`${process.env.SHOTS}/planner-waiting.png`);
+  await p.open(); await p.run(thu); ok(await p.run(sees('Shave ice')), `${n}: an added stop is there after reopening`);
+  const r = s.get(T); r.customActs.push(act('c-b', 'From Bob')); delete r.placed.thu31[10]; delete r.placed.thu31[11]; s.put(T, r);
+  s.down = false; await p.run('void tryNow()'); await p.until(`!${bar}`);
+  await sleep(600); const q = s.get(T);
+  ok(q.customActs.some(a => a.id === 'c-a') && q.placed.thu31[14]?.actId === 'c-a', `${n}: it reached the trip`); ok(q.customActs.some(a => a.id === 'c-b') && !q.placed.thu31[10], `${n}: on top of what Bob did`);
+  ok(await p.run(`state.customActs.some(a=>a.id==='c-b')&&!state.placed.thu31[10]`), `${n}: and the phone has Bob's`); same(await p.run(bar), '', `${n}: nothing left to say`);
+  await clean(p, n); await p.close();
+});
+job('planner, never seen', async n => {
+  const s = made(), p = await phone({ server: s }); s.down = true; await p.open();
+  same(await p.until(bar), 'Couldn’t load the plan. Check your signal.', `${n}: says so`); ok(await p.run(`getComputedStyle(document.getElementById('unsavedBar')).display!=='none'`), `${n}: where it can be seen`);
+  ok(await p.run(`document.querySelector('.cc-empty').textContent==='Not loaded yet'`), `${n}: and the day does not look like an empty one`);
+  await p.run(`BeachViews.set('trip',true)`); ok(await p.run(`document.querySelector('.cv-none').textContent==='Not loaded yet'`), `${n}: nor do the days in Trip view`); await p.run(`BeachViews.set('day',true)`);
+  if (process.env.SHOTS) await p.shot(`${process.env.SHOTS}/planner-nothing.png`);
+  s.down = false; await p.run(`document.querySelector('#unsavedBar button').click()`); ok(await p.until(`!${bar}&&state.customActs.length>0`), `${n}: Try now brings it in`); await clean(p, n); await p.close();
+});
+job('planner, slow', async n => {
+  const s = made(), p = await phone({ server: s }); await p.open(); s.delay = 5000; await p.open('index.html', 300); await p.run(thu);
+  ok(await p.run(sees('Farmers market')), `${n}: the plans are there at once`); same(await p.run(bar), '', `${n}: nothing said for the first moment`);
+  ok(/^Still loading\. This is the plan as of/.test(await p.until(bar)), `${n}: then it says it is still loading`);
+  await p.run(`(()=>{state.dayNotes.thu31='Bring cash';return void saveBin()})()`);   // on the kept copy, before the real one is here
+  s.delay = 0; await p.until(`!${bar}`, 12000); await sleep(800); same(s.get(T).dayNotes.thu31, 'Bring cash', `${n}: a note added meanwhile is saved`); ok(s.get(T).placed.thu31[2], `${n}: with everything else as it was`);
+  await clean(p, n); await p.close();
+});
+job('what the trip no longer has', async n => {
+  const s = made(), r = record(); r.condoInfo.doorCode = 'made-up-code'; s.put(T, r); const p = await phone({ server: s }); await p.open();
+  const stored = `JSON.stringify(Object.entries(localStorage)).includes('made-up-code')`;
+  ok(await p.run(stored), `${n}: kept with the trip`);
+  r.condoInfo.doorCode = ''; r.placed = { wed30: {}, thu31: {}, fri1: {}, sat2: {}, sun3: {} }; r.anytime = {}; s.put(T, r); await p.open(); await sleep(300);
+  ok(!(await p.run(stored)) && await p.run(`state.condoInfo.doorCode===''`), `${n}: gone from the phone as soon as it is off the trip`);
+  ok(await p.run(`!Object.keys(state.placed.thu31).length`), `${n}: a day somebody emptied is empty`); same(s.saves.length, 0, `${n}: and nothing is put back`);
+  await clean(p, n); await p.close();
+});
+job('a trip taken away', async n => {
+  const s = made(), p = await phone({ server: s }); await p.open(); delete s.files[T]; await p.open();
+  ok(!(await p.run(`Object.keys(localStorage).some(k=>k.startsWith('bp_kept'))`)), `${n}: the kept copy goes`); await p.close();
+});
+job('open page, signal lost', async n => {
+  const s = made(), p = await phone({ server: s }); await p.open(); s.down = true; await p.run('void loadBin()'); await sleep(300);
+  same(await p.run(bar), '', `${n}: one missed look is not worth a word`);
+  await p.run(`(()=>{const n=Date.now;Date.now=()=>n()+60000})();void loadBin()`); ok(/^No connection\. This is the plan as of/.test(await p.until(bar)), `${n}: a minute without is`);
+  s.down = false; await p.run('void loadBin()'); ok(await p.until(`!${bar}`), `${n}: and it goes away by itself`); await clean(p, n); await p.close();
+});
+job('Lists', async n => {
+  const s = made(), mine = T.replace('.json', '--private-ann.json'); s.put(mine, { items: [{ id: 'p1', html: 'Gift for Bob', checked: false }], souvenirs: [], packing: [{ id: 'q1', section: 'Clothes', html: 'Blue hat', checked: false }] });
+  const p = await phone({ server: s }); await p.open('lists.html'); same(await p.run(old), '', `${n}: nothing to say with a good signal`);
+  s.down = true; await p.open('lists.html');
+  for (const t of ['Mac & cheese', 'Blue hat', 'Gift for Bob']) ok(await p.run(`document.body.textContent.includes(${JSON.stringify(t)})`), `${n}: ${t} is there`);
+  ok(/^No connection\. These are the lists as of/.test(await p.until(old)), `${n}: says so (${await p.run(old)})`);
+  if (process.env.SHOTS) await p.shot(`${process.env.SHOTS}/lists-offline.png`);
+  await p.run(`(()=>{document.getElementById('mcAdd-all').value='Ice';addMcItem('all');PERSONAL_LISTS.ann[0].checked=true;savePersonalLists()})()`); await sleep(500);
+  await p.open('lists.html'); ok(await p.run(`document.body.textContent.includes('Ice')&&PERSONAL_LISTS.ann[0].checked`), `${n}: what was ticked and added is there after reopening`);
+  const r = s.get(T); r.masterChecklist.push({ id: 'k9', text: 'Lemons', column: 'all', checked: false }); s.put(T, r); const m = s.get(mine); m.items.push({ id: 'p2', html: 'Ribbon', checked: false }); s.put(mine, m);
+  s.down = false; await p.run('void pollRefresh()'); await p.until(`!${old}`); await sleep(1500);
+  same(s.get(T).masterChecklist.map(x => x.text).sort(), ['Ice', 'Lemons', 'Mac &amp; cheese'], `${n}: the shared list has both`); ok(s.get(mine).packing[0].checked && s.get(mine).items.length === 2, `${n}: and so has the private one`);
+  await p.run('void pollRefresh()'); await sleep(900); ok(await p.run(`document.body.textContent.includes('Ribbon')`), `${n}: the phone has the newest`);
+  await clean(p, n); await p.close();
+});
+
+// ── The app itself, from a real web server ────────────────────────────────
+const ready = `navigator.serviceWorker.ready.then(()=>caches.open('beach-app-1')).then(c=>c.keys()).then(k=>k.length>30)`;
+job('opens with no signal', async n => {
+  const site = await new Site().start(), p = await phone({ real: site.url, store: { [`bp_kept:${T}`]: JSON.stringify(record()), [`bp_kept_at:${T}`]: String(Date.now() - 3600e3) } });
+  await p.open(); ok(await p.until(ready, 15000), `${n}: the pages are put by after one visit`);
+  const names = await p.run(`caches.open('beach-app-1').then(c=>c.keys()).then(k=>k.map(r=>r.url.split('/beach-plz/')[1]))`);
+  ok(['index.html', 'lists.html', 'profile.html', 'home.html', 'assets/safe.js', 'assets/kept.js', 'assets/phone.css'].every(f => names.includes(f)), `${n}: all of them`); ok(!names.some(f => /\?|^join|^account/.test(f)), `${n}: and nothing with an invite in it`);
+  site.down = true;
+  for (const pg of ['index.html', '', 'index.html?x=1', 'lists.html']) { await p.open(pg, 1500); ok(await p.run(`typeof BeachKept==='object'&&typeof BeachTap==='object'&&document.body.textContent.includes('Mac')`).catch(() => false), `${n}: "${pg}" opens, with the trip`); }
+  await p.open('index.html', 1500); await p.run(thu); ok(await p.run(sees('Farmers market')), `${n}: and the day is there`);
+  if (process.env.SHOTS) await p.shot(`${process.env.SHOTS}/app-offline.png`);
+  await p.run(`BeachRefresh.refresh()`); ok(await p.until(`document.querySelector('.refresh-msg').textContent.includes('Couldn’t reach')`, 20000), `${n}: Refresh says it could not, and does not claim to be up to date`);
+  await p.close(); site.stop();
+});
+job('the newest is what people get', async n => {
+  const site = await new Site().start(), p = await phone({ real: site.url }); await p.open(); await p.until(ready, 15000); await p.open('index.html', 900);
+  ok(await p.run(`!!navigator.serviceWorker.controller`), `${n}: with the pages kept`);
+  same(await p.run(`Date.parse(document.lastModified)`), Date.parse(site.published), `${n}: a page still knows when it was published`);
+  // Something newer is published while the page is open.
+  site.published = 'Thu, 31 Dec 2026 20:00:00 GMT'; site.edit = (f, b) => (f === 'index.html' ? Buffer.from(String(b).replace('<body', '<body data-new="1"')) : f === 'assets/stops.js' ? Buffer.concat([b, Buffer.from('\nwindow.__newer=1;')]) : b);
+  await p.open('index.html', 900); ok(await p.run(`document.body.dataset.new==='1'&&window.__newer===1`), `${n}: on the next opening`);
+  site.published = 'Fri, 01 Jan 2027 20:00:00 GMT'; site.edit = (f, b) => (f === 'index.html' ? Buffer.from(String(b).replace('<body', '<body data-new="2"')) : b);
+  await p.run(`(()=>{const n=Date.now;Date.now=()=>n()+60000;BeachFresh.check()})()`); ok(await p.until(`document.body.dataset.new==='2'`, 9000), `${n}: and by itself in a page left open`);
+  site.down = true; await p.open('index.html', 1200); ok(await p.run(`document.body.dataset.new==='2'`), `${n}: which is also the one kept`);
+  await p.close(); site.stop();
+});
+job('hardly any signal', async n => {
+  const site = await new Site().start(), p = await phone({ real: site.url, store: { [`bp_kept:${T}`]: JSON.stringify(record()), [`bp_kept_at:${T}`]: String(Date.now() - 3600e3) } });
+  await p.open(); await p.until(ready, 15000); site.slow = true; const from = Date.now(); await p.open('index.html', 1000);
+  ok(await p.run(`document.body.textContent.includes('Mac')`) && Date.now() - from < 13000, `${n}: it opens from the phone rather than hang (${Date.now() - from} ms)`); await p.close(); site.stop();
+});
+
+title('Little signal, or none');
+await Promise.all(Array.from({ length: +process.env.AT_ONCE || 5 }, async () => { while (jobs.length) await jobs.shift()(); }));
+await end();
