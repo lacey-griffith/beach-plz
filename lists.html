@@ -422,6 +422,7 @@ body {
 <script src="assets/accounts-config.js"></script>
 <script src="assets/beach-data.js"></script>
 <script src="assets/beach-accounts.js"></script>
+<script src="assets/saves.js"></script>
 <script nonce="beach">
 // If this phone uses accounts and the files above didn't all arrive, hold every
 // change here rather than send it to the old storage. See assets/beach-accounts.js.
@@ -744,10 +745,27 @@ async function loadTripData() {
     if (!r.ok) return;
     const { record } = await r.json();
     applyRecord(record);
+    // So does a save that somebody else's ran over before this page opened.
+    const { lost } = BeachSaves.look(TRIP_DATA_PATH, record || {}, { must: true });
+    if (lost.length) putBack(lost);
     // A change an earlier visit could not send goes back on top.
     const unsent = BeachPending.read(sharedName());
-    if (unsent) { adoptRecord(BeachPending.apply(unsent, BeachMerge.clone(record || {}))); saveRecord({}); }
+    if (unsent) { adoptRecord(BeachPending.apply(unsent, BeachMerge.clone(_fullRecord))); saveRecord({}); }
   } catch (e) { /* offline — lists become read-only for this session */ }
+}
+
+// Saves of ours that the server's copy is without (assets/saves.js), on top again.
+function putBack(lost) {
+  const next = BeachSaves.relay(lost, _fullRecord);
+  if (!BeachMerge.deepEqual(next, _fullRecord)) { adoptRecord(next); saveRecord({}); }
+  BeachSaves.done(TRIP_DATA_PATH, lost);
+}
+// The same for a save made by this page: going back to what it was built on
+// makes everything since then ours to send again.
+function goBackTo(lost) {
+  const own = lost.find(e => e.full);
+  if (own) _sharedBase = BeachMerge.clone(own.full.raw);
+  return lost.filter(e => !e.full);
 }
 
 let _unsaved = 0;
@@ -846,9 +864,13 @@ async function saveSharedOnce() {
         theirs = body.record || {};
         sha = typeof body.sha === 'string' ? body.sha : null;
       }
+      const { lost } = BeachSaves.look(TRIP_DATA_PATH, theirs, { must: true });
+      const older = goBackTo(lost);
       const sent = BeachMerge.clone(_fullRecord);
-      const merged = BeachMerge.merge3(_sharedBase || {}, sent, theirs);
+      const merged = BeachSaves.relay(older, BeachMerge.merge3(_sharedBase || {}, sent, theirs));
       delete merged._sha;
+      const signed = BeachSaves.begin(TRIP_DATA_PATH, theirs);
+      signed.stamp(merged);
       const res = await fetch(url, {
         method: 'PUT',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -861,11 +883,14 @@ async function saveSharedOnce() {
         const changedOnScreen = !BeachMerge.deepEqual(next, _fullRecord);
         _sharedBase = BeachMerge.clone(merged);
         _sharedGen++;
+        BeachSaves.done(TRIP_DATA_PATH, lost);
+        signed.sent(merged);
         adoptRecord(next);
         if (changedOnScreen) renderSharedLists();
         ok = true;
       } else if (res.status === 409) {
         // Somebody saved first: merge with theirs and go again.
+        if (attempt) await new Promise(r => setTimeout(r, Math.random() * 400 * attempt));   // a crowd: stop colliding
         let body = null;
         try { body = await res.json(); } catch { /* fall through to a fresh read */ }
         if (body && body.record && typeof body.sha === 'string') { theirs = body.record; sha = body.sha; }
@@ -2029,11 +2054,17 @@ async function pollRefresh() {
     if (!r.ok) return;
     const { record } = await r.json();
     if (!record || _sharedSaving || gen !== _sharedGen) return;
+    const { lost, early } = BeachSaves.look(TRIP_DATA_PATH, record);
+    if (early) return;
+    const older = goBackTo(lost);
     // Keep anything changed here that has not reached the server (a save that
     // failed while the connection was down) on top of what came back.
     const merged = _sharedBase ? BeachMerge.merge3(_sharedBase, _fullRecord, record) : record;
     _sharedBase = BeachMerge.clone(record);
     adoptRecord(merged);
+    if (lost.length > older.length && !BeachMerge.deepEqual(merged, record)) saveRecord({});
+    BeachSaves.done(TRIP_DATA_PATH, lost.filter(e => e.full));
+    if (older.length) putBack(older);
     renderSharedLists();
     if (_sharedDirty) saveRecord({});
   } catch (e) { /* silent — retries next tick */ }
@@ -2062,6 +2093,7 @@ async function pollRefresh() {
   BeachRefresh.loaded(!!_sharedBase);
   setInterval(pollRefresh, 20000);
   window.addEventListener('online', pollRefresh);
+  BeachSaves.check(TRIP_DATA_PATH, pollRefresh);   // a few seconds after each save
 })();
 
 document.getElementById('privateAddBtn').addEventListener('click', addPrivateItem);

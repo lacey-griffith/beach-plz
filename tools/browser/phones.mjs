@@ -127,7 +127,7 @@ const store = new AsyncLocalStorage();   // whose files the server code is worki
 let _worker = null;
 const sha = s => crypto.createHash('sha1').update(s).digest('hex');
 export class Server {
-  constructor(kind = 'repo') { this.kind = kind; this.files = {}; this.down = false; this.delay = 0; this.saves = []; this.hold = null; }
+  constructor(kind = 'repo') { this.kind = kind; this.files = {}; this.down = false; this.delay = 0; this.saves = []; this.hold = null; this.lag = 0; }
   put(name, rec) { const text = JSON.stringify(rec); this.files[name] = { text, sha: sha(text + Math.random()) }; }
   get(name) { return this.files[name] ? JSON.parse(this.files[name].text) : null; }
   async answer(q) {
@@ -143,13 +143,14 @@ export class Server {
   live(q, name) {
     const h = { 'content-type': 'application/json', 'access-control-allow-origin': new URL(SITE).origin, 'access-control-expose-headers': 'ETag', 'access-control-allow-headers': 'content-type,if-none-match,authorization', 'access-control-allow-methods': 'GET,PUT,POST,OPTIONS' };
     if (q.method === 'OPTIONS') return { status: 204, headers: h };
-    const f = this.files[name];
+    let f = this.files[name];
+    if (q.method === 'GET' && f && f.before && Date.now() - f.at < this.lag) f = f.before;   // a read that has not caught up with the last save
     if (!q.url.includes('/data/') || !f) return { status: 404, headers: h, body: '{"error":"Not found"}' };
     if (q.method === 'GET') {
       const etag = `"${f.sha}"`, same = Object.entries(q.headers).some(([k, v]) => k.toLowerCase() === 'if-none-match' && v === etag);
       return same ? { status: 304, headers: { ...h, ETag: etag } } : { status: 200, headers: { ...h, ETag: etag }, body: `{"record":${f.text},"sha":"${f.sha}"}` };
     }
-    this.files[name] = { text: q.body, sha: sha(q.body + Math.random()) };
+    this.files[name] = { text: q.body, sha: sha(q.body + Math.random()), at: Date.now(), before: this.lag ? f : null };
     return { status: 200, headers: h, body: '{"ok":true}' };
   }
   // The real thing, with its GitHub calls answered from `files`.

@@ -71,6 +71,7 @@
 <script src="assets/accounts-config.js"></script>
 <script src="assets/beach-data.js"></script>
 <script src="assets/beach-accounts.js"></script>
+<script src="assets/saves.js"></script>
 <script nonce="beach">
 // If this phone uses accounts and the files above didn't all arrive, hold every
 // change here rather than send it to the old storage. See assets/beach-accounts.js.
@@ -2648,8 +2649,13 @@ function mergePlanner(base, mine, theirs) {
   return out;
 }
 
-function absorbRemote(theirsRaw, sha) {
+function absorbRemote(theirsRaw, sha, lost = []) {
   const first = !_snap;
+  // A save of ours that this copy is without (assets/saves.js). Going back to
+  // what that save was built on makes everything since then ours to send again.
+  const gone = first ? null : lost.find(e => e.full && e.full.snap);
+  if (gone) { _snap = gone.full.snap; _baseRaw = gone.full.raw; }
+  if (lost.some(e => e.full && e.full.ownTrip)) markTripDirty();
   const mineNow = BeachMerge.clone(plannerFields());
   const mineRest = first ? null : withoutPlannerKeys(_fullRecord);
 
@@ -2682,10 +2688,28 @@ function absorbRemote(theirsRaw, sha) {
     PLANNER_KEYS.forEach(k => { if (theirsRaw[k] !== undefined) next[k] = BeachMerge.clone(theirsRaw[k]); });
     _fullRecord = Object.assign(next, rest);
   }
+  // And saves from an earlier visit that this copy is without.
+  lost.filter(e => !gone || !(e.full && e.full.snap)).forEach(layAgain);
+  if (lost.length) {
+    if (!BeachMerge.deepEqual(withoutTrip(plannerFields()), withoutTrip(theirsNow)) || !BeachMerge.deepEqual(withoutPlannerKeys(_fullRecord), withoutPlannerKeys(theirsRaw))) needsSave = true;
+  }
   _baseRaw = BeachMerge.clone(theirsRaw);
   _snap = theirsNow;
   _serverSha = (typeof sha === 'string' && sha) ? sha : null;
   return needsSave;
+}
+
+function layAgain(e) {
+  const now = withoutTrip(BeachMerge.clone(plannerFields()));
+  let next = now;
+  if (e.parts.planner) next = mergePlanner(Object.assign(BeachMerge.clone(now), e.parts.planner.base), Object.assign(BeachMerge.clone(now), e.parts.planner.mine), now);
+  if (e.parts.raw) {
+    const all = BeachPending.apply(e.parts.raw, Object.assign({}, _fullRecord, next));
+    PLANNER_KEYS.forEach(k => { if (k !== 'trip' && all[k] !== undefined) next[k] = all[k]; });
+    _fullRecord = Object.assign({}, _fullRecord, withoutPlannerKeys(all));
+    if (e.parts.raw.mine.trip) { adoptTripMeta(all.trip); markTripDirty(); }
+  }
+  setPlannerFields(next);
 }
 
 // Every caller gets the same promise, and it settles only once everything
@@ -2722,10 +2746,12 @@ async function saveOnce() {
         if (!r.ok) break;
         const body = await r.json();
         ui.lastEtag = r.headers.get('ETag');
-        takeRemote(body.record || {}, body.sha);
+        takeRemote(body.record || {}, body.sha, true);
         shaUnknown = !_serverSha;   // an older Worker that sends none: save as before
       }
       const { payload, sentOwnTrip } = buildPayload();
+      const signed = BeachSaves.begin(DATA_PATH, _baseRaw), builtOn = _snap;
+      signed.stamp(payload);
       // Both frozen now, before the wait: `payload` points at the live state,
       // which can be edited while the request is in the air.
       const sentJson = JSON.stringify(payload);
@@ -2740,17 +2766,23 @@ async function saveOnce() {
         // its way still differ from sentSnap, so they stay "ours to send".
         _baseRaw = JSON.parse(sentJson);
         _snap = sentSnap;
+        signed.sent(_baseRaw, {
+          planner: { base: builtOn, mine: sentSnap }, skip: PLANNER_KEYS.filter(k => k !== 'trip' || !sentOwnTrip),
+          own: { snap: builtOn, ownTrip: sentOwnTrip && !!builtOn && !BeachMerge.deepEqual(builtOn.trip, sentSnap.trip) },
+        });
+        ui.lastEtag = null;   // "nothing new since" has to count from this save
         if (!_fullRecord) _fullRecord = JSON.parse(sentJson);
-        else PLANNER_KEYS.forEach(k => { _fullRecord[k] = BeachMerge.clone(_baseRaw[k]); });
+        else [...PLANNER_KEYS, '_saves'].forEach(k => { _fullRecord[k] = BeachMerge.clone(_baseRaw[k]); });
         _serverSha = null;
         _writeGen++;
         if (sentOwnTrip) clearTripDirty();
         ok = true;
       } else if (res.status === 409) {
         // Somebody saved first. Take theirs, keep ours on top, go again.
+        if (attempt) await new Promise(r => setTimeout(r, Math.random() * 400 * attempt));   // a crowd: stop colliding
         let body = null;
         try { body = await res.json(); } catch { /* fall through to a fresh read */ }
-        if (body && body.record && typeof body.sha === 'string') takeRemote(body.record, body.sha);
+        if (body && body.record && typeof body.sha === 'string') takeRemote(body.record, body.sha, true);
         else _serverSha = null;
       } else {
         break;
@@ -2995,13 +3027,18 @@ function maybeRouteToJoin() {
 
 // One copy of the record from the server, start to finish: fold it in, redraw
 // if it changed what is on screen, and send anything it left us owing.
-function takeRemote(record, sha) {
+// `must` is for a copy about to be saved on top of: it is taken even if it
+// seems to be from just before our last save. False when it was left alone.
+const SENT_PARTS = { parts: ['planner', 'raw'] };
+function takeRemote(record, sha, must = false) {
   const first = !_snap;
+  const { lost, early } = BeachSaves.look(DATA_PATH, record || {}, { must: must || first, ...SENT_PARTS });
+  if (early) return false;
   const shown = () => ({ ...plannerFields(), flights: _fullRecord && _fullRecord.flights, ratings: state.ratings });
   const before = first ? null : BeachMerge.clone(shown());
   const prevChatLen = state.chat.length;
-  const needsSave = absorbRemote(record || {}, sha);
-  if (first && maybeRouteToJoin()) return;
+  const needsSave = absorbRemote(record || {}, sha, lost);
+  if (first && maybeRouteToJoin()) return true;
   if (state.chat.length > prevChatLen) {
     const latest = state.chat[state.chat.length - 1];
     if (latest && latest.who !== ui.currentWho && !ui.chatOpen) {
@@ -3018,7 +3055,10 @@ function takeRemote(record, sha) {
   maybeShowLoginGate();
   // A save already running sends the state as it is now, repairs included.
   if ((needsSave || (first && tripDirty())) && !_savePromise) saveBin();
+  else if (needsSave) keepUnsent();
+  BeachSaves.done(DATA_PATH, lost, SENT_PARTS.parts);
   maybeFindLocal();
+  return true;
 }
 
 async function loadBin() {
@@ -3040,8 +3080,7 @@ async function loadBin() {
     const etag = r.headers.get('ETag');
     const { record, sha } = await r.json();
     if (_savePromise || gen !== _writeGen) return;
-    ui.lastEtag = etag;
-    takeRemote(record || {}, sha);
+    if (takeRemote(record || {}, sha)) ui.lastEtag = etag;
     setSyncState(_unsaved ? 'err' : 'ok');
     if (_unsaved) saveBin();
   } catch { /* silent on poll errors */ }
@@ -3078,6 +3117,7 @@ function startPolling() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { followToday(); refreshFromRemote(); } });
 window.addEventListener('online', () => refreshFromRemote());
+BeachSaves.check(DATA_PATH, refreshFromRemote);   // a few seconds after each save
 window.addEventListener('pageshow', () => followToday());
 
 // A planner left open overnight kept showing yesterday, and put new stops
