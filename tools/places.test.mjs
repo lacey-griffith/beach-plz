@@ -87,6 +87,18 @@ check('the cat cafes are pinned, each at its own spot', () => {
   // The other places in the same mall keep the pin they had.
   assert.equal(at('Kona Coffee Purveyors', '2330 Kalākaua Ave, Honolulu, HI 96815').lat, 21.2788224);
 });
+check('the Hilo market, its coffee stop and the black sand beach are pinned', () => {
+  for (const [n, a, lat, lng] of [
+    ['Hilo Farmers Market', 'Kamehameha Ave and Mamo St, Hilo, HI 96720', 19.7230, -155.0848],
+    ["Hilo Farmer's Market", '', 19.7230, -155.0848],
+    ['Hilo Coffee Corner', '101 Aupuni St Ste 227b, Hilo, HI 96720', 19.7174, -155.0766],
+    ['Hilo Coffee Corner', '101 Aupuni Street #227b, Hilo, HI 96720', 19.7174, -155.0766],
+    ['Punaluʻu Black Sand Beach', 'Ninole Loop Rd, Naalehu, HI 96772', 19.1358, -155.5048],
+    ['Punaluu Black Sand Beach', '', 19.1358, -155.5048],
+  ]) near(at(n, a), lat, lng);
+  // Oahu has a beach of the same short name, 300 km away.
+  assert.ok(at('Punaluʻu Beach', 'Punaluu Beach, Hauula, HI 96717').why);
+});
 check('BE. is known by its address only, so its short name never matches', () => {
   for (const n of ['BE.', 'Be', 'Beach day']) assert.equal(at(n).why, 'none');
 });
@@ -110,6 +122,10 @@ check('street reads the first line only', () => assert.equal(street('91-1780 Mid
 check('one area per island, biggest first', () => {
   const pins = [['Volcano', 19.43, -155.26], ['Waimea', 21.64, -158.06], ['Makapuu', 21.31, -157.66], ['Kapolei', 21.33, -158.06]].map(([name, lat, lng]) => ({ name, lat, lng }));
   assert.deepEqual(areas(pins).map(a => `${a.name} ${a.pins.length}`), ['Oahu 3', 'Big Island 1']);
+  // Hilo to the black sand beach is 65 km or so, on one island: one area.
+  const big = [['Market', 19.7231, -155.0846], ['Falls', 19.7195, -155.1096], ['Beach', 19.1363, -155.5047]].map(([name, lat, lng]) => ({ name, lat, lng }));
+  assert.ok(metres(big[0], big[2]) > 60000);
+  assert.deepEqual(areas([...big, pins[1]]).map(a => `${a.name} ${a.pins.length}`), ['Big Island 3', 'Oahu 1']);
   assert.deepEqual(areas([]), []);
 });
 
@@ -166,6 +182,10 @@ check('a menu that differs by branch needs that branch\'s street', () => {
   assert.equal(link('Hawaiian Style Cafe', '681 Manono St Ste 101, Hilo, HI 96720').menuUrl, 'https://www.toasttab.com/local/order/hawaiianstylecafe');
   assert.equal(link('Hawaiian Style Cafe', '65-1290 Kawaihae Rd, Waimea, HI 96743').menuUrl, undefined);
   assert.equal(link('Hawaiian Style Cafe', '6810 Manono St, Hilo, HI').menuUrl, undefined);
+});
+check('a menu known to be out of date is not offered', () => {
+  for (const [n, a] of [['Lanikai Brewing (Volcano taproom)'], ['Lanikai Brewing Company', '19-3972 Old Volcano Rd, Volcano, HI 96785']]) { assert.equal(link(n, a).noMenu, true); assert.equal(link(n, a).menuUrl, undefined); }
+  for (const [n, a] of [['Lanikai Brewing Company', '167 Hamakua Dr, Kailua, HI 96734'], ['Lanikai Beach'], ['Volcano National Park']]) assert.equal(link(n, a).noMenu, undefined);
 });
 check('every listed menu is a plain web address, over https', () => {
   const src = readFileSync(new URL('../assets/places.js', import.meta.url), 'utf8'), rows = [...src.match(/const MENUS = \[([\s\S]*?)\n {2}\];/)[1].matchAll(/^ {4}\['([^']+)'/gm)].map(m => m[1]);

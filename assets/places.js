@@ -5,7 +5,7 @@
 // every phone would send the family's own list to a stranger each time, and a
 // look-up that misses a house number quietly answers with a different building
 // on the same road. So the public places a trip to Hawaii is likely to use are
-// listed here, checked by hand against OpenStreetMap on Dec 28 to 30, 2026,
+// listed here, checked by hand against OpenStreetMap on Dec 28 to 31, 2026,
 // and a place that is not certain gets no pin: it is listed under the map instead.
 //
 // This file is public. Public places only: never where anyone is staying.
@@ -82,6 +82,9 @@
     { streets: ['15-2945 pahoa village rd', '15-2945 pahoa village rd b'], lat: 19.4940660, lng: -154.9452270 },   // Taste and See
     { names: ['volcano national park', 'hawaii volcanoes national park', 'kilauea visitor center'], lat: 19.4295820, lng: -155.2570550 },
     { names: ['rainbow falls'], lat: 19.7194808, lng: -155.1095939 },
+    { names: ['hilo farmers market'], streets: ['20 mamo st'], lat: 19.7231318, lng: -155.0846254 },
+    { names: ['hilo coffee corner'], streets: ['101 aupuni st', '101 aupuni st ste 227b', '101 aupuni st 227b'], lat: 19.7173052, lng: -155.0765869 },   // in the Hilo Lagoon Centre
+    { names: ['punaluu black sand beach', 'punaluu black sand beach park', 'punaluu beach park'], lat: 19.1363468, lng: -155.5047435 },   // its parking lot; Oahu has a Punaluu Beach too
     { names: ['akaka falls', 'akaka falls state park'], streets: ['875 akaka falls rd'], lat: 19.8547195, lng: -155.1535558 },
   ];
 
@@ -195,6 +198,9 @@
     ['https://momshilo.com/menu.html', ['Moms Hilo']],
     ['https://www.sweetcanecafe.com/s/MENU-2025-5.pdf', ['Sweet Cane Cafe']],
   ];
+  // Somebody on the trip found this one's menu online out of date, so the look-up
+  // doesn't bring it back. A menu typed on the place still counts.
+  const OLD_MENU = item => /^lanikai brewing\b/.test(plain(item.name)) && /\bvolcano\b/.test(plain(`${item.name} ${item.addr || ''}`));
   // The same for a place whose listing is its social page and nothing else.
   const SOCIALS = [
     ['https://www.instagram.com/hawaiistarbakery/', ['Hawaii Star Bakery']],
@@ -240,6 +246,7 @@
     if (url) out.url = url;
     if (menuUrl) out.menuUrl = menuUrl;
     if (socialUrl) out.socialUrl = socialUrl;
+    if (OLD_MENU(item)) out.noMenu = true;
     return out;
   }
 
@@ -349,17 +356,20 @@
 
   // Pins far apart make a map of mostly sea, so they are split into areas,
   // biggest first: here, one per island. A pin joins an area when it is within
-  // 60 km of any pin already in it.
+  // 60 km of any pin already in it, or on the same island: Hilo to the far side
+  // of the Big Island is further than that, and is still one drive.
+  const isleOf = p => ISLANDS.find(x => p.lat > x.s && p.lat < x.n && p.lng > x.w && p.lng < x.e);
   function areas(pins) {
     const left = pins.slice(), out = [];
     while (left.length) {
       const group = [left.shift()];
       for (let i = 0; i < group.length; i++) {
         for (let j = left.length - 1; j >= 0; j--) {
-          if (metres(group[i], left[j]) < 60000) group.push(left.splice(j, 1)[0]);
+          const isle = isleOf(group[i]);
+          if (metres(group[i], left[j]) < 60000 || (isle && isle === isleOf(left[j]))) group.push(left.splice(j, 1)[0]);
         }
       }
-      const isle = ISLANDS.find(x => group.every(p => p.lat > x.s && p.lat < x.n && p.lng > x.w && p.lng < x.e));
+      const isle = isleOf(group[0]) && group.every(p => isleOf(p) === isleOf(group[0])) ? isleOf(group[0]) : null;
       out.push({ name: isle ? isle.name : `Near ${group[0].name}`, pins: group });
     }
     return out.sort((a, b) => b.pins.length - a.pins.length);
