@@ -211,6 +211,8 @@
     { name: 'Big Island', s: 18.85, n: 20.3, w: -156.15, e: -154.75 },
     { name: 'Maui', s: 20.5, n: 21.05, w: -156.75, e: -155.95 },
     { name: 'Kauai', s: 21.8, n: 22.3, w: -159.85, e: -159.25 },
+    { name: 'Molokai', s: 21.03, n: 21.23, w: -157.33, e: -156.7 },
+    { name: 'Lanai', s: 20.72, n: 20.94, w: -157.08, e: -156.79 },
   ];
 
   // "Makapuʻu Lookout" and "Makapuu lookout" are one place, however the ʻokina
@@ -375,7 +377,7 @@
     return out.sort((a, b) => b.pins.length - a.pins.length);
   }
 
-  const api = { locate, areas, metres, plain, street, houseNumber, inHawaii, links, menuFound, hoursLines, socialLink, socialName };
+  const api = { locate, areas, isleOf, metres, plain, street, houseNumber, inHawaii, links, menuFound, hoursLines, socialLink, socialName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BeachPlaces = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
