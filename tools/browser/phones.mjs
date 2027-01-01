@@ -8,8 +8,7 @@
 //
 // Two pretend servers, both behind the app's own address:
 //   'repo'  the server code in worker/, as it is in this repo
-//   'live'  the older one that is published today: it takes any save, from
-//           however old a copy, and keeps the _sha the page sent
+//   'live'  a simple one, which leaves the merging to the pages
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
