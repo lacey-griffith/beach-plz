@@ -59,7 +59,7 @@ async function chrome() {
   const bin = process.env.CHROME || ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].flatMap(n => (process.env.PATH || '').split(':').map(d => path.join(d, n))).find(f => fs.existsSync(f));
   if (!bin) throw new Error('No Chrome found. Set CHROME to its path.');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bp-chrome-'));
-  const child = spawn(bin, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const child = spawn(bin, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const where = await new Promise((resolve, reject) => {
     let text = ''; const late = setTimeout(() => reject(new Error(`Chrome did not start: ${text.slice(-400)}`)), 30000);
     child.stderr.on('data', d => { text += d; const m = /DevTools listening on (ws:\S+)/.exec(text); if (m) { clearTimeout(late); resolve(m[1]); } });
@@ -207,7 +207,8 @@ export async function phone({ server, who = 'ann', store = {}, site = process.en
   }, { width, height }, !!real);
   const first = { ...signedIn(who), ...store };
   const clock = now ? `(()=>{const R=Date,by=${Date.parse(now)}-R.now();class D extends R{constructor(...a){if(a.length)super(...a);else super(R.now()+by);}static now(){return R.now()+by;}}window.Date=D;})();` : '';
-  const init = `${clock}window.__broke=[];addEventListener('securitypolicyviolation',e=>__broke.push(e.effectiveDirective+' '+(e.blockedURI||'')+' '+(e.sample||'')));
+  // sw.js is fetched by the browser itself, past the answers given here, so it is left out unless there is a real web server.
+  const init = `${clock}${real ? '' : "try{navigator.serviceWorker.register=()=>new Promise(()=>{})}catch(e){}"}window.__broke=[];addEventListener('securitypolicyviolation',e=>__broke.push(e.effectiveDirective+' '+(e.blockedURI||'')+' '+(e.sample||'')));
     if(/^https?:$/.test(location.protocol))try{if(!localStorage.getItem('__made')){localStorage.setItem('__made','1');const s=${JSON.stringify(first)};for(const k in s)if(s[k]!==null)localStorage.setItem(k,s[k]);}}catch(e){}`;
   p.open = async (pg = 'index.html', wait = 700) => {
     if (p.page) await p.page.close().catch(() => {});
@@ -220,7 +221,7 @@ export async function phone({ server, who = 'ann', store = {}, site = process.en
   p.shot = f => p.page.shot(f);
   p.until = async (f, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await p.run(f).catch(() => null); if (v) return v; if (Date.now() > end) return null; await sleep(60); } };
   // Everything the app itself got wrong. What the pretend network refused is not its doing.
-  p.broke = async () => [...p.page.said.filter(t => !/Failed to load resource|An unknown error occurred when fetching the script|ERR_|net::|Load failed|access control checks|due to access control|Not allowed to request resource/.test(t)), ...(await p.run('window.__broke||[]').catch(() => []))];
+  p.broke = async () => [...p.page.said.filter(t => !/Failed to load resource|ERR_|net::|Load failed|access control checks|due to access control|Not allowed to request resource/.test(t)), ...(await p.run('window.__broke||[]').catch(() => []))];
   p.close = () => box.close();
   return p;
 }
