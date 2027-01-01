@@ -152,6 +152,15 @@ check('a name other places share needs its street as well', () => {
   assert.deepEqual(link('Be'), {});
 });
 check('a place with only a social page gets that, and no website', () => assert.deepEqual(link('Hawaii Star Bakery', '94-732 Haakoa Pl B, Waipahu, HI 96797'), { socialUrl: 'https://www.instagram.com/hawaiistarbakery/' }));
+check('a place gets the social page its own website names', () => {
+  const social = (...x) => link(...x).socialUrl;
+  assert.equal(social('The Booch Bar', '110 Keawe St, Hilo, HI 96720'), 'https://www.instagram.com/theboochbar/');
+  assert.equal(social("K's Drive-In"), 'https://www.instagram.com/ks_drive_in/');
+  assert.equal(social('Byodo-In Temple'), 'https://www.facebook.com/byodointemple/');
+  assert.equal(social('BE.', '1077 Manawai St, Kapolei, HI 96707'), 'https://www.instagram.com/BE.kakou/');
+  assert.equal(social("Ken's House of Pancakes"), undefined);   // its website names none
+  assert.equal(social('The Booch Bar', '', TX), undefined);
+});
 check('nothing is made up for a place that is not listed, or a trip elsewhere', () => {
   assert.deepEqual(link('Grocery Shopping'), {});
   assert.deepEqual(link('Hideaway Coffeeshop', '177 S Kamehameha Hwy, Wahiawa, HI 96786'), {});
