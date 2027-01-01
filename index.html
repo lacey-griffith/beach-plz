@@ -6254,14 +6254,14 @@ function mapDay(dayId) {
   if (i < 0 || !slots) return null;
   const when = BeachViews.when(i), n = new Date(), now = n.getHours() * 60 + n.getMinutes();
   return {
-    id: dayId, name: DAYS[i].name, past: when === 'past', dayStart: H_START * 60,
+    id: dayId, name: DAYS[i].name, past: when === 'past', dayStart: H_START * 60, holiday: dayIso(i) ? BeachHours.holiday(dayIso(i)) : '',
     // To the quarter hour, so a map left open is not redrawn every minute.
     now: when === 'today' ? Math.ceil(now / 15) * 15 : null,
     stops: dayStops(dayId).map(({ at, timed, pos, entry: e, act }) => {
       const past = when === 'past' || (when === 'today' && timed && pos <= now), done = isEventDone(e), name = getEffective(e, act).name;
       const hours = openOn(act, name, dayId), meal = timed ? null : eventMeal(dayId, at, e);
       return { act: e.actId, ref: at, slot: timed ? at : null, pos, span: Number(e.span) || 1, name, takes: durLabel(Number(e.span) || 1), done, past,
-        still: done || past, lock: timed ? null : lockOf(e, meal), meal, open: hours.open, hours };
+        still: done || past, lock: timed ? null : lockOf(e, meal), meal, open: hours.open, maybe: !!hours.holiday, hours };
     }),
     flights: flightsForDay(dayId, true).map(({ f }) => {
       const at = flightMinutes(f.dep), clock = t => { const c = flightClock(t); return c && `${c.h}${c.ap.toLowerCase()}`; };

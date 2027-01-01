@@ -855,7 +855,8 @@
   function problem(s, v) {
     if (!v || s.still) return '';
     if (v.wrong === 'shut') return `Closes at ${H.say(v.until)}, and you'd get there around ${near15(v.begin)}`;
-    if (v.wrong === 'short') return `Closes at ${H.say(v.until)}, so it would be a short stop`;
+    if (v.wrong === 'maybe') return `Usually closes at ${H.say(v.until)}, and you'd get there around ${near15(v.begin)}`;
+    if (v.wrong === 'short') return `${s.maybe ? 'Usually closes' : 'Closes'} at ${H.say(v.until)}, so it would be a short stop`;
     if (v.wrong === 'missed') return `You'd get there around ${near15(v.begin)}`;
     if (v.wrong === 'late') return `You'd get there around ${near15(v.arrive)}`;
     return '';
@@ -904,17 +905,26 @@
   // The better order in a few words: what it puts right, or what it saves.
   function betterWords(x) {
     const first = x.fixes[0], s = first && today.stops.find(v => v.key === first.key);
-    if (!s) return [`${trying ? 'Faster order: saves' : 'A faster order saves'} about ${lasts(x.saves)}`, ''];
+    // With nothing to put right it is the driving it saves, or the waiting at a
+    // closed door, or it is the hours that suit it better.
+    if (!s && x.saves >= 3) return [`${trying ? 'Faster order: saves' : 'A faster order saves'} about ${lasts(x.saves)}`, ''];
+    if (!s) return [`${trying ? 'This' : 'Another'} order ${x.waits >= 3 ? `means about ${lasts(x.waits)} less waiting for places to open` : 'fits the opening hours better'}`, x.saves <= -3 ? `It adds about ${lasts(-x.saves)} of travel.` : ''];
     const lead = trying ? 'This order' : 'Another order', part = MEALS[s.lock] ? s.lock : { am: 'the morning', pm: 'the afternoon', eve: 'the evening' }[s.lock];
     return [first.wrong === 'shut' ? `${lead} gets you to ${s.name} before it closes` : first.wrong === 'missed' ? `${lead} keeps ${s.name} in time for ${part}` : `${lead} gets you to ${s.name} on time`,
       x.saves >= 5 ? `It saves about ${lasts(x.saves)} too.` : x.saves <= -5 ? `It adds about ${lasts(-x.saves)} of travel.` : ''];
   }
   function dayList() {
     const out = els.body, stops = inOrder(), better = route.better, visits = trying ? better.visits : route.visits;
+    // On a holiday the usual hours can't be trusted, so the day says so first.
+    if (today.holiday && !today.past && stops.some(s => !s.done && !s.past && (s.maybe || (!s.open && s.hours.from !== 'outdoors')))) {
+      const note = el('div', 'tmap-tip tmap-holiday');
+      note.append(el('b', '', `${today.name} is ${today.holiday}`), el('span', '', 'Places may be closed or open fewer hours, so call before you go.'));
+      out.append(note);
+    }
     if (better) {
       const tip = el('div', 'tmap-tip'), [says, more] = betterWords(better);
       tip.append(el('b', '', says));
-      const rest = [more, trying ? "Your plan hasn't changed." : ''].filter(Boolean).join(' ');
+      const rest = [more, trying ? 'Your plan keeps its old order until you save this one.' : ''].filter(Boolean).join(' ');
       if (rest) tip.append(el('span', '', rest));
       const acts = el('div', 'tmap-acts');
       const add = (text, act, main, fn) => { const b = el('button', main ? 'main' : '', text); b.dataset.act = act; b.addEventListener('click', fn); acts.append(b); };
@@ -941,7 +951,7 @@
       if (b) { final.set(tail, portRow(b, x.leaves.takesOff, 'Fly out')); told.add(x.leaves); } else if (back) final.set(tail, homeRow(back, 'End'));
     });
     const unmarked = stays.filter(x => !x.pinned);
-    if (lost.length && unmarked.length) { unmarked.forEach(x => out.append(stayRow(x))); out.append(el('p', 'tmap-hint', "Mark where you're staying, and the route starts and ends there. Then it can look for a faster order too.")); }
+    if (lost.length && unmarked.length) { unmarked.forEach(x => out.append(stayRow(x))); out.append(el('p', 'tmap-hint', "Mark where you're staying, and the route starts and ends there. Until then your first and last stops hold.")); }
     const flights = today.flights.filter(f => !told.has(f));
     const fly = until => { while (flights.length && (flights[0].at === null ? -1 : flights[0].at) < until) out.append(flightRow(flights.shift())); };
     stops.forEach(s => {

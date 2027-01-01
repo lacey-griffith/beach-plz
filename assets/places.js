@@ -359,6 +359,7 @@
   // 60 km of any pin already in it, or on the same island: Hilo to the far side
   // of the Big Island is further than that, and is still one drive.
   const isleOf = p => ISLANDS.find(x => p.lat > x.s && p.lat < x.n && p.lng > x.w && p.lng < x.e);
+  const sameIsle = (a, b) => !!isleOf(a) && isleOf(a) === isleOf(b);
   function areas(pins) {
     const left = pins.slice(), out = [];
     while (left.length) {
@@ -375,7 +376,7 @@
     return out.sort((a, b) => b.pins.length - a.pins.length);
   }
 
-  const api = { locate, areas, metres, plain, street, houseNumber, inHawaii, links, menuFound, hoursLines, socialLink, socialName };
+  const api = { locate, areas, sameIsle, metres, plain, street, houseNumber, inHawaii, links, menuFound, hoursLines, socialLink, socialName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BeachPlaces = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

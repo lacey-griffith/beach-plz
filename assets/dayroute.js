@@ -39,12 +39,15 @@
   const spot = p => `${p.lng.toFixed(5)},${p.lat.toFixed(5)}`;
   const pair = (a, b) => `${spot(a)}>${spot(b)}`;
   // Compared with OSRM on a few drives around Oahu: it can be 5 minutes out, so it is always shown as "About".
-  const rough = (a, b) => Math.round(3 + P.metres(a, b) / 1000 * 1.6);
+  const guess = (a, b) => 3 + P.metres(a, b) / 1000 * 1.6;
+  const rough = (a, b) => Math.round(guess(a, b));
+  // `min` is what the map says. `exact` is what orders are compared by: a zigzag
+  // in town is made of three minute hops, and rounding each of them hides it.
   function leg(a, b, known) {
-    const far = P.metres(a, b);
-    if (far < WALK) return { min: Math.max(1, Math.round(far * 1.3 / 75)), walk: true, rough: false };
+    const far = P.metres(a, b), is = (exact, walk, isRough) => ({ min: Math.max(1, Math.round(exact)), exact, walk, rough: isRough });
+    if (far < WALK) return is(far * 1.3 / 75, true, false);
     const got = a.priv || b.priv ? undefined : known && known[pair(a, b)];
-    return got === undefined ? { min: rough(a, b), walk: false, rough: true } : { min: got, walk: false, rough: false };
+    return got === undefined ? is(guess(a, b), false, true) : is(got, false, false);
   }
 
   // ── A day, cut at its flights ────────────────────────────────────────
@@ -84,7 +87,9 @@
     });
     const driven = out.filter(p => p.stops.some(s => s.at)).map(p => {
       const pinned = p.stops.filter(s => s.at);
-      const home = s => homes.map(h => [P.metres(h, s.at), h]).filter(x => x[0] < 60000).sort((a, b) => a[0] - b[0]).map(x => x[1])[0] || null;
+      // The nearest stay they could drive from: near by, or anywhere on the same
+      // island, since a beach two hours off is still a day out from there.
+      const home = s => homes.map(h => [P.metres(h, s.at), h]).filter(x => x[0] < 60000 || P.sameIsle(x[1], s.at)).sort((a, b) => a[0] - b[0]).map(x => x[1])[0] || null;
       // Landing somewhere, or flying out of it, only counts when it is near the stops.
       const near = (x, s) => (x && P.metres(x, s.at) < 200000 ? x : null);
       const first = pinned[0], last = pinned[pinned.length - 1];
@@ -133,8 +138,8 @@
     if (part.end && at && at !== part.start) out.push(Object.assign(leg(at, part.end, known), { to: null, gap: null }));
     return out;
   }
-  const driving = ls => ls.reduce((n, l) => n + (l.walk ? 0 : l.min), 0);
-  const moving = ls => ls.reduce((n, l) => n + l.min, 0);
+  const driving = ls => ls.reduce((n, l) => n + (l.walk ? 0 : l.exact), 0);
+  const moving = ls => ls.reduce((n, l) => n + l.exact, 0);
 
   // ── Going through a day ──────────────────────────────────────────────
   // Most stops have no time, so this works one out from the drives and how long
@@ -146,13 +151,15 @@
     pm: { from: 12 * 60, last: 16 * 60 + 30 }, dinner: { from: 17 * 60, last: 20 * 60 }, eve: { from: 17 * 60, last: 24 * 60 },
   };
   // What each thing is worth in minutes of driving when orders are compared.
-  const WORTH = { wait: .5, short: 1, late: 3, shut: 600, missed: 1200, swap: .25, pass: 3 };
+  const WORTH = { wait: .5, short: 1, late: 3, shut: 600, maybe: 20, missed: 1200, swap: .1, pass: 3 };
   // One stop: when it starts and ends, what it costs, and what is wrong with it.
   //   'shut' it has closed by then   'closed' not open at all that day
   //   'missed' too late for the part of the day it is locked to
   //   'late' after its own time      'short' closes before the visit is over
+  //   'maybe' it has usually closed by then, on a holiday nobody has posted hours
+  //   for. Those hours are a hint: worth a little driving, and never a promise.
   function visit(s, arrive, dayStart) {
-    const lasts = s.span * SLOT, out = { key: s.key, arrive, cost: 0, wrong: '', until: null };
+    const lasts = s.span * SLOT, out = { key: s.key, arrive, cost: 0, wait: 0, wrong: '', until: null };
     if (s.still) return Object.assign(out, { begin: arrive, end: arrive });
     if (!loose(s)) {
       const at = dayStart + s.slot * SLOT, late = Math.max(0, arrive - at);
@@ -164,10 +171,13 @@
     if (Array.isArray(s.open)) {
       const need = Math.min(lasts, SLOT), fits = s.open.find(([, to]) => begin + need <= to);
       if (!s.open.length) { out.cost += WORTH.shut; out.wrong = 'closed'; } else if (!fits) {
-        out.cost += WORTH.shut + Math.min(600, begin - s.open[s.open.length - 1][1] + need);
-        out.wrong = 'shut'; out.until = s.open[s.open.length - 1][1];
+        const over = begin - s.open[s.open.length - 1][1] + need;
+        out.cost += s.maybe ? Math.min(WORTH.maybe, over) : WORTH.shut + Math.min(600, over);
+        if (!out.wrong) out.wrong = s.maybe ? 'maybe' : 'shut';
+        out.until = s.open[s.open.length - 1][1];
       } else {
-        out.cost += Math.max(0, fits[0] - begin) * WORTH.wait;
+        out.wait = Math.max(0, fits[0] - begin);
+        out.cost += out.wait * WORTH.wait;
         begin = Math.max(begin, fits[0]);
         const over = Math.max(0, begin + lasts - fits[1]);
         out.cost += over * WORTH.short;
@@ -177,7 +187,7 @@
     }
     return Object.assign(out, { begin, end: begin + lasts });
   }
-  const minutes = (a, b, known) => (a && b ? leg(a, b, known).min : 0);
+  const minutes = (a, b, known) => (a && b ? leg(a, b, known).exact : 0);
   // A whole part in one order: every visit, and what it comes to.
   function walk(part, order, known, dayStart) {
     let t = part.from, at = part.start, cost = 0;
@@ -204,9 +214,10 @@
   // what WORTH says: a place that has closed, a morning stop that is not in the
   // morning, waiting for a door to open. Putting two stops the other way round
   // costs a little, so of two equal routes the one nearer to the plan wins.
-  function best(part, known, dayStart) {
+  // `held` are keys that also keep their place in the count.
+  function best(part, known, dayStart, held = []) {
     const all = part.stops, n = all.length;
-    const fixed = all.map(s => s.still || (loose(s) && (!s.at || s.lock === 'here')));
+    const fixed = all.map(s => s.still || held.includes(s.key) || (loose(s) && (!s.at || s.lock === 'here')));
     const free = all.filter((s, i) => loose(s) && !fixed[i]).length;
     if (!free || n < 2) return null;
     if (free > MOST || n > 20) return undefined;
@@ -245,23 +256,35 @@
     return order;
   }
 
-  // The whole day: what it is now and, when it is worth the trouble, what it
-  // could be. A better order is one that keeps a stop from being missed, or that
-  // saves at least ten minutes and a tenth of the day's moving about. Saving is
-  // only claimed for a part whose both ends are known: without the drive home, an
-  // order that ends far away looks shorter than it is.
+  // The whole day: what it is now and, when there is one, a better order. That is
+  // one that keeps a stop from being missed, or that comes out at least WORTHWHILE
+  // minutes ahead once driving, waiting at a closed door and the rest are added up.
+  // The bar is the same for every day. It used to rise with the day's driving, and
+  // one long drive then hid every zigzag at the other end of it.
+  // Saving is only claimed when it is sure. With the drive from or to where they
+  // are staying not known, an order that starts or ends far away looks shorter
+  // than it is, so the first or last stop is held and the rest goes round it.
+  const WORTHWHILE = 3;
+  function better(p, was, known, dayStart) {
+    const pinned = p.stops.filter(s => s.at && !s.still), held = [!p.start && pinned[0], !p.end && pinned[pinned.length - 1]].filter(Boolean).map(s => s.key);
+    const open = best(p, known, dayStart);
+    if (!open) return open;
+    if (wrongs(walk(p, open, known, dayStart)) < wrongs(was)) return open;
+    const o = held.length ? best(p, known, dayStart, held) : open;
+    if (!o) return null;
+    const w = walk(p, o, known, dayStart);
+    return wrongs(w) === wrongs(was) && was.cost - w.cost >= WORTHWHILE ? o : null;
+  }
   function plan(day, known) {
     const { driven: ps, all } = parts(day), dayStart = day.dayStart;
     const now = ps.map(p => legs(p, p.stops, known)), walks = ps.map(p => walk(p, p.stops, known, dayStart));
+    const waiting = m => [...m.values()].reduce((n, v) => n + v.wait, 0);
     const seen = ws => new Map(ws.flatMap(w => w.visits.map(v => [v.key, v])));
-    const out = { parts: ps, legs: now, min: now.reduce((m, l) => m + driving(l), 0), rough: now.some(l => l.some(x => x.rough)), visits: seen(walks), many: false, unsure: ps.some(p => !p.start || !p.end), better: null };
+    const out = { parts: ps, legs: now, min: Math.round(now.reduce((m, l) => m + driving(l), 0)), rough: now.some(l => l.some(x => x.rough)), visits: seen(walks), many: false, unsure: ps.some(p => !p.start || !p.end), better: null };
     const order = ps.map((p, i) => {
-      const o = best(p, known, dayStart);
+      const o = better(p, walks[i], known, dayStart);
       if (o === undefined) out.many = true;
-      if (!o) return p.stops;
-      const was = walks[i], w = walk(p, o, known, dayStart), saves = moving(now[i]) - moving(legs(p, o, known));
-      const worth = p.start && p.end && saves >= 10 && saves >= moving(now[i]) * .1;
-      return wrongs(w) < wrongs(was) || (wrongs(w) === wrongs(was) && worth) ? o : p.stops;
+      return o || p.stops;
     });
     if (order.every((o, i) => o.every((s, j) => s === ps[i].stops[j]))) return out;
     const then = ps.map((p, i) => legs(p, order[i], known)), after = seen(ps.map((p, i) => walk(p, order[i], known, dayStart)));
@@ -279,7 +302,7 @@
     whole.forEach(x => { if (places.has(x.at)) x.s = Object.assign({}, x.s, { pos: places.get(x.at) }); });
     if (!places.size) return out;
     out.better = {
-      order, legs: then, min: sum(driving, then), saves: sum(moving, now) - sum(moving, then), all: whole.filter(x => x.s).map(x => x.s), visits: after,
+      order, legs: then, min: Math.round(sum(driving, then)), saves: Math.round(sum(moving, now) - sum(moving, then)), waits: Math.round(waiting(out.visits) - waiting(after)), all: whole.filter(x => x.s).map(x => x.s), visits: after,
       // What the day's own order would get wrong and this one does not.
       fixes: [...out.visits.values()].filter(v => WRONG.includes(v.wrong) && !WRONG.includes(after.get(v.key).wrong)).map(v => ({ key: v.key, wrong: v.wrong })),
       places: [...places].map(([key, to]) => ({ key, from: was.get(key).pos, to })),
@@ -338,7 +361,7 @@
     const d = await ask(`${HOST}/table/v1/driving/${ps.map(spot).join(';')}?annotations=duration`, still);
     ps.forEach((a, i) => ps.forEach((b, j) => {
       const s = d.durations && d.durations[i] && d.durations[i][j];
-      if (i !== j && typeof s === 'number') m[pair(a, b)] = Math.max(1, Math.round(s / 60));
+      if (i !== j && typeof s === 'number') m[pair(a, b)] = Math.max(1, Math.round(s / 6) / 10);   // to a tenth: see `exact`
     }));
     remember();
     return all();
