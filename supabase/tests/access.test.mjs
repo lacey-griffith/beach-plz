@@ -21,8 +21,8 @@ const FULL = ['trips', 'trip_members', 'stops', 'stop_people', 'ideas', 'flights
 
 section('Not signed in');
 for (const t of TABLES) { const r = await rest(null, `${t}?select=*`); ok(!r.ok || (Array.isArray(r.data) && !r.data.length), `anon reads nothing from ${t}`, r); }
-for (const f of ['trip_snapshot', 'my_trips', 'apply_changes', 'create_trip', 'list_accounts', 'create_invite', 'redeem_invite', 'create_reset_link', 'my_account', 'save_member', 'release_seat', 'create_guest_link', 'my_private_items', 'list_invites']) {
-  const args = { trip_snapshot: { p_trip: T.id }, my_private_items: { p_trip: T.id }, apply_changes: { p_trip: T.id, p_ops: [] }, create_trip: { p: {} }, create_invite: { p_trip: T.id }, redeem_invite: { p_token: 'x' }, create_reset_link: { p_user: ana.id }, save_member: { p_trip: T.id, p_key: 'ana', p_set: {} }, release_seat: { p_trip: T.id, p_key: 'ben' }, create_guest_link: { p_trip: T.id }, list_invites: { p_trip: T.id } }[f] || {};
+for (const f of ['trip_snapshot', 'my_trips', 'apply_changes', 'create_trip', 'list_accounts', 'create_invite', 'redeem_invite', 'create_reset_link', 'my_account', 'save_member', 'release_seat', 'create_guest_link', 'my_private_items', 'list_invites', 'mark_tour']) {
+  const args = { trip_snapshot: { p_trip: T.id }, my_private_items: { p_trip: T.id }, apply_changes: { p_trip: T.id, p_ops: [] }, create_trip: { p: {} }, create_invite: { p_trip: T.id }, redeem_invite: { p_token: 'x' }, create_reset_link: { p_user: ana.id }, save_member: { p_trip: T.id, p_key: 'ana', p_set: {} }, release_seat: { p_trip: T.id, p_key: 'ben' }, create_guest_link: { p_trip: T.id }, list_invites: { p_trip: T.id }, mark_tour: { p_seen: ['basics'] } }[f] || {};
   const r = await rpc(null, f, args); ok(r.status === 401 || r.status === 403 || r.status === 404, `anon cannot call ${f}`, r);
 }
 ok(!(await auth('signup', { email: `x-${uniq()}@example.com`, password: 'correct horse' })).ok, 'no account without an invite');
@@ -267,6 +267,20 @@ section('Stops with no time');
   ok(!(await apply(W.cora, W.id, [{ t: 'stop', id: 'dinner', set: { pos: 1 } }]))[0].ok, 'Read Only cannot reorder a day');
   const g = (await rpc(W.ana, 'create_guest_link', { p_trip: W.id })).data, v = (await rpc(null, 'guest_view', { p_token: g.token })).data;
   ok(v.stops.map(x => x.name).join() === 'first,second,dinner', 'a guest gets the day in its order', v.stops);
+}
+
+section('The look around');
+{
+  const tours = async u => (await rpc(u, 'my_account')).data.tours;
+  ok(JSON.stringify(await tours(ben)) === '[]', 'nobody has seen it to begin with', await tours(ben));
+  ok((await rpc(ben, 'mark_tour', { p_seen: ['basics'] })).ok && JSON.stringify(await tours(ben)) === '["basics"]', 'it is remembered', await tours(ben));
+  await rpc(ben, 'mark_tour', { p_seen: ['invite'] }); await rpc(ben, 'mark_tour', { p_seen: ['basics'] });
+  ok(JSON.stringify(await tours(ben)) === '["basics","invite"]', 'added to, and never twice', await tours(ben));
+  ok(!(await rpc(ben, 'mark_tour', { p_seen: ['anything else'] })).ok && !(await rpc(ben, 'mark_tour', { p_seen: [null] })).ok, 'only the two words it knows');
+  ok(JSON.stringify(await tours(ana)) === '[]' && JSON.stringify(await tours(cora)) === '[]', 'for nobody else', [await tours(ana), await tours(cora)]);
+  await rest(ben, `profiles?id=eq.${ana.id}`, { method: 'PATCH', body: { tours: ['basics'] } });
+  ok(JSON.stringify(await tours(ana)) === '[]', 'nor by hand');
+  ok((await rpc(cora, 'mark_tour', { p_seen: ['basics'] })).ok, 'Read Only people have one too');
 }
 
 done();

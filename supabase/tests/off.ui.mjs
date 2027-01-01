@@ -19,13 +19,13 @@ async function run(root, steps) {
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { ...h, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     if (!/trip-test-2027\.json$/.test(u.pathname)) return r.fulfill({ status: 404, headers: h, json: { error: 'x' } });
     if (q.method() === 'GET') return r.fulfill({ headers: h, json: { record: rec, sha: String(n) } });
-    const sent = q.postDataJSON(); delete sent._sha; log.push('body ' + JSON.stringify(sent).replace(/1[78]\d{11}/g, 'TS').replace(/"sid":"st-[a-z0-9]+"/g, '"sid":"ID"')); rec = { ...rec, ...sent }; n++;
+    const sent = q.postDataJSON(); delete sent._sha; log.push('body ' + JSON.stringify(sent).replace(/1[78]\d{11}/g, 'TS').replace(/"sid":"st-[a-z0-9]+"/g, '"sid":"ID"').replace(/("_saves":\{"n":\d+,"ids":)\[[^\]]*\]/g, '$1[IDS]')); rec = { ...rec, ...sent }; n++;
     return r.fulfill({ headers: { ...h, etag: `"${n}"` }, json: { ok: true, sha: String(n) } });
   });
   await ctx.addInitScript(m => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded', '1'); localStorage.setItem('beachplz_trips', JSON.stringify([m])); localStorage.setItem('beachplz_activeTrip', m.id); localStorage.setItem('beachplz_offered', '["trip-1798244629237"]'); localStorage.setItem(`bp_${m.id}_who`, 'ana'); localStorage.setItem(`bp_${m.id}_onboarded`, 'true'); }, { ...full.trip, dataPath: 'trip-test-2027.json' });
   const page = await ctx.newPage(); page.on('pageerror', e => errors.push(String(e))); if (process.argv.includes('debug')) page.on('console', m => console.log(m.text())); page.on('dialog', d => d.accept());
   const out = await steps(page);
-  const store = await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k).replace(/1[78]\d{11}/g, 'TS')])));
+  const store = await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).sort().map(k => (k.startsWith('bp_sent:') ? [k.replace(/[^:]+$/, 'ID'), 'a save'] : [k, localStorage.getItem(k).replace(/1[78]\d{11}/g, 'TS').replace(/("_saves":\{"n":\d+,"ids":)\[[^\]]*\]/g, '$1[IDS]').replace(/"sid":"st-[a-z0-9]+"/g, '"sid":"ID"')]))));   // each save has a name of its own (assets/saves.js)
   await ctx.close(); return { log, errors, out, store };
 }
 // The page refreshes on a timer, so how often it asks varies between any two
@@ -49,7 +49,7 @@ await Promise.all(Object.entries(flows).map(async ([name, f]) => {
   const [live, mine] = await Promise.all([run('/shots/live', steps), run('/site', steps)]);
   ok(asks(live.log) === asks(mine.log), `${name}: the same requests`, [live.log.map(x => x.slice(0, 120)), mine.log.map(x => x.slice(0, 120))]);
   ok(JSON.stringify(live.out) === JSON.stringify(mine.out) && live.out[0].length > 40, `${name}: the same words`, live.out.map((x, i) => { const y = mine.out[i]; let k = 0; while (k < x.length && x[k] === y[k]) k++; return x === y ? 'same' : [x, y].map(t => t.slice(Math.max(0, k - 40), k + 120)); }));
-  ok(JSON.stringify(live.store) === JSON.stringify(mine.store), `${name}: the same things kept on the phone`, [Object.keys(live.store), Object.keys(mine.store)]);
+  ok(JSON.stringify(live.store) === JSON.stringify(mine.store), `${name}: the same things kept on the phone`, Object.keys({ ...live.store, ...mine.store }).filter(k => live.store[k] !== mine.store[k]));
   ok(live.errors.length === mine.errors.length, `${name}: no new errors`, mine.errors);
   if (name === 'index.html') ok(mine.log.some(l => l.startsWith('PUT')) && mine.log.some(l => l.startsWith('body') && l.includes('hi-waimea')), 'and a save really was compared');
 }));
