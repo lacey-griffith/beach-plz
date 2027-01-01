@@ -734,6 +734,20 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   .w-sparkle, .w-raven, .w-spider-deco { animation: none !important; }
 }
 
+/* ── PAPEL PICADO ──
+   A string of cut paper flags hangs where the wave was. */
+body[data-theme="papel"] :is(h1, h2, h3, h4, .cv-num, .trip-card-name) { letter-spacing: .015em; }
+body[data-theme="papel"] .wave-bar { height: 25px; background: var(--ocean) url(assets/papel/strip.svg) center top / auto 25px repeat-x; }
+body[data-theme="papel"] .wave-bar svg, body[data-theme="papel"] .hdr::before { display: none; }
+body[data-theme="papel"] :is(.fold-stay, .condo-banner) { box-shadow: 0 0 0 2px var(--white), 4px 5px 0 2px var(--fill-d); }   /* blue on blue needs a sticker's white edge */
+body[data-theme="papel"] .ac { border-color: var(--glass-line); box-shadow: var(--card-shadow); }
+body[data-theme="papel"] :is(.login-gate, .trips-home) { background-repeat: repeat-x, repeat; background-position: center top; }
+body[data-theme="papel"] .trips-home { background-size: auto 38px, auto; }
+body[data-theme="papel"] .trips-close-btn { box-shadow: var(--bar-shadow); }
+.ambient-layer-papel { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.p-banners { position: fixed; top: -2px; left: -12px; right: -12px; height: 74px; background: url(assets/papel/banners.svg) center top repeat-x; transform-origin: center top; animation: papelSway 7s ease-in-out infinite; }
+@keyframes papelSway { 0%,100% { transform: skewX(-2deg); } 50% { transform: skewX(2deg); } }
+
 /* ── DINNER PLANNING ── */
 /* CONDO CALLOUT */
 .trip-content-wrap { padding: 20px 16px 0; }
@@ -1696,6 +1710,46 @@ const THEMES = {
     fontImport: "https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap",
     ambient: 'witchy',
   },
+  papel: {
+    id: 'papel', label: 'Papel Picado', emoji: '🪅', locked: false, scheme: 'light',
+    colors: {
+      // words: ink for reading, rosa mexicano for accents
+      '--text': '#1f1a4d', '--muted': '#554f78', '--ocean-d': '#a80f52',
+      '--coral-d': '#9c330c', '--amber-d': '#75500a', '--berry-d': '#6f2a9c',
+      '--green-d': '#0c5f40', '--blue-d': '#0b5a78', '--slate-d': '#3d4166',
+      // fills, with white on them: sapphire leaning to violet
+      '--ocean': '#2536a6', '--ocean-l': '#2a3caa', '--fill-d': '#2b2388',
+      '--teal': '#2536a6', '--teal-hover': '#2b2388', '--pop': '#ffd23f',
+      // lines
+      '--line': '#4b55c8', '--border': '#d5d6f0', '--glass-line': '#8b8fd6',
+      '--coral': '#e2571f', '--amber': '#d18f00', '--berry': '#8d4bd0', '--slate': '#7a7fa8',
+      '--green': '#0f8f60', '--blue': '#1a8fb3', '--tan-d': '#8b8fc9',
+      // surfaces: white card stock, a pale blue mat and pale marigold for boxes to fill in
+      '--white': '#ffffff', '--sand': '#fff6dc', '--sand-d': '#ffebb8', '--tan': '#fff6dc',
+      '--sky-l': '#e9ecff', '--mint-l': '#ffe6f0', '--btn-white': '#ffffff', '--card': '#ffffff',
+      '--amber-bg': '#fff0c2', '--berry-bg': '#f3e6ff', '--slate-bg': '#eceef8',
+      '--green-bg': '#dcf6e9', '--blue-bg': '#dcf3fa', '--coral-bg': '#ffe8dc',
+      '--surface': '#e9ecff', '--surface-strong': '#f5f6ff', '--surface-border': '#2b2388',
+      '--modal-bg': 'linear-gradient(160deg, #ffffff, #fffaf0)',
+      '--card-glass-grad': 'linear-gradient(160deg, #ffffff, #ffffff)',
+      '--col-body-grad': 'linear-gradient(160deg, #e9ecff, #e9ecff)',
+      '--input-glass': '#fff6dc', '--pick-glass': '#ffffff',
+      '--safety-bg': '#fff1ea', '--safety-border': '#e2571f',
+      '--home-bg': 'url(assets/papel/banners.svg), linear-gradient(180deg, #ffcf5c, #ffbf3d)',
+      // the dimming behind a sheet, and shadows: solid, as at noon
+      '--hdr-bg': 'linear-gradient(135deg, var(--fill-d), var(--ocean), var(--ocean-l))', '--hdr-ink': '#fff',
+      '--veil': 'rgba(31,26,77,.62)',
+      '--chip': '#e9ecff', '--card-shadow': '3px 4px 0 #8b8fd6', '--bar-shadow': '0 0 0 1px #2b2388, 4px 5px 0 #2b2388',
+      '--elev-shadow': '4px 5px 0 #2b2388', '--elev-shadow-soft': '4px 5px 0 #2b2388', '--modal-shadow': '6px 7px 0 #a80f52',
+      '--wave': '#ffd23f', '--wave-soft': 'rgba(255,210,63,.35)',
+    },
+    bodyBgColor: '#ffbf3d',
+    bodyBg: "linear-gradient(180deg, #ffcf5c 0%, #ffbf3d 45%, #ffad33 100%)",
+    fontHeading: "'Ranchers', 'Rubik', sans-serif",
+    fontBody: "'Rubik', sans-serif",
+    fontImport: "https://fonts.googleapis.com/css2?family=Ranchers&family=Rubik:wght@400;500;600;700;800&display=swap",
+    ambient: 'papel',
+  },
 };
 const DEFAULT_THEME = 'ocean';
 
@@ -1729,6 +1783,10 @@ const AMBIENT = {
       <div class="w-raven"><img src="assets/witchy/raven.png" alt="" loading="lazy" decoding="async"></div>
       <div class="w-cat"><img src="assets/witchy/cat.png" alt="" loading="lazy" decoding="async"></div>
       <div class="w-tree-corner"><img src="assets/witchy/tree-corner.png" alt="" loading="lazy" decoding="async"></div>
+    </div>`,
+  papel: `
+    <div class="ambient-layer-papel" aria-hidden="true">
+      <div class="p-banners"></div>
     </div>`,
 };
 
