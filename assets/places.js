@@ -1,4 +1,5 @@
-// Where an idea or an event is, for the map (assets/tripmap.js).
+// Where an idea or an event is, for the map (assets/tripmap.js), and its website
+// and social page for the buttons on its card.
 //
 // Most ideas carry an address and no coordinates. Asking a look-up service on
 // every phone would send the family's own list to a stranger each time, and a
@@ -84,6 +85,83 @@
     { names: ['akaka falls', 'akaka falls state park'], streets: ['875 akaka falls rd'], lat: 19.8547195, lng: -155.1535558 },
   ];
 
+  // ── Websites ───────────────────────────────────────────────────────────────
+  // An idea that was saved without a website gets the place's own one from
+  // here. Nothing is written to the trip: a website typed on an event still
+  // wins, and clearing it there leaves the button off.
+  //
+  // A website belongs to a business, not to a building. One address on
+  // Kalākaua Ave holds a coffee shop, a bakery and a cat cafe, so these are
+  // matched on the idea's name and never on its street alone. A name that other
+  // places share ("Poke Market") also has to be at its street.
+  //
+  // Each address is the one on the place's own listing, read on Dec 31, 2026.
+  // A place with no website of its own is left out rather than given a review
+  // or ordering page.
+  //   [website, [names], street when the name alone is not enough]
+  const SITES = [
+    // Oahu
+    ['https://maukawarriorsluau.com/', ['Mauka Luau', 'Mauka Warriors Luau']],
+    ['http://konacoffeepurveyors.com/', ['Kona Coffee Purveyors']],
+    ['https://www.mbcrestaurants.com/waikiki/', ['Maui Brewing Co. Waikiki', 'Maui Brewing Company Waikiki']],
+    ['https://www.waikikibrewing.com/', ['Waikiki Brewing Company']],
+    ['https://www.restaurant604.com/', ['Restaurant 604']],
+    ['https://www.beachhouse604.com/', ['The Beach House on 604', 'The Beach House by 604']],
+    ['https://byodo-in.com/', ['Byodo-In Temple']],
+    ['http://matsumotoshaveice.com/', ['Matsumoto Shave Ice']],
+    ['http://www.leonardshawaii.com/', ["Leonard's Bakery"]],
+    ['http://lilihabakery.com/', ['Liliha Bakery', 'Liliha Bakery, Waikiki']],
+    ['https://hfbf.org/farmers-markets/kcc/', ["KCC Farmers' Market"]],
+    ['https://www.bookendskailua.com/', ['Bookends'], '600 kailua rd 126'],
+    ['http://www.kailuacrystals.com/', ['Kailua Crystals']],
+    ['https://www.thebirdsnestcoffee.com/', ["The Bird's Nest - Craft Coffee", "The Bird's Nest Coffee"]],
+    ['https://laakeahealing.com/', ['Laʻakea Healing & Apothecary', 'Laʻakea Healing']],
+    ['https://kalapawaimarket.com/', ['Kalapawai Cafe & Deli', 'Kalapawai Cafe']],
+    ['https://www.nativebookshawaii.org/', ['Native Books at Arts & Letters', 'Native Books']],
+    ['https://plantoem.com/', ['Plantoem Cafe', 'Plantoem']],
+    ['http://www.bekakou.com/', ['BE.'], '1077 manawai st'],
+    ['http://toebeanshi.com/', ['Toe Beans & Dreams Adoption Cafe', 'Toe Beans & Dreams']],
+    ['http://hawaiicatcafe.org/', ['Hawaii Cat Cafe']],
+    ['https://moff-usa.com/', ['Cat Café MOFF']],
+    ['https://www.polynesia.com/', ['Polynesian Cultural Center']],
+    ['https://www.waimeavalley.net/', ['Waimea Valley', 'Waimea Valley Botanical Gardens']],
+    ['https://www.nps.gov/perl/uss-arizona-memorial-programs.htm', ['Pearl Harbor', 'Pearl Harbor (USS Arizona Memorial)', 'USS Arizona Memorial', 'Pearl Harbor National Memorial']],
+    ['https://dlnr.hawaii.gov/dsp/hiking/oahu/makapuu-point-lighthouse-trail/', ['Makapuʻu Lighthouse Trail', 'Makapuʻu Point Lighthouse Trail']],
+    ['https://dlnr.hawaii.gov/dsp/parks/oahu/nuuanu-pali-state-wayside/', ['Nuʻuanu Pali Lookout', 'Pali Lookout']],
+    ['https://dlnr.hawaii.gov/dsp/parks/oahu/puu-ualakaa-state-wayside/', ['Tantalus Lookout', 'Tantalus Lookout (Puʻu ʻUalakaʻa)', 'Puʻu ʻUalakaʻa State Wayside']],
+    // Big Island
+    ['https://www.kenshouseofpancakes.com/', ["Ken's House of Pancakes"]],
+    ['https://www.kulakaicavern.com/', ['Kula Kai Cavern', 'Kula Kai Caverns']],
+    ['http://www.basicallybooks.com/', ['Basically Books']],
+    ['https://bigislandcoffeeroasters.com/', ['Big Island Coffee Roasters']],
+    ['https://wildcraftedhawaii.com/', ['Wild Crafted Hawaii']],
+    ['http://perfectharmonyhawaii.com/', ['Perfect Harmony Boutique & Tea Room', 'Perfect Harmony']],
+    ['https://hilocoffeecorner.com/', ['Hilo Coffee Corner']],
+    ['http://hilofarmersmarket.com/', ['Hilo Farmers Market', "Hilo Farmer's Market"]],
+    ['https://www.wildheartisthawaii.com/', ['Wild HeArtist']],
+    ['https://theboochbarhilo.com/', ['The Booch Bar']],
+    ['https://punachocolate.com/pages/hilos-puna-chocolate-cafe-and-cocktails', ['Puna Chocolate Company', 'Puna Chocolate Company & Cafe']],
+    ['http://hilopizzacompany.com/', ['Hilo Pizza Company']],
+    ['http://ksdrivein.com/', ["K's Drive-In"]],
+    ['http://cococantinahawaii.com/', ['Coco Cantina']],
+    ['http://hiloburgerjoint.com/', ['Hilo Burger Joint']],
+    ['http://www.tacosjalis.co/', ['Tacos Jalisco'], '277 kekuanaoa st'],
+    ['http://donsgrillhilo.com/', ["Don's Grill"], '485 hinano st'],
+    ['https://momshilo.com/', ['Moms Hilo']],
+    ['http://www.wailoagrill.com/', ['Wailoa Grill']],
+    ['http://www.pokemarkethilo.com/', ['Poke Market'], '41 waianuenue ave'],
+    ['https://www.sweetcanecafe.com/', ['Sweet Cane Cafe']],
+    ['http://mountainthunder.com/', ['Mountain Thunder Coffee Plantation']],
+    ['https://www.liliuokalanigardens.org/', ['Liliʻuokalani Gardens']],
+    ['https://www.nps.gov/havo/index.htm', ['Volcano National Park', 'Hawaiʻi Volcanoes National Park']],
+    ['https://dlnr.hawaii.gov/dsp/parks/hawaii/akaka-falls-state-park/', ['ʻAkaka Falls State Park', 'ʻAkaka Falls']],
+    ['https://dlnr.hawaii.gov/dsp/parks/hawaii/wailuku-river-state-park/', ['Rainbow Falls', 'Rainbow Falls, Hilo']],
+  ];
+  // The same for a place whose listing is its social page and nothing else.
+  const SOCIALS = [
+    ['https://www.instagram.com/hawaiistarbakery/', ['Hawaii Star Bakery']],
+  ];
+
   const ISLANDS = [
     { name: 'Oahu', s: 21.2, n: 21.75, w: -158.35, e: -157.6 },
     { name: 'Big Island', s: 18.85, n: 20.3, w: -156.15, e: -154.75 },
@@ -109,6 +187,38 @@
   }
   function inHawaii(trip) {
     return !!trip && (trip.actsKey === 'hawaii' || /\b(HI|Hawai.?i|Oahu|Maui|Kauai|Kona|Hilo|Honolulu)\b/i.test(plain(trip.location)));
+  }
+
+  // { url, socialUrl }: what is known of a place the trip has no link for.
+  const byName = rows => { const m = new Map(); rows.forEach(([url, names, at]) => names.forEach(n => m.set(plain(n), { url, at }))); return m; };
+  const SITE_OF = byName(SITES), SOCIAL_OF = byName(SOCIALS);
+  function links(item, trip) {
+    const out = {};
+    if (!item || !inHawaii(trip)) return out;
+    const name = plain(item.name), line = street(item.addr);
+    const known = of => { const hit = of.get(name); return hit && (!hit.at || hit.at === line) ? hit.url : ''; };
+    const url = known(SITE_OF), socialUrl = known(SOCIAL_OF);
+    if (url) out.url = url;
+    if (socialUrl) out.socialUrl = socialUrl;
+    return out;
+  }
+
+  // ── Social pages ───────────────────────────────────────────────────────────
+  // People know a place's Instagram as "@name", so that is taken as well as a
+  // whole address. Anything else is left for the page to finish as a link.
+  function socialLink(v) {
+    const t = String(v === null || v === undefined ? '' : v).trim();
+    const at = /^@([A-Za-z0-9._]{1,30})$/.exec(t);
+    return at ? `https://www.instagram.com/${at[1]}/` : t;
+  }
+  // What its button says: the name of the site it opens, when that is known.
+  const SOCIAL_SITES = [['Instagram', 'instagram.com'], ['Facebook', 'facebook.com', 'fb.com', 'fb.me'], ['TikTok', 'tiktok.com'], ['YouTube', 'youtube.com', 'youtu.be'], ['X', 'x.com', 'twitter.com']];
+  function socialName(url) {
+    const m = /^https?:\/\/([^/?#\s]+)/i.exec(String(url || '').trim());
+    if (!m) return 'Social';
+    const host = m[1].replace(/^[^@]*@/, '').replace(/:\d+$/, '').toLowerCase();
+    const hit = SOCIAL_SITES.find(([, ...domains]) => domains.some(d => host === d || host.endsWith('.' + d)));
+    return hit ? hit[0] : 'Social';
   }
 
   const real = (v, max) => typeof v === 'number' && isFinite(v) && Math.abs(v) <= max;
@@ -158,7 +268,7 @@
     return out.sort((a, b) => b.pins.length - a.pins.length);
   }
 
-  const api = { locate, areas, metres, plain, street, houseNumber, inHawaii };
+  const api = { locate, areas, metres, plain, street, houseNumber, inHawaii, links, socialLink, socialName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BeachPlaces = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,8 +1,9 @@
-// Tests for assets/places.js — which ideas get a pin on the map, and where.
+// Tests for assets/places.js — which ideas get a pin on the map, and where,
+// and which get a website or a social page.
 // Run: node tools/places.test.mjs
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-const { locate, areas, metres, street } = createRequire(import.meta.url)('../assets/places.js');
+const { locate, areas, metres, street, links, socialLink, socialName } = createRequire(import.meta.url)('../assets/places.js');
 
 let pass = 0, fail = 0;
 const check = (name, fn) => {
@@ -109,5 +110,54 @@ check('one area per island, biggest first', () => {
   const pins = [['Volcano', 19.43, -155.26], ['Waimea', 21.64, -158.06], ['Makapuu', 21.31, -157.66], ['Kapolei', 21.33, -158.06]].map(([name, lat, lng]) => ({ name, lat, lng }));
   assert.deepEqual(areas(pins).map(a => `${a.name} ${a.pins.length}`), ['Oahu 3', 'Big Island 1']);
   assert.deepEqual(areas([]), []);
+});
+
+// ── Websites and social pages ───────────────────────────────────────────────
+const link = (name, addr, trip = HI) => links({ name, addr }, trip);
+check('an idea saved without a website gets the place\'s own', () => {
+  assert.equal(link("Ken's House of Pancakes", '1730 Kamehameha Ave, Hilo, HI 96720').url, 'https://www.kenshouseofpancakes.com/');
+  assert.equal(link('KEN’S HOUSE OF PANCAKES').url, 'https://www.kenshouseofpancakes.com/');
+  assert.equal(link('Laʻakea Healing & Apothecary').url, 'https://laakeahealing.com/');
+  assert.equal(link('Kula Kai Caverns', '92-8864 Lauhala Dr, Ocean View, HI 96704').url, 'https://www.kulakaicavern.com/');
+  assert.equal(link('Volcano National Park', 'Hawaiʻi Volcanoes National Park, HI').url, 'https://www.nps.gov/havo/index.htm');
+});
+check('three businesses at one address each get their own website', () => {
+  assert.equal(link('Kona Coffee Purveyors', '2330 Kalākaua Ave, Honolulu, HI 96815').url, 'http://konacoffeepurveyors.com/');
+  assert.equal(link('Liliha Bakery, Waikiki', '2330 Kalākaua Ave, Level 3, Honolulu, HI 96815').url, 'http://lilihabakery.com/');
+  assert.equal(link('Cat Café MOFF', 'International Market Place, 2330 Kalākaua Ave, 2nd floor, Honolulu, HI').url, 'https://moff-usa.com/');
+  assert.deepEqual(link('Lunch', '2330 Kalākaua Ave, Honolulu, HI 96815'), {});
+});
+check('a name other places share needs its street as well', () => {
+  assert.equal(link('Poke Market', '41 Waianuenue Ave, Hilo, HI 96720').url, 'http://www.pokemarkethilo.com/');
+  assert.deepEqual(link('Poke Market', '75-100 Alii Dr, Kailua-Kona, HI'), {});
+  assert.deepEqual(link('Poke Market'), {});
+  assert.equal(link('BE.', '1077 Manawai St, Kapolei, HI 96707').url, 'http://www.bekakou.com/');
+  assert.deepEqual(link('Be'), {});
+});
+check('a place with only a social page gets that, and no website', () => assert.deepEqual(link('Hawaii Star Bakery', '94-732 Haakoa Pl B, Waipahu, HI 96797'), { socialUrl: 'https://www.instagram.com/hawaiistarbakery/' }));
+check('nothing is made up for a place that is not listed, or a trip elsewhere', () => {
+  assert.deepEqual(link('Grocery Shopping'), {});
+  assert.deepEqual(link('Hideaway Coffeeshop', '177 S Kamehameha Hwy, Wahiawa, HI 96786'), {});
+  assert.deepEqual(link('Restaurant 604', '', TX), {});
+  assert.deepEqual(links(null, HI), {});
+});
+check('every listed website and social page is a plain web address', () => {
+  for (const [n, a] of [["Ken's House of Pancakes"], ['Bookends', '600 Kailua Rd #126, Kailua, HI 96734'], ['Tacos Jalisco', '277 Kekuanaoa St, Hilo, HI 96720'], ["Don's Grill", '485 Hinano St, Hilo, HI 96720'], ['Hawaii Star Bakery'],
+    ['Mauka Luau'], ['Maui Brewing Co. Waikiki'], ['The Beach House on 604'], ["KCC Farmers' Market"], ["The Bird's Nest - Craft Coffee"], ['Native Books at Arts & Letters'], ['Plantoem Cafe'], ['Toe Beans & Dreams Adoption Cafe'],
+    ['Pearl Harbor (USS Arizona Memorial)'], ['Makapuʻu Lighthouse Trail'], ['Nuʻuanu Pali Lookout'], ['Tantalus Lookout (Puʻu ʻUalakaʻa)'], ['Perfect Harmony Boutique & Tea Room'], ['Hilo Farmers Market'], ['Wild HeArtist'], ['The Booch Bar'],
+    ['Puna Chocolate Company'], ["K's Drive-In"], ['ʻAkaka Falls State Park'], ['Rainbow Falls, Hilo'], ['Liliʻuokalani Gardens'], ['Polynesian Cultural Center'], ['Waimea Valley Botanical Gardens']]) {
+    const got = link(n, a), to = got.url || got.socialUrl;
+    assert.ok(/^https?:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[^\s"'<>`]*)?$/.test(to || ''), `${n}: ${to}`);
+  }
+});
+check('@name is an Instagram page, and a link is left as typed', () => {
+  assert.equal(socialLink(' @kens.pancakes '), 'https://www.instagram.com/kens.pancakes/');
+  assert.equal(socialLink('facebook.com/kenshouseofpancakes'), 'facebook.com/kenshouseofpancakes');
+  assert.equal(socialLink('@not a name'), '@not a name');
+  assert.equal(socialLink(null), '');
+});
+check('the button is named for the site it opens, and only that site', () => {
+  for (const [to, says] of [['https://www.instagram.com/x/', 'Instagram'], ['https://m.facebook.com/x', 'Facebook'], ['https://fb.me/x', 'Facebook'], ['https://vm.tiktok.com/x', 'TikTok'], ['https://youtu.be/x', 'YouTube'], ['http://twitter.com/x', 'X'],
+    ['https://linktr.ee/x', 'Social'], ['https://notinstagram.com/x', 'Social'], ['https://instagram.com@evil.example/', 'Social'], ['https://evil.example/instagram.com', 'Social'], ['javascript:alert(1)', 'Social'], ['', 'Social']]) assert.equal(socialName(to), says, to);
 });
 console.log(`${pass} passed, ${fail} failed`);

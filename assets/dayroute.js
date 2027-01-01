@@ -52,7 +52,8 @@
   //          time has a null slot, and `pos`: its place among the rest, in minutes
   //          only so that it sorts with them (assets/dayorder.js). For those the
   //          order is all that is known, and all that is ever changed.
-  // flights: { at, until (minutes in the day), from, to }
+  // flights: { at, until (minutes in the day), from, to, done }. One that is done
+  //          still cuts the day in two, but nobody drives from or to its airport.
   // homes:   where the family is staying, when it is marked
   // Returns { driven, all }: every part, and those with somewhere to drive to. A
   // part is { stops, start, end, landed, leaves }: each part is driven on its
@@ -67,10 +68,10 @@
     cuts.concat(null).forEach(f => {
       const mine = [];
       while (list.length && (!f || min(list[0]) < f.at)) mine.push(list.shift());
-      const to = f ? airport(f.from) : null;
+      const to = f && !f.done ? airport(f.from) : null;
       out.push({ stops: mine, start: from, end: to, landed, leaves: f });
       landed = f;
-      from = f ? airport(f.to) : null;
+      from = f && !f.done ? airport(f.to) : null;
     });
     const driven = out.filter(p => p.stops.some(s => s.at)).map(p => {
       const pinned = p.stops.filter(s => s.at);

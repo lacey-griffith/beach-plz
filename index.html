@@ -388,7 +388,11 @@ body.has-active .cal-wrap { box-shadow: var(--elev-shadow), 0 0 0 2px var(--acti
 .cc-card { display: flex; align-items: center; gap: 7px; background: var(--card-glass-grad); border-radius: 16px 12px 18px 13px / 13px 17px 12px 16px; padding: 8px 20px 8px 9px; margin-bottom: 7px; box-shadow: var(--card-shadow); position: relative; border: 1px solid var(--glass-line); backdrop-filter: blur(3px); overflow: hidden; }
 .cc-card::before { content: ''; position: absolute; top: -10px; left: -10px; width: 50%; height: 60%; background: radial-gradient(ellipse, rgba(255,255,255,.45), transparent 70%); pointer-events: none; }
 .cc-rail { width: 4px; align-self: stretch; border-radius: 4px; flex-shrink: 0; }
-a.cc-flight { text-decoration: none; color: inherit; padding-left: 39px; border-left: 3px solid var(--line); }
+.cc-flight { padding-left: 37px; border-left: 3px solid var(--line); cursor: pointer; }
+.cc-flight.no-tick { padding-left: 71px; }
+.cc-flight a.nm { display: block; color: inherit; text-decoration: none; }
+.cc-card.done a.nm { text-decoration: line-through; }
+.col-flight.done { text-decoration: line-through; color: var(--muted); }
 .cc-flight .cc-who { cursor: inherit; flex-wrap: wrap; justify-content: flex-end; max-width: 62px; row-gap: 2px; }
 .col-flight { display: block; margin-top: 3px; padding: 2px 4px; border-radius: 6px; background: var(--white); border: 1px solid var(--line); color: var(--ocean-d); font-size: 9px; font-weight: 800; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* .cc-rail owner colors are now applied inline per-person via JS (see ownerBg()) */
@@ -1571,6 +1575,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <div class="mfield"><label>Note (optional)</label><input id="mNote" placeholder="Location, tip, etc." maxlength="80"/></div>
     <div class="mfield"><label>Address (optional)</label><input id="mAddr" placeholder="e.g. 323 Beach St, Port Aransas, TX" maxlength="120"/></div>
     <div class="mfield"><label>Website (optional)</label><input id="mUrl" placeholder="https://…" maxlength="200"/></div>
+    <div class="mfield"><label for="mSocial">Instagram or Facebook (optional)</label><input id="mSocial" placeholder="@name or a link" maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false"/></div>
     <div class="mbtn-row">
       <button class="mbtn mbtn-cancel" onclick="closeModal()">Cancel</button>
       <button class="mbtn mbtn-add" onclick="submitCustom()">Add</button>
@@ -2069,6 +2074,10 @@ let state = {
   // two people starring at once never undo each other.
   // { [actId]: { [personId]: true } }
   starred: {},
+  // Flights that have been ticked off on their day. Flights themselves belong to
+  // the Lists page, so the tick is kept here, by the flight's id, where two
+  // people ticking at once never undo each other. { [flightId]: true }
+  flightsDone: {},
   // Set on trips made since local ideas came in, and on no other, so an older
   // trip is never added to. { on, done: the town(s) already looked up, towns,
   // near + of: towns given in answer to "which town?", and for which destination }
@@ -2406,6 +2415,17 @@ function flightDetailLine(f) {
   const arr = flightClock(f.arr);
   return [f.num, arr ? `lands ${arr.h} ${arr.ap}${f.nextDay ? ' next day' : ''}` : ''].filter(Boolean).join(' \u00b7 ');
 }
+// A flight is ticked off on its day like any stop. One that came without an id
+// (none do now) has nothing to hang the tick on, so it gets no box.
+function isFlightDone(f) { return !!(f && f.id && state.flightsDone && state.flightsDone[f.id] === true); }
+function setFlightDone(id, on) {
+  if (!id) return;
+  if (!state.flightsDone || typeof state.flightsDone !== 'object' || Array.isArray(state.flightsDone)) state.flightsDone = {};
+  if (on) state.flightsDone[id] = true; else delete state.flightsDone[id];
+  renderCalendar();
+  BeachMap.refresh();
+  saveBin();
+}
 function flightsHref() {
   return `lists.html?trip=${encodeURIComponent(_activeTrip.dataPath)}#flights`;
 }
@@ -2538,14 +2558,14 @@ let _unsaved = false;      // a change has not reached the server yet
 let _writeGen = 0;         // counts our completed writes; a read begun before one is stale
 let _renderPending = false;
 
-const PLANNER_KEYS = ['trip', 'placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas'];
+const PLANNER_KEYS = ['trip', 'placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas', 'flightsDone'];
 function plannerFields() {
-  return { trip: tripMeta(), placed: state.placed, anytime: state.anytime, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved, starred: state.starred,
+  return { trip: tripMeta(), placed: state.placed, anytime: state.anytime, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved, starred: state.starred, flightsDone: state.flightsDone,
     ...(state.localIdeas ? { localIdeas: state.localIdeas } : {}) };
 }
 function setPlannerFields(f) {
   // `trip` is not here on purpose: it is read from this device's trip list.
-  ['placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas']
+  ['placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas', 'flightsDone']
     .forEach(k => { if (f[k] !== undefined) state[k] = f[k]; });
 }
 function withoutPlannerKeys(rec) {
@@ -2883,6 +2903,7 @@ function applyRecordToState(record) {
   if (record.takeWith) state.takeWith = record.takeWith;
   if (record.shelved && typeof record.shelved === 'object' && !Array.isArray(record.shelved)) state.shelved = record.shelved;
   if (record.starred && typeof record.starred === 'object' && !Array.isArray(record.starred)) state.starred = record.starred;
+  if (record.flightsDone && typeof record.flightsDone === 'object' && !Array.isArray(record.flightsDone)) state.flightsDone = record.flightsDone;
   if (record.ratings && typeof record.ratings === 'object') state.ratings = record.ratings;
   if (record.localIdeas && typeof record.localIdeas === 'object' && !Array.isArray(record.localIdeas)) state.localIdeas = record.localIdeas;
   if (record.dayNotes) {
@@ -4532,22 +4553,27 @@ function _onDragEnd(e) {
   showDayCard();
 }
 
-// A flight on a day card. It looks like an event but is not one that can be
-// dragged or re-timed here: tapping it goes to the Flights card on Lists, the
-// one place a flight is edited.
+// A flight on a day card. It looks like an event and is ticked off like one, but
+// it is not one that can be dragged or re-timed here: tapping it goes to the
+// Flights card on Lists, the one place a flight is edited.
 function buildFlightCard({ f, who }) {
-  const card = document.createElement('a');
-  card.className = 'cc-card cc-flight';
+  const done = isFlightDone(f), title = flightTitle(f);
+  const card = document.createElement('div');
+  card.className = 'cc-card cc-flight' + (done ? ' done' : '') + (f.id ? '' : ' no-tick');
   card.dataset.key = `f:${f.id || ''}`;
-  card.href = flightsHref();
   const t = flightClock(f.dep);
   const everyone = who.length > 0 && who.length === state.people.length;
+  const says = `${title}, ${t ? `${t.h} ${t.ap}` : 'time not set'}, ${everyone ? 'everyone' : who.map(personName).join(', ') || 'nobody listed'}${done ? ', done' : ''}. Opens Flights.`;
   card.innerHTML = `
+    ${f.id ? `<button type="button" class="cc-done" aria-pressed="${done}" aria-label="${escAttr(done ? `${title} is done. Tap to undo.` : `Mark ${title} done`)}"><i aria-hidden="true">✓</i></button>` : ''}
     <div class="cc-rail" style="background:${who.length ? ownerBg(who) : 'var(--muted)'}"></div>
     <div class="cc-time"><div class="h">${t ? t.h : '\u2013'}</div><div class="m">${t ? t.ap : ''}</div></div>
-    <div class="cc-body"><div class="nm">${escHtml(flightTitle(f))}</div><div class="mt">${escHtml(flightDetailLine(f))}</div></div>
+    <div class="cc-body"><a class="nm" href="${escAttr(flightsHref())}" aria-label="${escAttr(says)}">${escHtml(title)}</a><div class="mt">${escHtml(flightDetailLine(f))}</div></div>
     <div class="cc-who">${who.map(id => `<div class="av" style="background:${personColor(id)};color:${inkOn([id])}">${personInitial(id)}</div>`).join('')}</div>`;
-  card.setAttribute('aria-label', `${flightTitle(f)}, ${t ? `${t.h} ${t.ap}` : 'time not set'}, ${everyone ? 'everyone' : who.map(personName).join(', ') || 'nobody listed'}. Opens Flights.`);
+  const tick = card.querySelector('.cc-done');
+  if (tick) tick.addEventListener('click', e => { e.stopPropagation(); setFlightDone(f.id, !isFlightDone(f)); });
+  // Anywhere else on the card goes where its name does.
+  card.addEventListener('click', e => { if (!e.target.closest('a, button')) location.href = flightsHref(); });
   return card;
 }
 
@@ -4816,7 +4842,7 @@ function renderCalendar() {
         // slot, so a flight sits here in the header at its real time instead.
         + flightsForDay(day.id).map(({ f }) => {
             const t = flightClock(f.dep);
-            return `<a class="col-flight" href="${flightsHref()}" title="${escHtml(flightDetailLine(f))}">${escHtml(`${t ? `${t.h} ${t.ap} ` : ''}${flightTitle(f)}`)}</a>`;
+            return `<a class="col-flight${isFlightDone(f) ? ' done' : ''}" href="${flightsHref()}" title="${escAttr(`${flightDetailLine(f)}${isFlightDone(f) ? ' · Done' : ''}`)}">${escHtml(`${t ? `${t.h} ${t.ap} ` : ''}${flightTitle(f)}`)}</a>`;
           }).join('');
       grid.appendChild(h);
     });
@@ -6093,12 +6119,12 @@ function mapItems() {
     }));
     const kept = on.length ? null : shelvedFor(a.id);
     const one = on.length === 1 ? entryAt(on[0].dayId, on[0].slot) : kept || {};
-    const { name, n, cost, url } = getEffective(one, a);
+    const { name, n, cost, url, socialUrl } = getEffective(one, a);
     const stars = ratingFor(a.id);
     return { id: a.id, name, addr: a.addr, lat: a.lat, lng: a.lng, approx: a.approx, atStay: !!a.addr && isStayAddress(a.addr), on,
       // "Custom activity" is what a note says when nobody has written one, and
       // a cost of 0 is what an idea has when nobody has entered a price.
-      note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url,
+      note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url, socialUrl,
       takes: durLabel(kept && Number(kept.span) >= 1 ? Math.round(Number(kept.span)) : a.dur), closed: closedDayNames(a.cl),
       starredBy: starredByText(a.id), starredByMe: isStarredByMe(a.id),   // the crew's own stars
       stars: stars && { avg: stars.avg.toFixed(1), total: stars.total, sites: stars.sites.length } };
@@ -6139,7 +6165,8 @@ function mapDay(dayId) {
     flights: flightsForDay(dayId, true).map(({ f }) => {
       const at = flightMinutes(f.dep), clock = t => { const c = flightClock(t); return c && `${c.h}${c.ap.toLowerCase()}`; };
       const dep = clock(f.dep), arr = clock(f.arr), from = flightPlaceName(f.from), to = flightPlaceName(f.to);
-      return { at, from: f.from, to: f.to, title: flightTitle(f), time: dep || 'No time yet',
+      // One that is done is left out of the drive, like a stop that is done (assets/tripmap.js).
+      return { at, from: f.from, to: f.to, done: isFlightDone(f), title: flightTitle(f), time: dep || 'No time yet',
         lands: `${dep} flight from ${from || '?'}${arr ? `, lands ${arr}${f.nextDay ? ' next day' : ''}` : ''}`, takesOff: `${dep} flight to ${to || '?'}` };
     }),
   };
@@ -6317,14 +6344,27 @@ function webAddress(v) {
   const t = String(v || '').trim();
   return !t || /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^[a-z][a-z0-9+.-]*:(?!\d)\/*/i, '')}`;
 }
+// A place's Instagram, Facebook or other social page, as typed: "@name" or a
+// link. Empty when nothing was typed, and null when it is not a link at all.
+function socialAddress(v) {
+  const t = String(v || '').trim();
+  if (!t) return '';
+  const link = webAddress(BeachPlaces.socialLink(t));
+  return /^https?:\/\/[^\s"'<>`@]+\.[^\s"'<>`]+$/i.test(link) ? link : null;
+}
+// A link going into an href or a value: it can't end the attribute it sits in.
+function linkAttr(v) { return String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function getEffective(entry, act) {
   const o = entry.override || {};
+  // A place the trip has no link for may be one whose own website is known.
+  const known = BeachPlaces.links(act, _activeTrip);
   return {
     e:    o.e    !== undefined ? o.e    : act.e,
     name: o.name !== undefined ? o.name : act.name,
     cost: o.cost !== undefined ? o.cost : act.cost,
     n:    o.n    !== undefined ? o.n    : (act.n || ''),
-    url:  webAddress(o.url !== undefined ? o.url : (act.url || '')),
+    url:  webAddress(o.url !== undefined ? o.url : (act.url || known.url || '')),
+    socialUrl: webAddress(o.socialUrl !== undefined ? o.socialUrl : (act.socialUrl || known.socialUrl || '')),
   };
 }
 
@@ -6388,7 +6428,8 @@ function openDetailModal(dayId, slot, entry, act) {
   html += `
     <div class="dm-actions">
       <a class="dm-btn maps" href="${mapsUrl}" target="_blank" rel="noopener">Directions</a>
-      ${eff.url ? `<a class="dm-btn site" href="${eff.url}" target="_blank" rel="noopener">Website</a>` : ''}
+      ${eff.url ? `<a class="dm-btn site" href="${linkAttr(eff.url)}" target="_blank" rel="noopener">Website</a>` : ''}
+      ${eff.socialUrl ? `<a class="dm-btn site" href="${linkAttr(eff.socialUrl)}" target="_blank" rel="noopener">${BeachPlaces.socialName(eff.socialUrl)}</a>` : ''}
       <button class="dm-btn edit-btn" onclick="changeTimeFromDetail('${dayId}',${ref})">${isTimed(slot) ? 'Change time' : 'Add a time'}</button>
       <button class="dm-btn edit-btn" onclick="openEditMode('${dayId}',${ref})">Edit</button>
     </div>
@@ -6504,7 +6545,11 @@ function openEditMode(dayId, slot) {
       </div>
       <div class="edit-field">
         <label class="edit-lbl">Website URL</label>
-        <input class="edit-inp" id="editUrl" type="url" placeholder="https://..." value="${eff.url}">
+        <input class="edit-inp" id="editUrl" type="url" placeholder="https://..." value="${linkAttr(eff.url)}">
+      </div>
+      <div class="edit-field">
+        <label class="edit-lbl" for="editSocial">Instagram or Facebook</label>
+        <input class="edit-inp" id="editSocial" placeholder="@name or a link" maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false" value="${linkAttr(eff.socialUrl)}">
       </div>
       <div class="dm-actions" style="margin-top:16px">
         <button class="dm-btn maps" onclick="saveEdit('${dayId}',${atArg(slot)})">Save</button>
@@ -6525,8 +6570,10 @@ function saveEdit(dayId, slot) {
   const cost  = Math.max(0, parseInt(document.getElementById('editCost').value) || 0);
   const n     = document.getElementById('editNotes').value.trim();
   const url   = webAddress(document.getElementById('editUrl').value);
+  const socialUrl = socialAddress(document.getElementById('editSocial').value);
+  if (socialUrl === null) { toast('That Instagram or Facebook link doesn\'t look right. Try @name or paste the whole link.', 'w', 5000); return; }
 
-  const override = { name, cost, n, url };
+  const override = { name, cost, n, url, socialUrl };
   // A new length keeps the start time. Growing into another event is refused
   // by name, with nothing changed, rather than writing over it.
   const lenEl = document.getElementById('editLen');
@@ -6583,7 +6630,7 @@ function closeDetailModal() {
 
 function closeModal() {
   document.getElementById('modal').style.display = 'none';
-  ['mName','mCost','mNote','mAddr','mUrl'].forEach(id => document.getElementById(id).value = '');
+  ['mName','mCost','mNote','mAddr','mUrl','mSocial'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('mDur').value = '2';
   document.getElementById('mClosed').value = '';
 }
@@ -6592,6 +6639,8 @@ function submitCustom() {
   if (!name) { toast('Name is required!', 'e'); return; }
   const addr = document.getElementById('mAddr').value.trim();
   const siteUrl = webAddress(document.getElementById('mUrl').value);
+  const socialUrl = socialAddress(document.getElementById('mSocial').value);
+  if (socialUrl === null) { toast('That Instagram or Facebook link doesn\'t look right. Try @name or paste the whole link.', 'w', 5000); return; }
   const act = {
     id: `custom-${Date.now()}`,
     e: '',
@@ -6606,6 +6655,7 @@ function submitCustom() {
   };
   if (addr) act.addr = addr;
   if (siteUrl) act.url = siteUrl;
+  if (socialUrl) act.socialUrl = socialUrl;
   state.customActs.push(act);
   closeModal();
   renderAll();
