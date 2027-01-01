@@ -86,6 +86,18 @@ check('the cat cafes are pinned, each at its own spot', () => {
   // The other places in the same mall keep the pin they had.
   assert.equal(at('Kona Coffee Purveyors', '2330 Kalākaua Ave, Honolulu, HI 96815').lat, 21.2788224);
 });
+check('the Hilo market, its coffee stop and the black sand beach are pinned', () => {
+  for (const [n, a, lat, lng] of [
+    ['Hilo Farmers Market', 'Kamehameha Ave and Mamo St, Hilo, HI 96720', 19.7230, -155.0848],
+    ["Hilo Farmer's Market", '', 19.7230, -155.0848],
+    ['Hilo Coffee Corner', '101 Aupuni St Ste 227b, Hilo, HI 96720', 19.7174, -155.0766],
+    ['Hilo Coffee Corner', '101 Aupuni Street #227b, Hilo, HI 96720', 19.7174, -155.0766],
+    ['Punaluʻu Black Sand Beach', 'Ninole Loop Rd, Naalehu, HI 96772', 19.1358, -155.5048],
+    ['Punaluu Black Sand Beach', '', 19.1358, -155.5048],
+  ]) near(at(n, a), lat, lng);
+  // Oahu has a beach of the same short name, 300 km away.
+  assert.ok(at('Punaluʻu Beach', 'Punaluu Beach, Hauula, HI 96717').why);
+});
 check('BE. is known by its address only, so its short name never matches', () => {
   for (const n of ['BE.', 'Be', 'Beach day']) assert.equal(at(n).why, 'none');
 });
