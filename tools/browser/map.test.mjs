@@ -64,7 +64,7 @@ title('A day with one stop far from the rest');
   same(bar, [['Whole day', 'false', true, true], ['Stops 1, 2, 4, 5', 'true', true, true]], 'both buttons fit beside the close button');
   ok(await p.run("document.querySelectorAll('.tarrow').length>1"), 'arrows say which way the road goes');
   ok(await p.run("document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.tmap-body > *')].every(e=>e.getBoundingClientRect().right<=innerWidth+1)"), 'nothing is wider than the phone');
-  ok(/Picnic lunch isn't on the route/.test(await p.run(text('.tmap-nopin'))), 'says the stop with no pin is not counted');
+  ok(/Picnic lunch isn't counted/.test(await p.run(text('.tmap-nopin'))), 'says the stop with no pin is not counted');
   ok(/would save about/.test(await p.run(text('.tmap-better'))) && /open for the whole visit/.test(await p.run(text('.tmap-better'))), `a faster order is offered (${await p.run(text('.tmap-better'))})`);
   await shot(p, 'town');
   await p.run("document.querySelector('.tmap-jump button').click()"); await sleep(1200);

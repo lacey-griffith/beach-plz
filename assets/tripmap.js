@@ -266,7 +266,9 @@
       put(at, 'tline', 5, x.road ? null : '10 7');
     });
   }
-  // Arrows along the road, so the way round can be followed without the list.
+  // Arrows along the road, so the way round can be followed without the list. Each
+  // is a little to the right of it, like a car: where a road is driven both ways,
+  // one row goes up and the other comes back.
   function drawArrows() {
     const L = window.L, paths = !day || !route ? [] : route.parts.flatMap((x, i) => R.runs(x, orders()[i]).map(run => (run.road && R.drawn(run.ps)) || run.ps.map(p => [p.lat, p.lng])));
     const sig = JSON.stringify([lined, map.getBounds().toBBoxString(), map.getZoom()]);
@@ -281,7 +283,7 @@
         const a = px[i - 1], b = px[i], long = a.distanceTo(b);
         if (long > 1e5) continue;
         for (; next <= long; next += 92) {
-          const at = L.point(a.x + (b.x - a.x) * next / long, a.y + (b.y - a.y) * next / long);
+          const right = 6 / long, at = L.point(a.x + (b.x - a.x) * next / long - (b.y - a.y) * right, a.y + (b.y - a.y) * next / long + (b.x - a.x) * right);
           if (at.x < 0 || at.y < 0 || at.x > size.x || at.y > size.y || put.length > 60) continue;
           if (pins.some(p => p.distanceTo(at) < 26) || put.some(p => p.distanceTo(at) < 30)) continue;
           put.push(at);
@@ -592,7 +594,7 @@
             // On a day the numbers are the order, so a bubble says which they are.
             html: one ? pinHtml(one) : nums(g)
               ? `<span class="tpin many ${mix} nums"><i>${escHtml(nums(g))}</i></span>`
-              : `<span class="tpin many ${mix}"><i>${g.pins.length}<small>spots</small></i></span>`,
+              : `<span class="tpin many ${mix}"><i>${g.pins.length}<small>${day ? 'stops' : 'spots'}</small></i></span>`,
           }),
         });
         const act = () => (one ? choose(one.id) : openGroup(g.pins));
@@ -1014,7 +1016,7 @@
     }
     const off = today.past ? [] : stops.filter(s => !s.spot && !s.done && !s.past);
     // One the route can't count is said out loud: the day is longer than it looks.
-    if (off.length) tip(`${and(off.map(s => s.name))} ${off.length === 1 ? "isn't" : "aren't"} on the route`, `There's no pin for ${off.length === 1 ? 'it' : 'them'}, so the drive there isn't counted. An address on the stop can fix that.`, 'tmap-nopin');
+    if (off.length) tip(`${and(off.map(s => s.name))} ${off.length === 1 ? "isn't" : "aren't"} counted`, `No pin yet. Add ${off.length === 1 ? 'its address' : 'their addresses'} to put ${off.length === 1 ? 'it' : 'them'} on the route.`, 'tmap-nopin');
     if (better) {
       const [says, more] = betterWords(better), stuck = today.stops.filter(s => s.at && s.slot === null && !s.still && s.unsure);
       const t = tip(says, [more, 'Every stop it moves is open for the whole visit.', stuck.length ? `${and(stuck.map(s => s.name))} ${stuck.length === 1 ? 'stays' : 'stay'} put, as ${today.holiday ? 'holiday hours' : 'the hours'} aren't known.` : '',

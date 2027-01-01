@@ -91,7 +91,7 @@ p.tmap-starred { margin-top: 5px; font-size: 14px; }
 .tarrow svg { display: block; width: 18px; height: 18px; }
 .tarrow path { fill: #143434; stroke: #fff; stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
 .tmap-jump button[aria-pressed="true"] { border-color: var(--line); background: var(--mint-l); }
-.tpin.many.nums i { font-size: 13px; letter-spacing: -.03em; }
+.tpin.many.nums i { white-space: nowrap; font-size: 13px; letter-spacing: -.03em; }
 .tmap-near { position: absolute; z-index: 460; right: 10px; top: 10px; display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px 0 11px; border: 1.5px solid var(--border); border-radius: 22px; background: var(--white); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; box-shadow: 0 2px 6px rgba(16,58,70,.25); cursor: pointer; }
 .tmap-near[hidden] { display: none; }
 .tmap-near i { width: 14px; height: 14px; border: 3px solid var(--coral); border-radius: 50%; }
