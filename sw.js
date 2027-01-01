@@ -51,7 +51,9 @@ async function note(key, value) {
 async function from(set, name) { return set && await caches.has(set) ? (await caches.open(set)).match(name) : undefined; }
 const kept = async name => from(await note('now'), name);
 async function newest(name) { return (await from(await note('next'), name)) || kept(name); }
+let taking = true;   // false from being fetched until taking over: the worker before this one may still be showing pages, from a set of its own
 async function tidy() {
+  if (!taking) return;
   const used = [await note('now'), await note('next')];
   for (const k of await caches.keys()) if (k.startsWith(SET) && !used.includes(k)) await caches.delete(k);
 }
@@ -174,8 +176,8 @@ async function file(name, q, clientId, later) {
   return res;
 }
 
-self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(look()); });   // not there until it has a whole set; tried again on the next opening
-self.addEventListener('activate', e => e.waitUntil(tidy().then(() => self.clients.claim())));
+self.addEventListener('install', e => { taking = false; self.skipWaiting(); e.waitUntil(look()); });   // not there until it has a whole set; tried again on the next opening
+self.addEventListener('activate', e => { taking = true; e.waitUntil(tidy().then(() => self.clients.claim())); });
 
 self.addEventListener('fetch', e => {
   const q = e.request; if (q.method !== 'GET') return;
