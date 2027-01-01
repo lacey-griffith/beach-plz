@@ -125,11 +125,28 @@ p.tmap-starred { margin-top: 5px; font-size: 14px; }
 .tmap-tip > b { font-size: 15px; line-height: 1.3; }
 .tmap-stoprow { display: flex; align-items: center; }
 .tmap-stoprow .tmap-row { flex: 1; min-width: 0; min-height: 50px; padding-top: 4px; padding-bottom: 4px; border-top: 0; }
-.tmap-stoprow > .tmap-keep { margin-right: 8px; color: var(--text); }
-.tmap-keep svg { width: 22px; height: 22px; vertical-align: middle; }
-.tmap-keep[aria-pressed="true"] { color: var(--ocean-d); background: var(--mint-l); }
+.tmap-stoprow > .tmap-keep { display: flex; align-items: center; justify-content: center; margin-right: 8px; color: var(--text); }
+.tmap-keep svg { width: 22px; height: 22px; }
+.tmap-keep.on { color: var(--ocean-d); background: var(--mint-l); }
+.tmap-keep[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--line); }
+.tmap-words > .tmap-kept { font-weight: 800; }
+.tmap-words > .tmap-warn { width: fit-content; margin: 3px 0; padding: 2px 8px; border-radius: 9px; background: var(--amber-bg); color: var(--amber-d); font-weight: 800; }
+/* Where a stop is locked to, under its row, and the days a place is closed. */
+.tmap-locks { display: flex; flex-wrap: wrap; gap: 7px; }
+.tmap-locking { margin: 2px 8px 4px; padding-bottom: 11px; border-radius: 16px; background: var(--mint-l); }
+.tmap-locking .tmap-stoprow .tmap-row { padding-left: 8px; }
+.tmap-locking .tmap-keep { margin-right: 0; }
+.tmap-locking .tmap-locks { padding: 4px 10px 0; }
+.tmap-locks button { min-height: 44px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 22px; background: var(--white); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.tmap-locks button[aria-pressed="true"] { border-color: var(--ocean); background: var(--ocean); color: #fff; }
+.tmap-hours .tmap-more { width: auto; min-height: 44px; padding: 0; border-top: 0; text-decoration: underline; text-underline-offset: 3px; }
+.tmap-hours .tmap-more::after { content: none; }
+.tmap-hours .tmap-hint { margin-top: 2px; }
+.tmap-open { display: flex; gap: 10px; }
+.tmap-open label { flex: 1; font-size: 13px; font-weight: 800; }
+.tmap-open select { display: block; width: 100%; min-height: 46px; margin-top: 4px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--white); color: var(--text); font: inherit; font-size: 16px; font-weight: 700; }
+.tmap-card > h4 { padding: 14px 0 8px; }
 .tmap-tag { flex: none; margin-right: 14px; padding: 4px 10px; border-radius: 12px; background: var(--sky-l); color: var(--text); font-size: 12px; font-weight: 800; }
-.tmap-tag.was { background: var(--amber-bg); color: var(--amber-d); }
 .tmap-leg { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 24px; padding: 0 16px 0 58px; position: relative; color: var(--text); font-size: 13px; font-weight: 600; }
 .tmap-leg i { position: absolute; left: 29px; top: 1px; bottom: 1px; border-left: 4px dotted var(--ocean); }
 .tmap-leg b { padding: 1px 8px; border-radius: 9px; background: var(--amber-bg); color: var(--amber-d); font-size: 12px; }
