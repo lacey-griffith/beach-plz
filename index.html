@@ -3747,20 +3747,6 @@ async function findLocal(text, byHand) {
   saveBin();
   if (got.acts.length) toast(`${got.acts.length} local spots near ${got.towns.join(' and ')} are in your ideas`, 's', 4000);
 }
-function removeUnusedLocal() {
-  const gone = localActs().filter(a => !localWanted(a));
-  if (!gone.length) { toast('Every local spot left is starred or on a day.', 's', 3500); return; }
-  const was = state.customActs.slice(), ids = new Set(gone.map(a => a.id));
-  state.customActs = state.customActs.filter(a => !ids.has(a.id));
-  renderAll();
-  saveBin();
-  toast(`${gone.length} local spot${gone.length === 1 ? '' : 's'} removed`, 'w', 8000, { label: 'Undo', fn: () => {
-    const now = new Set(state.customActs.map(a => a.id));
-    state.customActs = was.filter(a => ids.has(a.id) && !now.has(a.id)).concat(state.customActs);
-    renderAll();
-    saveBin();
-  } });
-}
 function localStripHtml() {
   const l = state.localIdeas, ask = _local.ask;
   if (!l || !l.on) return '';
@@ -3777,7 +3763,7 @@ function localStripHtml() {
   if (_local.open && !lookOnly()) return box('Which town should local spots be near?', localNear());
   const n = localActs().length, towns = escHtml((l.towns || []).join(' and ') || localNear());
   return `<p>${n ? `<b>${n} local spot${n === 1 ? '' : 's'}</b> near ${towns}` : `No local spots listed near ${towns}`}</p>
-    <div class="local-row">${lookOnly() ? '' : `<button type="button" class="local-link" data-do="town">Change town</button>${n ? '<button type="button" class="local-link" data-do="clear">Clear unused</button>' : ''}`}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>`;
+    <div class="local-row">${lookOnly() ? '' : `<button type="button" class="local-link" data-do="town">Change town</button>`}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>`;
 }
 function renderLocalStrip() {
   const html = localStripHtml();
@@ -3793,7 +3779,6 @@ document.querySelectorAll('[data-local]').forEach(el => {
     const b = e.target.closest('[data-do]');
     if (!b) return;
     if (b.dataset.do === 'again') findLocal(localNear(), true);
-    if (b.dataset.do === 'clear') removeUnusedLocal();
     if (b.dataset.do === 'town') { _local.open = true; renderLocalStrip(); el.querySelector('input')?.focus(); }
   });
   el.addEventListener('submit', e => {

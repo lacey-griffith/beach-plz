@@ -255,17 +255,20 @@
 
   // Pins far apart make a map of mostly sea, so they are split into areas,
   // biggest first: here, one per island. A pin joins an area when it is within
-  // 60 km of any pin already in it.
+  // 60 km of any pin already in it, or on the same island: Hilo to the far side
+  // of the Big Island is further than that, and is still one drive.
+  const isleOf = p => ISLANDS.find(x => p.lat > x.s && p.lat < x.n && p.lng > x.w && p.lng < x.e);
   function areas(pins) {
     const left = pins.slice(), out = [];
     while (left.length) {
       const group = [left.shift()];
       for (let i = 0; i < group.length; i++) {
         for (let j = left.length - 1; j >= 0; j--) {
-          if (metres(group[i], left[j]) < 60000) group.push(left.splice(j, 1)[0]);
+          const isle = isleOf(group[i]);
+          if (metres(group[i], left[j]) < 60000 || (isle && isle === isleOf(left[j]))) group.push(left.splice(j, 1)[0]);
         }
       }
-      const isle = ISLANDS.find(x => group.every(p => p.lat > x.s && p.lat < x.n && p.lng > x.w && p.lng < x.e));
+      const isle = isleOf(group[0]) && group.every(p => isleOf(p) === isleOf(group[0])) ? isleOf(group[0]) : null;
       out.push({ name: isle ? isle.name : `Near ${group[0].name}`, pins: group });
     }
     return out.sort((a, b) => b.pins.length - a.pins.length);
