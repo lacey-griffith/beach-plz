@@ -89,7 +89,7 @@
       const pinned = p.stops.filter(s => s.at);
       // The nearest stay they could drive from: near by, or anywhere on the same
       // island, since a beach two hours off is still a day out from there.
-      const home = s => homes.map(h => [P.metres(h, s.at), h]).filter(x => x[0] < 60000 || P.sameIsle(x[1], s.at)).sort((a, b) => a[0] - b[0]).map(x => x[1])[0] || null;
+      const home = s => homes.map(h => [P.metres(h, s.at), h]).filter(x => x[0] < 60000 || (P.isleOf(s.at) && P.isleOf(x[1]) === P.isleOf(s.at))).sort((a, b) => a[0] - b[0]).map(x => x[1])[0] || null;
       // Landing somewhere, or flying out of it, only counts when it is near the stops.
       const near = (x, s) => (x && P.metres(x, s.at) < 200000 ? x : null);
       const first = pinned[0], last = pinned[pinned.length - 1];
