@@ -9,30 +9,29 @@ let pass = 0;
 const waits = [];
 const check = (name, fn) => waits.push([name, fn]);
 const spot = name => { const at = P.locate({ name }, { actsKey: 'hawaii' }); assert.ok(at.lat, name); return { lat: at.lat, lng: at.lng }; };
-const stop = (name, hour, hours, x = {}) => ({ key: `${name}@${hour}`, name, slot: (hour - 8) * 2, span: hours * 2, at: x.nopin ? null : spot(name), held: false, ...x });
+const stop = (name, hour, hours, x = {}) => ({ key: `${name}@${hour}`, name, slot: (hour - 8) * 2, span: hours * 2, at: x.nopin ? null : spot(name), ...x });
 const HOUSE = { lat: 21.2680, lng: -157.8170, priv: true };   // a public park, standing in for a house
 const day = (stops, x = {}) => ({ stops, flights: [], homes: [HOUSE], dayStart: 480, ...x });
 const LOOP = () => [stop('Hanauma Bay', 8.5, 2, { held: true }), stop('Lanikai Beach', 11, 2), stop('Makapuu Lookout', 13.5, 1), stop('Halona Blowhole', 14.5, .5), stop('Kailua Beach', 15.5, 1)];
 const names = order => order.flat().map(s => s.name);
+const any = (name, pos, x = {}) => ({ key: `${name}@id`, name, slot: null, pos, span: 2, at: x.nopin ? null : spot(name), ...x });
+const LOOSE = () => [any('Hanauma Bay', 720), any('Lanikai Beach', 721), any('Makapuu Lookout', 722), any('Halona Blowhole', 723), any('Kailua Beach', 724)];
+const list = (...a) => a.map((n, i) => (typeof n === 'string' ? any(n, 720 + i) : any(n[0], 720 + i, n[1])));
 
-check('a loop that doubles back is put in order, and what is booked stays put', () => {
-  const p = R.plan(day(LOOP()), {});
-  assert.deepEqual(names(p.better.order), ['Hanauma Bay', 'Halona Blowhole', 'Makapuu Lookout', 'Lanikai Beach', 'Kailua Beach']);
+check('a loop that doubles back is put in order', () => {
+  const p = R.plan(day(LOOSE()), {});
   assert.ok(p.better.saves >= 20 && p.better.min < p.min, JSON.stringify([p.min, p.better.min]));
-  assert.ok(!p.better.moves.some(m => m.key.startsWith('Hanauma')));
+  assert.equal(names(p.better.order)[1], 'Halona Blowhole');
 });
-check('the new times never overlap, and the day starts and ends when it did', () => {
-  const p = R.plan(day(LOOP()), {}), o = p.better.order.flat();
-  o.forEach((s, i) => { if (i) assert.ok(s.slot >= o[i - 1].slot + o[i - 1].span, names([o]).join()); });
-  assert.equal(o[0].slot, 1);
-  assert.ok(o.at(-1).slot + o.at(-1).span <= 17);
+check('a stop with a time is never moved, however long the way round', () => {
+  assert.equal(R.plan(day(LOOP().map(s => ({ ...s, held: false }))), {}).better, null);
 });
 check('an order that is already good is left alone', () => {
   assert.equal(R.plan(day([stop('Hanauma Bay', 8.5, 2), stop('Halona Blowhole', 11, .5), stop('Makapuu Lookout', 12, 1), stop('Lanikai Beach', 14, 2)]), {}).better, null);
 });
-check('nothing is suggested when everything is held, or there is one stop', () => {
-  assert.equal(R.plan(day(LOOP().map(s => ({ ...s, held: true }))), {}).better, null);
-  assert.equal(R.plan(day([stop('Lanikai Beach', 9, 2)]), {}).better, null);
+check('nothing is suggested when everything is locked, or there is one stop', () => {
+  assert.equal(R.plan(day(LOOSE().map(s => ({ ...s, lock: 'here' }))), {}).better, null);
+  assert.equal(R.plan(day([any('Lanikai Beach', 720)]), {}).better, null);
   assert.deepEqual(R.plan(day([]), {}).parts, []);
 });
 check('a stop with no pin keeps its time and the drive passes it by', () => {
@@ -42,12 +41,12 @@ check('a stop with no pin keeps its time and the drive passes it by', () => {
   if (p.better) assert.equal(p.better.order.flat().find(x => !x.at).slot, was);
 });
 check('a booking in the middle of the day holds, and the rest fits around it', () => {
-  const s = [stop('Lanikai Beach', 8, 1), stop('Hanauma Bay', 9.5, 1), stop('Makapuu Lookout', 12, 1, { held: true }), stop('Kailua Beach', 14, 1), stop('Halona Blowhole', 15.5, 1)];
+  const s = [any('Kailua Beach', 500), any('Hanauma Bay', 501), stop('Makapuu Lookout', 13, 1), any('Lanikai Beach', 781), any('Halona Blowhole', 782)];
   const p = R.plan(day(s), {});
   assert.ok(p.better);
-  const o = p.better.order.flat(), held = o.find(x => x.name === 'Makapuu Lookout');
-  assert.equal(held.slot, 8);
-  o.forEach((x, i) => { if (i) assert.ok(x.slot >= o[i - 1].slot + o[i - 1].span); });
+  const held = p.better.all.find(x => x.name === 'Makapuu Lookout');
+  assert.equal(held.slot, 10);
+  p.better.all.forEach((x, i, a) => { const at = y => (y.slot === null ? y.pos : 480 + y.slot * 30); if (i) assert.ok(at(x) >= at(a[i - 1]), reads(p)); });
 });
 check('a flight splits the day: no drive over the sea, and nothing crosses it', () => {
   const s = [stop('Hanauma Bay', 8, 1), stop('Rainbow Falls', 14, 1), stop('Volcano National Park', 16, 2)];
@@ -79,21 +78,33 @@ check('known minutes are used, and only the house is guessed', () => {
   assert.equal(p.legs[0][1].min, 33);
   assert.notEqual(p.legs[0][0].min, 1);
 });
-check('twelve loose stops are quick, thirteen are not tried', () => {
+check('twelve loose stops are quick, thirteen are not tried, and the map is told', () => {
   const all = ['Hanauma Bay', 'Waimea Bay', 'Lanikai Beach', 'Haleiwa', 'Makapuu Lookout', 'Sunset Beach', 'Halona Blowhole', 'Dole Plantation', 'Kailua Beach', 'Kualoa Ranch', 'Byodo-In Temple', 'Laie Point', 'Pali Lookout'];
-  const s = all.map((n, i) => stop(n, 8 + i, .5));
+  const s = all.map((n, i) => any(n, 720 + i, { span: 1, open: i % 3 ? null : [[600, 900]] }));
   const t = Date.now(), p = R.plan(day(s.slice(0, 12)), {});
-  assert.ok(p.better && Date.now() - t < 1500, `${Date.now() - t} ms`);
-  assert.equal(R.plan(day(s), {}).better, null);
+  assert.ok(p.better && !p.many && Date.now() - t < 2500, `${Date.now() - t} ms`);
+  console.log(`     (${Date.now() - t} ms)`);
+  const q = R.plan(day(s), {});
+  assert.ok(q.better === null && q.many);
 });
-check('the best order is the best: it agrees with trying every one', () => {
-  const s = ['Waimea Bay', 'Lanikai Beach', 'Dole Plantation', 'Makapuu Lookout', 'Haleiwa', 'Kualoa Ranch'].map((n, i) => stop(n, 8 + i * 1.5, 1));
-  const p = R.plan(day(s), {});
+check('the best order is the best: it agrees with trying every one, hours, locks and a booking included', () => {
   const all = a => (a.length < 2 ? [a] : a.flatMap((x, i) => all([...a.slice(0, i), ...a.slice(i + 1)]).map(r => [x, ...r])));
-  const cost = o => { const ps = [HOUSE, ...o.map(x => x.at), HOUSE]; return ps.slice(1).reduce((n, x, i) => n + R.rough(ps[i], x), 0) + o.reduce((n, x, i) => n + Math.abs(s[i].slot - x.slot) / 2, 0); };
-  const least = Math.min(...all(s).map(cost));
-  const mine = p.better.order.flat().map(x => s.find(y => y.name === x.name));
-  assert.ok(Math.abs(cost(mine) - least) < 1e-6, `${cost(mine)} against ${least}`);
+  const places = ['Waimea Bay', 'Lanikai Beach', 'Dole Plantation', 'Makapuu Lookout', 'Haleiwa', 'Kualoa Ranch', 'Hanauma Bay', 'Kailua Beach'];
+  let seed = 7, tried = 0, found = 0;
+  const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * n); };
+  for (let k = 0; k < 120; k++) {
+    const s = all(places.slice(0, 6 + rnd(2)))[rnd(700)].slice(0, 6).map((n, i) => {
+      const open = [null, null, [[480, 660]], [[600, 1020]], [[660, 840], [1020, 1260]], []][rnd(6)], lock = [undefined, undefined, undefined, 'am', 'pm', 'here', 'lunch', 'eve'][rnd(8)];
+      return any(n, 500 + i, { span: 1 + rnd(4), open, lock });
+    });
+    if (rnd(2)) { const i = rnd(6), x = s[i]; s[i] = { ...stop(x.name, 8 + 4 * .5 + i, 1) }; s.forEach((y, j) => { if (y.slot === null) y.pos = j < i ? 480 + j : 1300 + j; }); }
+    const d = day(s), p = R.plan(d, {}), part = p.parts[0], W = o => R.walk(part, o, {}, 480);
+    const least = Math.min(...all(part.stops).filter(o => o.every((x, i) => x.lock !== 'here' || part.stops[i] === x)).map(o => W(o).cost));
+    const got = R.best(part, {}, 480) || part.stops;
+    assert.ok(Math.abs(W(got).cost - least) < 1e-6, `${k}: ${W(got).cost} against ${least}: ${got.map(x => x.name)}`);
+    tried++; if (p.better) found++;
+  }
+  assert.ok(tried === 120 && found > 20, `${found} of ${tried}`);
 });
 
 // ── what is sent ──
@@ -137,8 +148,6 @@ check('nobody waiting, nothing asked', async () => {
 });
 
 // ── Stops with no time ──
-const any = (name, pos, x = {}) => ({ key: `${name}@id`, name, slot: null, pos, span: 2, at: x.nopin ? null : spot(name), held: false, ...x });
-const LOOSE = () => [any('Hanauma Bay', 720), any('Lanikai Beach', 721), any('Makapuu Lookout', 722), any('Halona Blowhole', 723), any('Kailua Beach', 724)];
 const reads = p => p.better.all.map(s => s.name).join(', ');
 
 check('a day with no times is driven in its order, and offered a shorter one', () => {
@@ -146,7 +155,7 @@ check('a day with no times is driven in its order, and offered a shorter one', (
   assert.deepEqual(names(p.parts.map(x => x.stops)), s.map(x => x.name));
   assert.equal(p.legs[0].length, 6);
   assert.ok(p.legs.flat().every(l => l.gap === null), 'it does not know when anything is, so nothing is late');
-  assert.ok(p.better.saves >= 20 && p.better.moves.length === 0 && p.better.places.length > 0);
+  assert.ok(p.better.saves >= 20 && p.better.places.length > 0);
   assert.deepEqual(names(p.better.order), p.better.all.map(x => x.name));
 });
 check('the places it gives read in the order it offered, and today\'s are left alone', () => {
@@ -158,10 +167,10 @@ check('the places it gives read in the order it offered, and today\'s are left a
 check('times are kept while the ones without go round them', () => {
   const s = [any('Lanikai Beach', 481), stop('Hanauma Bay', 9, 2), any('Kailua Beach', 541), any('Halona Blowhole', 542), stop('Lunch somewhere', 13, 1, { nopin: true })];
   const p = R.plan(day(s), {});
-  if (p.better) { assert.equal(p.better.moves.length, 0); assert.equal(p.better.all.find(x => x.name === 'Hanauma Bay').slot, 2); assert.equal(p.better.all.find(x => x.name === 'Lunch somewhere').slot, 10); }
+  if (p.better) { assert.equal(p.better.all.find(x => x.name === 'Hanauma Bay').slot, 2); assert.equal(p.better.all.find(x => x.name === 'Lunch somewhere').slot, 10); }
 });
 check('one that is held keeps its place', () => {
-  const s = LOOSE(); s[4].held = true; s[0].held = true;
+  const s = LOOSE(); s[4].lock = 'here'; s[0].lock = 'here';
   const p = R.plan(day(s), {});
   assert.ok(p.better);
   assert.equal(p.better.all[0].name, 'Hanauma Bay'); assert.equal(p.better.all[4].name, 'Kailua Beach');
@@ -187,28 +196,98 @@ check('a flight that is done still splits the day, but nobody drives from or to 
   assert.ok(p.min < was.min, JSON.stringify([p.min, was.min]));
 });
 check('a stop that is done has no pin for the drive, so the route passes it', () => {
-  const s = LOOP(); s[1] = { ...s[1], at: null, held: true };   // as the map hands over one that is done
+  const s = LOOP(); s[1] = { ...s[1], at: null, done: true, still: true };   // as the map hands over one that is done
   const p = R.plan(day(s), {}), driven = p.legs.flat().map(l => l.to);
   assert.ok(!driven.some(k => k && k.startsWith('Lanikai')), driven.join());
   assert.equal(driven.filter(Boolean).length, 4);
-  if (p.better) assert.ok(!p.better.moves.some(m => m.key.startsWith('Lanikai')));
+  if (p.better) assert.equal(p.better.all.find(x => x.name === 'Lanikai Beach').slot, 6);
 });
 check('mixed days: whatever is offered, nothing is lost and times stay in order', () => {
   let seed = 11; const rnd = n => (seed = (seed * 48271) % 2147483647) % n;
   const NAMES = ['Hanauma Bay', 'Lanikai Beach', 'Makapuu Lookout', 'Halona Blowhole', 'Kailua Beach', 'Sunset Beach', 'Kualoa Ranch', 'Waimea Bay'];
   let offered = 0;
   for (let t = 0; t < 150; t++) {
-    const s = NAMES.filter(() => rnd(3)).map((n, i) => (rnd(2) ? any(n, 480 + rnd(800), { held: !rnd(4) }) : stop(n, 8 + i * 1.5, 1, { held: !rnd(4) })));
+    const s = NAMES.filter(() => rnd(3)).map((n, i) => (rnd(2) ? any(n, 480 + rnd(800), { lock: [undefined, 'here', 'am', 'eve'][rnd(4)], open: [null, [[540, 900]], [[600, 1080]]][rnd(3)] }) : stop(n, 8 + i * 1.5, 1)));
     const p = R.plan(day(s), {});
     if (!p.better) continue;
     offered++;
     assert.deepEqual(p.better.all.map(x => x.key).sort(), s.map(x => x.key).sort());
     const timed = p.better.all.filter(x => x.slot !== null);
     timed.forEach((x, i) => { if (i) assert.ok(x.slot >= timed[i - 1].slot + timed[i - 1].span, `try ${t}`); });
-    s.filter(x => x.held && x.slot !== null).forEach(x => assert.equal(p.better.all.find(y => y.key === x.key).slot, x.slot));
+    s.filter(x => x.slot !== null).forEach(x => assert.equal(p.better.all.find(y => y.key === x.key).slot, x.slot));
     p.better.all.forEach((x, i, a) => { if (i) { const m = y => (y.slot === null ? y.pos : 480 + y.slot * 30); assert.ok(m(x) >= m(a[i - 1]), `try ${t}`); } });
   }
   assert.ok(offered > 30, `only ${offered} offers`);
+});
+
+// ── Hours, locks and where the day starts ──
+const seen = (p, n) => p.visits.get(`${n}@id`), got = (p, n) => p.better.visits.get(`${n}@id`);
+check('a day at home starts and ends where they are staying, in the order of the list', () => {
+  const p = R.plan(day(list('Hanauma Bay', 'Halona Blowhole', 'Makapuu Lookout')), {});
+  assert.equal(p.parts[0].start, HOUSE); assert.equal(p.parts[0].end, HOUSE);
+  assert.deepEqual(p.legs[0].map(l => l.to), ['Hanauma Bay@id', 'Halona Blowhole@id', 'Makapuu Lookout@id', null]);
+  assert.equal(p.better, null);
+});
+check('with the order changed, it is worked out again', () => {
+  const a = R.plan(day(list('Hanauma Bay', 'Halona Blowhole', 'Makapuu Lookout', 'Lanikai Beach', 'Kailua Beach')), {});
+  const b = R.plan(day(list('Hanauma Bay', 'Kailua Beach', 'Halona Blowhole', 'Lanikai Beach', 'Makapuu Lookout')), {});
+  assert.equal(a.better, null);
+  assert.deepEqual(names(b.better.order), ['Hanauma Bay', 'Halona Blowhole', 'Makapuu Lookout', 'Lanikai Beach', 'Kailua Beach']);
+});
+check('a market that closes at 11 is reached before it does, even when that is no shorter', () => {
+  const s = list('Hanauma Bay', 'Halona Blowhole', 'Makapuu Lookout', ['KCC Farmers Market', { open: [[450, 660]] }]);
+  const p = R.plan(day(s), {});
+  assert.equal(seen(p, 'KCC Farmers Market').wrong, 'shut');
+  assert.equal(names(p.better.order)[0], 'KCC Farmers Market');
+  assert.equal(got(p, 'KCC Farmers Market').wrong, '');
+  assert.deepEqual(p.better.fixes, [{ key: 'KCC Farmers Market@id', wrong: 'shut' }]);
+});
+check('a shorter way is not taken when it gets somewhere after it closes', () => {
+  const s = open => list(['Makapuu Lookout', { open }], 'Hanauma Bay', 'Lanikai Beach', 'Halona Blowhole', 'Kailua Beach');
+  const loose = R.plan(day(s(null)), {}), kept = R.plan(day(s([[420, 615]])), {});
+  assert.ok(names(loose.better.order).indexOf('Makapuu Lookout') > 0);
+  assert.equal(names(kept.better ? kept.better.order : kept.parts.map(x => x.stops))[0], 'Makapuu Lookout');
+});
+check('closed all day is said, and moves nothing', () => {
+  const p = R.plan(day(list('Hanauma Bay', ['Halona Blowhole', { open: [] }], 'Makapuu Lookout')), {});
+  assert.equal(seen(p, 'Halona Blowhole').wrong, 'closed'); assert.equal(p.better, null);
+});
+check('hours that are not known change nothing', () => {
+  const p = R.plan(day(LOOSE()), {}), q = R.plan(day(LOOSE().map(s => ({ ...s, open: null }))), {});
+  assert.deepEqual(names(p.better.order), names(q.better.order));
+});
+check('coffee locked to the morning stays in the morning; unlocked, the shorter way puts it last', () => {
+  const s = lock => list(['Lanikai Beach', { lock }], 'Hanauma Bay', 'Waimea Bay', 'Sunset Beach', 'Makapuu Lookout', 'Kailua Beach');
+  const off = R.plan(day(s()), {}), on = R.plan(day(s('am')), {});
+  assert.ok(names(off.better.order).indexOf('Lanikai Beach') > 1, names(off.better.order).join());
+  const order = on.better ? names(on.better.order) : names(on.parts.map(x => x.stops)), v = (on.better || on).visits.get('Lanikai Beach@id');
+  assert.ok(v.begin < 720 && v.wrong === '', order.join());
+});
+check('a morning stop that is listed last is brought forward', () => {
+  const p = R.plan(day(list('Hanauma Bay', 'Halona Blowhole', 'Makapuu Lookout', ['Lanikai Beach', { lock: 'am' }])), {});
+  assert.ok(got(p, 'Lanikai Beach').begin < 720);
+});
+check('locked where it is means nothing gets ahead of it', () => {
+  const s = list(['Kailua Beach', { lock: 'here' }], 'Hanauma Bay', 'Lanikai Beach', 'Halona Blowhole', 'Makapuu Lookout'), p = R.plan(day(s), {});
+  assert.ok(p.better); assert.equal(names(p.better.order)[0], 'Kailua Beach');
+});
+check('dinner waits for the evening, and that wait is no reason to move it', () => {
+  const p = R.plan(day(list('Hanauma Bay', 'Halona Blowhole', ['Kailua Beach', { lock: 'dinner' }])), {});
+  assert.equal(p.better, null); assert.equal(seen(p, 'Kailua Beach').begin, 1020);
+});
+check('no saving is claimed on a day whose end is not known', () => {
+  const s = list('Volcano National Park', 'Rainbow Falls', 'Akaka Falls', 'Liliuokalani Gardens'), f = { flights: [{ at: 535, landsAt: 595, from: 'HNL', to: 'ITO' }] };
+  const p = R.plan(day(s, f), {}), HOTEL = { lat: 19.7280, lng: -155.0660, priv: true }, q = R.plan(day(s, { ...f, homes: [HOUSE, HOTEL] }), {});
+  assert.ok(p.unsure && p.better === null);
+  assert.ok(!q.unsure && q.parts[0].end === HOTEL && q.parts[0].from === 625);
+  if (q.better) assert.equal(q.better.saves, [q.legs, q.better.legs].map(x => x.flat().reduce((n, l) => n + l.min, 0)).reduce((a, b) => a - b), 'the drive back counts');
+});
+check('part way through today it goes on from the last stop ticked off, and the clock counts', () => {
+  const s = list(['Hanauma Bay', { done: true }], 'Halona Blowhole', ['Makapuu Lookout', { open: [[540, 800]] }]).map(x => (x.done ? { ...x, spot: x.at, at: null, still: true } : x));
+  const p = R.plan(day(s, { now: 840 }), {});
+  assert.equal(p.parts[0].start.been, 'Hanauma Bay@id'); assert.equal(p.parts[0].from, 840);
+  assert.equal(seen(p, 'Makapuu Lookout').wrong, 'shut');
+  assert.equal(R.plan(day(s), {}).parts[0].start, HOUSE);
 });
 
 for (const [name, fn] of waits) {

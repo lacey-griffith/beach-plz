@@ -88,6 +88,7 @@
 <script src="assets/refresh.js"></script>
 <link rel="stylesheet" href="assets/refresh.css">
 <script src="assets/places.js"></script>
+<script src="assets/hours.js"></script>
 <script src="assets/dayroute.js"></script>
 <script src="assets/tripmap.js"></script>
 <link rel="stylesheet" href="assets/tripmap.css">
@@ -2078,6 +2079,10 @@ let state = {
   // the Lists page, so the tick is kept here, by the flight's id, where two
   // people ticking at once never undo each other. { [flightId]: true }
   flightsDone: {},
+  // When a place is open, as somebody on the trip filled it in on the map. Kept by
+  // idea, apart from its days, so it goes wherever the idea goes.
+  // { [actId]: { open: '07:00', close: '14:00', closed: ['sun'] } }
+  openHours: {},
   // Set on trips made since local ideas came in, and on no other, so an older
   // trip is never added to. { on, done: the town(s) already looked up, towns,
   // near + of: towns given in answer to "which town?", and for which destination }
@@ -2558,14 +2563,14 @@ let _unsaved = false;      // a change has not reached the server yet
 let _writeGen = 0;         // counts our completed writes; a read begun before one is stale
 let _renderPending = false;
 
-const PLANNER_KEYS = ['trip', 'placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas', 'flightsDone'];
+const PLANNER_KEYS = ['trip', 'placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas', 'flightsDone', 'openHours'];
 function plannerFields() {
-  return { trip: tripMeta(), placed: state.placed, anytime: state.anytime, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved, starred: state.starred, flightsDone: state.flightsDone,
+  return { trip: tripMeta(), placed: state.placed, anytime: state.anytime, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved, starred: state.starred, flightsDone: state.flightsDone, openHours: state.openHours,
     ...(state.localIdeas ? { localIdeas: state.localIdeas } : {}) };
 }
 function setPlannerFields(f) {
   // `trip` is not here on purpose: it is read from this device's trip list.
-  ['placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas', 'flightsDone']
+  ['placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas', 'flightsDone', 'openHours']
     .forEach(k => { if (f[k] !== undefined) state[k] = f[k]; });
 }
 function withoutPlannerKeys(rec) {
@@ -2904,6 +2909,7 @@ function applyRecordToState(record) {
   if (record.shelved && typeof record.shelved === 'object' && !Array.isArray(record.shelved)) state.shelved = record.shelved;
   if (record.starred && typeof record.starred === 'object' && !Array.isArray(record.starred)) state.starred = record.starred;
   if (record.flightsDone && typeof record.flightsDone === 'object' && !Array.isArray(record.flightsDone)) state.flightsDone = record.flightsDone;
+  if (record.openHours && typeof record.openHours === 'object' && !Array.isArray(record.openHours)) state.openHours = record.openHours;
   if (record.ratings && typeof record.ratings === 'object') state.ratings = record.ratings;
   if (record.localIdeas && typeof record.localIdeas === 'object' && !Array.isArray(record.localIdeas)) state.localIdeas = record.localIdeas;
   if (record.dayNotes) {
@@ -6133,62 +6139,77 @@ function mapDayPlan(actId, dayId) {
     times: Array.from({ length: TOTAL_SLOTS }, (_, s) => ({ slot: s, label: slotToTime(s), free: s + a.dur <= TOTAL_SLOTS && !hasConflict(dayId, s, a.dur) })),
   };
 }
-// One day, for the map to drive through. A stop is `held` when it should keep
-// its time, or its place when it has no time: someone locked it, it is the day's
-// lunch or dinner, it is done, or it is already behind us. Flights are never moved.
+// When an idea is open on a day (assets/hours.js), and how to say it.
+function openOn(act, name, dayId) {
+  const i = DAYS.findIndex(d => d.id === dayId), iso = dayIso(i);
+  if (!act || !iso) return { open: null, says: 'Hours not known' };
+  const look = (state.enrichment || {})[act.id];
+  const h = BeachHours.on({ name: act.name, addr: act.addr, closed: act.cl, typed: (state.openHours || {})[act.id], found: look && look.hours }, iso, _activeTrip);
+  return { ...h, says: BeachHours.words(h, DAYS[i].name) };
+}
+// One day, for the map to drive through. A stop that is done or behind us is
+// `still`: nobody drives to it, and it stays where it is in the list. `lock` is
+// what somebody asked of it ('here', or a part of the day), and without an answer
+// a meal is kept to its mealtime. One with a time keeps its time, lock or not.
+const DAY_PARTS = ['am', 'pm', 'eve'];
+function lockOf(entry, meal) {
+  if (entry.keep === true) return 'here';
+  if (DAY_PARTS.includes(entry.keep)) return entry.keep;
+  return entry.keep === false ? null : meal;
+}
 function mapDay(dayId) {
   const i = DAYS.findIndex(d => d.id === dayId), slots = state.placed[dayId];
   if (i < 0 || !slots) return null;
   const when = BeachViews.when(i), n = new Date(), now = n.getHours() * 60 + n.getMinutes();
   return {
     id: dayId, name: DAYS[i].name, past: when === 'past', dayStart: H_START * 60,
+    // To the quarter hour, so a map left open is not redrawn every minute.
+    now: when === 'today' ? Math.ceil(now / 15) * 15 : null,
     stops: dayStops(dayId).map(({ at, timed, pos, entry: e, act }) => {
-      const past = when === 'past' || (when === 'today' && timed && pos <= now), done = isEventDone(e);
-      return { act: e.actId, ref: at, slot: timed ? at : null, pos, span: Number(e.span) || 1, name: getEffective(e, act).name, takes: durLabel(Number(e.span) || 1), done, past,
-        held: done || past || (typeof e.keep === 'boolean' ? e.keep : !!eventMeal(dayId, at, e)) };
+      const past = when === 'past' || (when === 'today' && timed && pos <= now), done = isEventDone(e), name = getEffective(e, act).name;
+      const hours = openOn(act, name, dayId), meal = timed ? null : eventMeal(dayId, at, e);
+      return { act: e.actId, ref: at, slot: timed ? at : null, pos, span: Number(e.span) || 1, name, takes: durLabel(Number(e.span) || 1), done, past,
+        still: done || past, lock: timed ? null : lockOf(e, meal), meal, open: hours.open, hours };
     }),
     flights: flightsForDay(dayId, true).map(({ f }) => {
       const at = flightMinutes(f.dep), clock = t => { const c = flightClock(t); return c && `${c.h}${c.ap.toLowerCase()}`; };
       const dep = clock(f.dep), arr = clock(f.arr), from = flightPlaceName(f.from), to = flightPlaceName(f.to);
       // One that is done is left out of the drive, like a stop that is done (assets/tripmap.js).
-      return { at, from: f.from, to: f.to, done: isFlightDone(f), title: flightTitle(f), time: dep || 'No time yet',
+      return { at, landsAt: f.nextDay ? null : flightMinutes(f.arr), from: f.from, to: f.to, done: isFlightDone(f), title: flightTitle(f), time: dep || 'No time yet',
         lands: `${dep} flight from ${from || '?'}${arr ? `, lands ${arr}${f.nextDay ? ' next day' : ''}` : ''}`, takesOff: `${dep} flight to ${to || '?'}` };
     }),
   };
 }
-// Puts a day's stops in another order. All of it or none: if anybody changed
-// one of these stops since it was worked out, nothing moves. `moves` is
-// [{ act, from, to }], in half-hour slots, for stops with a time. `places` is
-// [{ act, id, from, to }], places in the list, for those without.
-function reorderDay(dayId, moves, places = [], undoing) {
-  const slots = state.placed[dayId], next = { ...slots };
-  const there = m => { const e = slots && slots[m.from]; return !!e && e.isStart && e.actId === m.act; };
-  let ok = !!slots && moves.length + places.length > 0 && moves.every(there)
+// Puts a day's stops with no time in another order. All of it or none: if anybody
+// changed one of these stops since it was worked out, nothing moves. `places` is
+// [{ act, id, from, to }], places in the list.
+function reorderDay(dayId, places, undoing) {
+  const ok = !!state.placed[dayId] && places.length > 0
     && places.every(p => { const e = entryAt(dayId, p.id); return !!e && e.actId === p.act && e.pos === p.from; });
-  if (ok) {
-    const taken = moves.map(m => ({ m, e: slots[m.from], span: Number(slots[m.from].span) || 1 }));
-    taken.forEach(({ m, span }) => { for (let i = m.from; i < m.from + span; i++) delete next[i]; });
-    taken.forEach(({ m, e, span }) => {
-      for (let i = m.to; i < m.to + span; i++) {
-        if (next[i] || i < 0 || i >= TOTAL_SLOTS) { ok = false; return; }
-        next[i] = { ...e, isStart: i === m.to };
-      }
-    });
-  }
   if (!ok) { toast('That day was just changed, so nothing was moved.', 'w', 5000); renderAll(); return false; }
-  state.placed[dayId] = next;
   places.forEach(p => { state.anytime[p.id] = { ...state.anytime[p.id], pos: p.to }; });
   renderAll();
   saveBin();
-  const name = DAYS.find(d => d.id === dayId).name, back = x => ({ ...x, from: x.to, to: x.from });
+  const name = DAYS.find(d => d.id === dayId).name;
   if (undoing) toast(`${name} is back as it was`, 's', 2500);
-  else toast(`${name} is in the new order`, 's', 9000, { label: 'Undo', fn: () => reorderDay(dayId, moves.map(back), places.map(back), true) });
+  else toast(`${name} is in the new order`, 's', 9000, { label: 'Undo', fn: () => reorderDay(dayId, places.map(p => ({ ...p, from: p.to, to: p.from })), true) });
   return true;
 }
-// A stop that keeps its time when the map looks for a shorter way round.
-function keepStop(dayId, slot, actId, on) {
+// What the map may not change about a stop: 'here' for its place in the day, a
+// part of the day, 'meal' for its mealtime, or null for nothing. Saved on the stop itself, as `keep`, so it
+// is merged with whatever else anyone changes about it at the same moment.
+function keepStop(dayId, slot, actId, lock) {
   if (!stopStillThere(dayId, slot, actId)) return;
-  changeStop(dayId, slot, { keep: !!on });
+  changeStop(dayId, slot, { keep: lock === 'here' ? true : lock === 'meal' ? null : DAY_PARTS.includes(lock) ? lock : false });
+  BeachMap.refresh();
+  saveBin();
+}
+// Hours somebody filled in, or null to go back to what the app knows.
+function setOpenHours(actId, hours) {
+  if (!getAct(actId)) return;
+  const all = { ...(state.openHours || {}) };
+  if (hours) all[actId] = hours; else delete all[actId];
+  state.openHours = all;
   BeachMap.refresh();
   saveBin();
 }
@@ -6203,8 +6224,10 @@ BeachMap.setup({
   items: mapItems,
   day: mapDay,
   clock: slotToTime,
-  reorder: (dayId, moves, places) => reorderDay(dayId, moves, places),
+  reorder: (dayId, places) => reorderDay(dayId, places),
   keep: keepStop,
+  hours: actId => (state.openHours || {})[actId] || null,
+  setHours: setOpenHours,
   driveThrough: driveThroughUrl,
   days: () => DAYS.map(d => ({ id: d.id, name: d.name, date: d.date })),
   today: () => (DAYS.some(d => d.id === ui.curDay) ? ui.curDay : defaultDayId()),
