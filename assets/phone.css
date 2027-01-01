@@ -191,6 +191,11 @@
   .cc-time { grid-column: 4; grid-row: 1; width: auto; }
   .cc-body { grid-column: 5; grid-row: 1; padding-right: 22px; }
   .cc-who { grid-column: 5; grid-row: 2; justify-self: start; }
+  /* What it is on the left, its buttons on the right, on one line when they fit.
+     They sit just under ⋯, whose tap area is bigger than it looks, and go over it. */
+  .cc-body .cc-row { margin: 5px -22px 0 0; }
+  .cc-go { position: relative; z-index: 1; margin-left: auto; }
+  .cc-go a::before { content: ''; position: absolute; inset: -4px -3px -10px; }
   /* No time: the name takes the room the time would have. */
   .cc-any { grid-template-columns: 24px 27px 4px minmax(0, 1fr); }
   .cc-any .cc-body, .cc-any .cc-who { grid-column: 4; }

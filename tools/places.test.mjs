@@ -1,9 +1,10 @@
 // Tests for assets/places.js — which ideas get a pin on the map, and where,
-// and which get a website or a social page.
+// and which get a website, a menu or a social page.
 // Run: node tools/places.test.mjs
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-const { locate, areas, metres, street, links, socialLink, socialName } = createRequire(import.meta.url)('../assets/places.js');
+import { readFileSync } from 'node:fs';
+const { locate, areas, metres, street, links, menuFound, hoursLines, socialLink, socialName } = createRequire(import.meta.url)('../assets/places.js');
 
 let pass = 0, fail = 0;
 const check = (name, fn) => {
@@ -165,6 +166,46 @@ check('every listed website and social page is a plain web address', () => {
     const got = link(n, a), to = got.url || got.socialUrl;
     assert.ok(/^https?:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[^\s"'<>`]*)?$/.test(to || ''), `${n}: ${to}`);
   }
+});
+check('a food spot gets its own menu, and a place that serves nothing gets none', () => {
+  assert.equal(link("Ken's House of Pancakes").menuUrl, 'https://www.kenshouseofpancakes.com/index.php/menu');
+  assert.equal(link("Giovanni's Shrimp Truck", '56-505 Kamehameha Hwy, Kahuku, HI 96731').menuUrl, 'https://giovannisshrimptruck.com/menu/');
+  assert.equal(link('Big Island Coffee Roasters', '76 Kalanianaʻole St, Hilo, HI 96720').menuUrl, 'https://www.canva.com/design/DAGv6sINNYs/TgbZn0S4mlA9_IEWQDpOhA/view');
+  for (const n of ['Volcano National Park', 'Basically Books', 'Hawaii Cat Cafe', 'Da Shop']) assert.equal(link(n).menuUrl, undefined);
+  assert.equal(link("Ken's House of Pancakes", '', TX).menuUrl, undefined);
+});
+check('a menu that differs by branch needs that branch\'s street', () => {
+  assert.ok(link('Liliha Bakery, Waikiki', '2330 Kalākaua Ave, Level 3, Honolulu, HI 96815').menuUrl.endsWith('435fe2f828754da6ae949e10d9c62c64.pdf'));
+  assert.equal(link('Liliha Bakery', '515 N Kuakini St, Honolulu, HI 96817').menuUrl, undefined);
+  assert.equal(link('Kalapawai Cafe & Deli', '711 Kamokila Blvd #105, Kapolei, HI 96707').menuUrl, 'https://kalapawaimarket.com/kapolei/#menu');
+  assert.equal(link('Kalapawai Cafe & Deli', '750 Kailua Rd, Kailua, HI 96734').menuUrl, undefined);
+  assert.equal(link('Hawaiian Style Cafe', '681 Manono St Ste 101, Hilo, HI 96720').menuUrl, 'https://www.toasttab.com/local/order/hawaiianstylecafe');
+  assert.equal(link('Hawaiian Style Cafe', '65-1290 Kawaihae Rd, Waimea, HI 96743').menuUrl, undefined);
+  assert.equal(link('Hawaiian Style Cafe', '6810 Manono St, Hilo, HI').menuUrl, undefined);
+});
+check('a menu known to be out of date is not offered', () => {
+  for (const [n, a] of [['Lanikai Brewing (Volcano taproom)'], ['Lanikai Brewing Company', '19-3972 Old Volcano Rd, Volcano, HI 96785']]) { assert.equal(link(n, a).noMenu, true); assert.equal(link(n, a).menuUrl, undefined); }
+  for (const [n, a] of [['Lanikai Brewing Company', '167 Hamakua Dr, Kailua, HI 96734'], ['Lanikai Beach'], ['Volcano National Park']]) assert.equal(link(n, a).noMenu, undefined);
+});
+check('every listed menu is a plain web address, over https', () => {
+  const src = readFileSync(new URL('../assets/places.js', import.meta.url), 'utf8'), rows = [...src.match(/const MENUS = \[([\s\S]*?)\n {2}\];/)[1].matchAll(/^ {4}\['([^']+)'/gm)].map(m => m[1]);
+  assert.ok(rows.length >= 25);
+  for (const to of rows) assert.ok(/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/[^\s"'<>`]*$/.test(to), to);
+  assert.equal(new Set(rows).size, rows.length);
+});
+check('the look-up\'s menu counts only when its address is a menu\'s', () => {
+  for (const u of ['https://a.com/menu', 'https://a.com/food-menu/', 'https://a.com/files/Dinner%20Menu.pdf', 'https://a.com/x#menu', 'https://menus.a.com/waikiki', 'https://a.com/MENU_2026.pdf', 'https://a.com/menus/lunch']) assert.equal(menuFound(u), u);
+  for (const u of ['https://a.com/', 'https://a.com/about', 'https://a.com/menuiserie', 'https://menuhin.com/', 'https://a.com/?ref=menu', 'javascript:alert("menu")', 'menu', '', null, undefined]) assert.equal(menuFound(u), '');
+});
+check('opening hours are read however a website writes them', () => {
+  assert.deepEqual(hoursLines(['Mo-Fr 08:00-17:00', 'Sa 9:00-12:30']), ['Mon to Fri: 8:00am to 5:00pm', 'Sat: 9:00am to 12:30pm', 'Sun: closed']);
+  assert.deepEqual(hoursLines('Mo,Tu,We,Th,Fr,Sa,Su 06:30-19:00'), ['Every day: 6:30am to 7:00pm']);
+  assert.deepEqual(hoursLines('Sa-Mo 10:00-24:00'), ['Mon: 10:00am to 12:00am', 'Tue to Fri: closed', 'Sat and Sun: 10:00am to 12:00am']);
+  assert.deepEqual(hoursLines([{ dayOfWeek: ['https://schema.org/Monday', 'Tuesday'], opens: '11:00', closes: '14:00' }, { dayOfWeek: 'Monday', opens: '17:00:00', closes: '21:00:00' }, { dayOfWeek: 'Friday', opens: '00:00', closes: '00:00' }, { dayOfWeek: 'Monday', opens: '01:00', closes: '02:00', validFrom: '2026-12-25' }]),
+    ['Mon: 11:00am to 2:00pm and 5:00pm to 9:00pm', 'Tue: 11:00am to 2:00pm', 'Wed to Sun: closed']);
+});
+check('hours it cannot read give nothing, not a guess', () => {
+  for (const h of [null, '', [], 'By appointment', 'Mo-Fr', ['Mo 08:00-17:00', 'call us'], { opens: '08:00', closes: '17:00' }, { dayOfWeek: 'Someday', opens: '08:00', closes: '17:00' }, { dayOfWeek: 'Monday', opens: 'dawn', closes: 'dusk' }, [5], 'Mo <b>8</b>']) assert.deepEqual(hoursLines(h), []);
 });
 check('@name is an Instagram page, and a link is left as typed', () => {
   assert.equal(socialLink(' @kens.pancakes '), 'https://www.instagram.com/kens.pancakes/');
