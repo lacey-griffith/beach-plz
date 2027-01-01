@@ -33,13 +33,13 @@ const ESCAPES = /^(?:escHtml|escAttr|esc|linkAttr|does|picks|BeachSafe\.(?:esc|r
 // or hold nothing anybody typed. Before adding a name, check that is true.
 const MADE_HERE = new Set(`
   starIconHtml ratingPillHtml ratingDetailHtml ideaStatusHtml starPillHtml dayWishHtml doneBtnHtml takeWithListHtml
-  renderEnrichmentHTML stIcon showLink pinHtml syncHtml sheetHtml todoHtml dayHtml taskHtml qSection groupHtml LOCK line PLACE
+  renderEnrichmentHTML placeLinksHtml stIcon showLink pinHtml syncHtml sheetHtml todoHtml dayHtml taskHtml qSection groupHtml LOCK line PLACE
   durLabel slotToTime ownerBg inkOn personColor colorOf checklistColColor mcColColor shade fmtDate fmtMin dayLabel
   box copyBtn go chip ray rays
 `.split(/\s+/).filter(Boolean));
 const WORDS = {
   'index.html': `mine t.id t.emoji t.label cls c on n rows how checked own cp badge closedText words towns it.lbl it.cls it.icon done t.h t.ap x secs
-    SPARKLER CONFETTI avatarsHtml f i d ph label status.cls status.label k slotDef.label s.key s.label m.label driving day time
+    SPARKLER CONFETTI avatarsHtml go look f i d ph label status.cls status.label k slotDef.label s.key s.label m.label driving day time
     timeParts[1] timeParts[2].toUpperCase() html empty PLANE ids`,
   'guest.html': 'f.ico f.lbl html',
   'home.html': 'sub',
@@ -53,6 +53,7 @@ const WORDS = {
 };
 // Whole expressions that are right as they stand.
 const AS_IS = new Set([
+  'lookupLabel(eff)',
   'categoryStyle(act.type).border',
   "CONFETTI_COLORS[i % 5]", "(i * 53) % 180", "a.isCustom ? 'Delete' : 'Remove from list'",
   "label.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()).replace(/^wiFi/, 'WiFi')", 'stIcon(ST_ICONS[f])', 'dayLabel(v.nextTask.due, v)[0]',

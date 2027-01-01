@@ -21,6 +21,7 @@ const all = () => {
   r.dayNotes = { thu31: 'a' }; r.masterChecklist.push({ id: 'k2', text: 'a', section: 'a:b', column: 'all', checked: true }, { id: 'k3', text: 'a', section: 'a', column: 'bob', checked: false });
   r.enrichment = { 'c-market': { menuUrl: 'a', hours: 'a', tips: [{ label: 'a', snippet: 'a' }], driveMinutes: 'a' } };
   r.ratings = { 'c-market': { checked: 'a', sites: [{ site: 'a', score: 4, outOf: 10, count: 3 }] } };
+  r.customActs[0].menuUrl = 'https://c.example'; r.enrichment['c-tea'] = { menuUrl: 'https://d.example/menu', hours: 'Mo-Fr 08:00-15:00' };
   r.openHours = { 'c-market': 'a', 'c-tea': 'a' }; r.placed.thu31[6].lock = r.placed.thu31[7].lock = true;
   r.shelved = { 'c-gar': { span: 2, who: 'ann', attendees: ['ann'], from: 'fri1', override: { name: 'a' } } }; r.starred = { 'c-gar': { bob: true } };
   Object.assign(r.flights[0], { from: 'a', to: 'a', note: 'a' }); r.members[1].phone = 'a'; r.localIdeas = { on: false, towns: ['a'], near: 'a' };

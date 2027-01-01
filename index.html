@@ -409,6 +409,12 @@ body.has-active .cal-wrap { box-shadow: var(--elev-shadow), 0 0 0 2px var(--acti
 .cc-body .nm { font-weight: 800; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cc-body .mt { font-size: 9px; color: var(--muted); margin-top: 1px; }
 .cc-who { display: flex; flex-shrink: 0; cursor: pointer; }
+/* A place's own buttons on its card. The rest of the card opens its details. */
+.cc-body .cc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 6px; }
+.cc-go { display: flex; gap: 5px; }
+.cc-go a { position: relative; padding: 4px 9px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--btn-white); color: var(--ocean-d); font-size: 13px; font-weight: 800; line-height: 1.2; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.cc-go a:active { background: var(--chip); }
+.cc-go a:focus-visible { outline: 2px solid var(--ocean-d); outline-offset: 2px; }
 .cc-who .av { width: 16px; height: 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 7px; font-weight: 800; color: #fff; border: 1.5px solid #fff; margin-left: -5px; }
 .cc-who .av:first-child { margin-left: 0; }
 /* .cc-who avatar colors are now applied inline per-person via JS */
@@ -443,7 +449,6 @@ body.has-active .cal-wrap { box-shadow: var(--elev-shadow), 0 0 0 2px var(--acti
 .jelly-cap.info { background: linear-gradient(160deg, var(--ocean-l), var(--ocean)); color: #fff; font-size: 17px; font-family: Georgia, serif; }
 .jelly-cap.info ~ .jelly-tentacles { color: var(--ocean-d); }
 .dm-hint { font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.35; }
-.cc-maps { color: var(--ocean-d); font-weight: 700; white-space: nowrap; }
 .jelly-cap.move ~ .jelly-tentacles { color: var(--ocean-d); }
 .jelly-cap.people ~ .jelly-tentacles { color: var(--ocean-d); }
 .jelly-cap.del ~ .jelly-tentacles { color: var(--coral-d); }
@@ -488,7 +493,7 @@ body.has-active .cal-wrap { box-shadow: var(--elev-shadow), 0 0 0 2px var(--acti
 .cc-card.dragging { opacity: .25; }
 .drop-line { position: fixed; z-index: 299; height: 4px; border-radius: 4px; background: var(--teal); pointer-events: none; }
 /* Marking an event off. The button is as tall as the card, so the circle is
-   easy to hit; a tap on it never opens Maps or the details. */
+   easy to hit; a tap on it never opens the details. */
 .cc-done { flex: none; align-self: stretch; width: 38px; margin: -8px -5px -8px -6px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; z-index: 1; -webkit-tap-highlight-color: transparent; }
 .cc-done i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); background: var(--input-glass); color: transparent; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; font-weight: 900; line-height: 1; transition: background .12s, color .12s; }
 .cc-done:focus-visible i { outline: 2px solid var(--ocean-d); outline-offset: 2px; }
@@ -539,6 +544,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .dm-section .lbl { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 3px; }
 .dm-section .val { font-size: 13.5px; color: var(--text); line-height: 1.45; }
 .dm-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.dm-links { margin: 0 0 14px; }
 .dm-meals { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .dm-meal { min-height: 40px; padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--tan-d); background: var(--white); color: var(--ocean-d); font: inherit; font-weight: 800; font-size: 13px; cursor: pointer; }
 .dm-meal.on { background: var(--teal); border-color: var(--teal); color: #fff; }
@@ -1581,6 +1587,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <div class="mfield"><label>Note (optional)</label><input id="mNote" placeholder="Location, tip, etc." maxlength="80"/></div>
     <div class="mfield"><label>Address (optional)</label><input id="mAddr" placeholder="e.g. 323 Beach St, Port Aransas, TX" maxlength="120"/></div>
     <div class="mfield"><label>Website (optional)</label><input id="mUrl" placeholder="https://…" maxlength="200"/></div>
+    <div class="mfield"><label for="mMenu">Menu link (optional)</label><input id="mMenu" type="url" placeholder="https://…" maxlength="500"/></div>
     <div class="mfield"><label for="mSocial">Instagram or Facebook (optional)</label><input id="mSocial" placeholder="@name or a link" maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false"/></div>
     <div class="mbtn-row">
       <button class="mbtn mbtn-cancel" data-tap="closeModal">Cancel</button>
@@ -2324,9 +2331,9 @@ function setEventMeal(dayId, slot, mealKey) {
   openDetailModal(dayId, slot, entryAt(dayId, slot), act);
 }
 // ── Driving there ─────────────────────────────────────────────────────────
-// An event the group drives to opens Maps when tapped on a phone: in the car
-// that is the one thing wanted from it. Its details stay one tap away, under
-// ⋯. An event with an address counts as a drive unless someone says otherwise.
+// An event the group drives to has a Maps button on its card on a phone, one tap
+// away in the car. The rest of the card opens its details. An event with an
+// address counts as a drive unless someone says otherwise.
 function eventAddress(act) { return String((act && act.addr) || '').trim(); }
 function isDrivingThere(entry, act) {
   return entry && typeof entry.drive === 'boolean' ? entry.drive : !!eventAddress(act);
@@ -2335,17 +2342,6 @@ function isDrivingThere(entry, act) {
 function directionsUrl(entry, act) {
   const place = eventAddress(act) || `${getEffective(entry, act).name}, ${_activeTrip.location || ''}`;
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(place)}`;
-}
-// A real link, clicked inside the tap, so a phone hands it to its Maps app.
-function openDirections(entry, act) {
-  const link = document.createElement('a');
-  link.href = directionsUrl(entry, act);
-  link.target = '_blank';
-  link.rel = 'noopener';
-  link.style.display = 'none';
-  document.body.appendChild(link);   // some browsers ignore a click on a link that is not in the page
-  link.click();
-  document.body.removeChild(link);
 }
 // ── Done ──────────────────────────────────────────────────────────────────
 // Marked off as the day goes. Saved on the event itself, so everyone sees it
@@ -4226,8 +4222,6 @@ function showJellyMenu(card, dayId, slot, entry, act, attendees) {
     { cls: 'move', icon: '🕐', lbl: 'Time', action: () => { closeJellyMenu(); if (stopStillThere(dayId, slot, entry.actId)) openMoveTpicker(dayId, slot, entryAt(dayId, slot), act); } },
     { cls: 'people', special: 'attendees', lbl: 'Who', action: null },
     { cls: 'del', icon: '<b>↩</b>', lbl: 'To ideas', action: () => { closeJellyMenu(); removeAct(dayId, slot, entry.span, entry.actId); } },
-    // A tap on an event the group drives to opens Maps, so this is the way to
-    // its notes, edits and meal.
     { cls: 'info', icon: '<b>i</b>', lbl: 'Details', action: () => { closeJellyMenu(); if (stopStillThere(dayId, slot, entry.actId)) openDetailModal(dayId, slot, entryAt(dayId, slot), act); } },
   ];
 
@@ -4787,12 +4781,14 @@ function renderCardCalendar(grid) {
       const avatarsHtml = att.length > 1
         ? att.map(id => `<div class="av" style="background:${personColor(id)};color:${inkOn([id])}">${escHtml(personInitial(id))}</div>`).join('')
         : `<div class="av" style="background:${personColor(att[0])};color:${inkOn([att[0]])}">${escHtml(personInitial(att[0]))}</div>`;
+      const goTo = (to, says, label) => `<a href="${escAttr(BeachSafe.link(to))}" target="_blank" rel="noopener" aria-label="${escAttr(label)}">${escHtml(says)}</a>`;
+      const go = (isDrivingThere(entry, a) ? goTo(directionsUrl(entry, a), 'Maps', `Maps: directions to ${eff.name}`) : '') + (eff.menuUrl ? goTo(eff.menuUrl, 'Menu', `Menu for ${eff.name}`) : '');
       card.innerHTML = `
         <div class="cc-drag-handle" title="Drag to move"><span></span><span></span><span></span></div>
         ${doneBtnHtml('cc-done', entry, eff.name)}
         <div class="cc-rail" style="background:${ownerBg(att)}"></div>
         ${timeParts ? `<div class="cc-time"><div class="h">${timeParts[1]}</div><div class="m">${timeParts[2].toUpperCase()}</div></div>` : ''}
-        <div class="cc-body"><div class="nm">${escHtml(eff.name)}</div><div class="mt">${durLabel(entry.span)}${priceUnknown(entry, a) ? '' : ` · ${eff.cost === 0 ? 'Free' : `$${escHtml(eff.cost)}/p`}`}${isDrivingThere(entry, a) ? ' · <span class="cc-maps">Maps ↗</span>' : ''}</div></div>
+        <div class="cc-body"><div class="nm">${escHtml(eff.name)}</div><div class="mt cc-row"><span>${durLabel(entry.span)}${priceUnknown(entry, a) ? '' : ` · ${eff.cost === 0 ? 'Free' : `$${escHtml(eff.cost)}/p`}`}</span>${go ? `<span class="cc-go">${go}</span>` : ''}</div></div>
         <div class="cc-who" title="Tap to change who's going">
           ${avatarsHtml}
         </div>
@@ -4811,14 +4807,14 @@ function renderCardCalendar(grid) {
         e.stopPropagation();
         showJellyMenu(card, day.id, s, entry, a, att);
       });
+      card.querySelectorAll('.cc-go a').forEach(b => b.addEventListener('click', e => e.stopPropagation()));
       card.querySelector('.cc-menu-btn').addEventListener('click', e => {
         e.stopPropagation();
         showJellyMenu(card, day.id, s, entry, a, att);
       });
       card.addEventListener('click', () => {
         ui.curDay = day.id;
-        if (isDrivingThere(entry, a)) openDirections(entry, a);
-        else openDetailModal(day.id, s, entry, a);
+        openDetailModal(day.id, s, entry, a);
       });
       body.appendChild(card);
     }
@@ -6206,12 +6202,12 @@ function mapItems() {
     }));
     const kept = on.length ? null : shelvedFor(a.id);
     const one = on.length === 1 ? entryAt(on[0].dayId, on[0].slot) : kept || {};
-    const { name, n, cost, url, socialUrl } = getEffective(one, a);
+    const { name, n, cost, url, menuUrl, socialUrl } = getEffective(one, a);
     const stars = ratingFor(a.id);
     return { id: a.id, name, addr: a.addr, lat: a.lat, lng: a.lng, approx: a.approx, atStay: !!a.addr && isStayAddress(a.addr), on,
       // "Custom activity" is what a note says when nobody has written one, and
       // a cost of 0 is what an idea has when nobody has entered a price.
-      note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url, socialUrl,
+      note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url, menuUrl, socialUrl,
       takes: durLabel(kept && Number(kept.span) >= 1 ? Math.round(Number(kept.span)) : a.dur), closed: closedDayNames(a.cl),
       starredBy: starredByText(a.id), starredByMe: isStarredByMe(a.id),   // the crew's own stars
       stars: stars && { avg: stars.avg.toFixed(1), total: stars.total, sites: stars.sites.length } };
@@ -6448,12 +6444,14 @@ function webAddress(v) {
   const t = String(v || '').trim();
   return !t || /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^[a-z][a-z0-9+.-]*:(?!\d)\/*/i, '')}`;
 }
-// A place's Instagram, Facebook or other social page, as typed: "@name" or a
-// link. Empty when nothing was typed, and null when it is not a link at all.
-function socialAddress(v) {
+// A link as typed. Empty when nothing was typed, and null when it is not a link
+// at all. A place's social page can also be typed as "@name".
+function socialAddress(v) { return linkAddress(BeachPlaces.socialLink(v)); }
+const BAD_MENU = 'That menu link doesn\'t look right. Paste the whole link.';
+function linkAddress(v) {
   const t = String(v || '').trim();
   if (!t) return '';
-  const link = webAddress(BeachPlaces.socialLink(t));
+  const link = webAddress(t);
   return /^https?:\/\/[^\s"'<>`@]+\.[^\s"'<>`]+$/i.test(link) ? link : null;
 }
 // A link going into an href or a value: it can't end the attribute it sits in.
@@ -6462,12 +6460,16 @@ function getEffective(entry, act) {
   const o = entry.override || {};
   // A place the trip has no link for may be one whose own website is known.
   const known = BeachPlaces.links(act, _activeTrip);
+  // One menu, wherever it came from: typed, known, or found by the look-up.
+  const found = state.enrichment[act.id];
   return {
     e:    o.e    !== undefined ? o.e    : act.e,
     name: o.name !== undefined ? o.name : act.name,
     cost: o.cost !== undefined ? o.cost : act.cost,
     n:    o.n    !== undefined ? o.n    : (act.n || ''),
     url:  webAddress(o.url !== undefined ? o.url : (act.url || known.url || '')),
+    menuUrl: webAddress(o.menuUrl !== undefined ? o.menuUrl : (act.menuUrl || known.menuUrl || (known.noMenu ? '' : BeachPlaces.menuFound(found && found.menuUrl)))),
+    noMenu: !!known.noMenu,
     socialUrl: webAddress(o.socialUrl !== undefined ? o.socialUrl : (act.socialUrl || known.socialUrl || '')),
   };
 }
@@ -6491,7 +6493,6 @@ function openDetailModal(dayId, slot, entry, act) {
   const day = DAYS.find(d => d.id === dayId);
   const isClosedToday = isClosed(act.id, dayId);
   const eff = getEffective(entry, act);
-  const mapsUrl = directionsUrl(entry, act);
   const driving = isDrivingThere(entry, act);
 
   let html = `
@@ -6507,6 +6508,8 @@ function openDetailModal(dayId, slot, entry, act) {
       ${priceUnknown(entry, act) ? '' : `<div class="dm-badge" id="dmCostBadge">${eff.cost === 0 ? 'Free' : `$${escHtml(eff.cost)}/person`}</div>`}
     </div>
   `;
+  // The place first: where it is, its own pages, then what was written about it.
+  html += `<div class="dm-actions dm-links" id="dmLinks">${placeLinksHtml(entry, act)}</div>`;
   if (isClosedToday) html += `<div class="dm-closed-note">⚠️ Heads up — this is normally closed on ${day ? escHtml(day.name) : 'this day'}.</div>`;
   if (eff.n) html += `<div class="dm-section"><div class="lbl">Notes</div><div class="val" id="dmNotes">${escHtml(eff.n)}</div></div>`;
   if (act.loc) html += `<div class="dm-section"><div class="lbl">Location</div><div class="val">${escHtml(act.loc)}</div></div>`;
@@ -6515,7 +6518,7 @@ function openDetailModal(dayId, slot, entry, act) {
   const mealNow = eventMeal(dayId, slot, entry);
   html += `<div class="dm-section"><div class="lbl">Getting there</div><div class="dm-meals">
     <button type="button" class="dm-meal${driving ? ' on' : ''}" aria-pressed="${driving}" ${does('setEventDriving', dayId, slot, !driving)}>We're driving there</button>
-  </div><div class="dm-hint">${driving ? 'Tapping this event on the calendar opens Maps. Its details are under ⋯.' : 'Turn this on and tapping the event on the calendar opens Maps.'}</div></div>`;
+  </div><div class="dm-hint">${driving ? 'On a phone, its card has a Maps button.' : 'Turn this on to put a Maps button on its card on a phone.'}</div></div>`;
   html += `<div class="dm-section"><div class="lbl">Counts as a meal</div><div class="dm-meals">${
     MEAL_SLOTS.map(m => `<button type="button" class="dm-meal${mealNow === m.key ? ' on' : ''}" aria-pressed="${mealNow === m.key}" ${does('setEventMeal', dayId, slot, m.key)}>${m.label}</button>`).join('')
   }</div></div>`;
@@ -6523,17 +6526,14 @@ function openDetailModal(dayId, slot, entry, act) {
   const cached = state.enrichment[entry.actId];
   html += `<div class="dm-section" id="dmEnrichSection">`;
   if (cached) {
-    html += renderEnrichmentHTML(cached);
+    html += renderEnrichmentHTML(cached, eff);
   } else if (act.lat != null || eff.url) {
-    html += `<button class="dm-btn enrich-btn" id="dmEnrichBtn" type="button">Get menu, hours & drive time</button>`;
+    html += `<button class="dm-btn enrich-btn" id="dmEnrichBtn" type="button">${lookupLabel(eff)}</button>`;
   }
   html += `</div>`;
 
   html += `
     <div class="dm-actions">
-      <a class="dm-btn maps" href="${escAttr(mapsUrl)}" target="_blank" rel="noopener">Directions</a>
-      ${eff.url ? `<a class="dm-btn site" href="${escAttr(BeachSafe.link(eff.url))}" target="_blank" rel="noopener">Website</a>` : ''}
-      ${eff.socialUrl ? `<a class="dm-btn site" href="${escAttr(BeachSafe.link(eff.socialUrl))}" target="_blank" rel="noopener">${escHtml(BeachPlaces.socialName(eff.socialUrl))}</a>` : ''}
       <button class="dm-btn edit-btn" ${does('changeTimeFromDetail', dayId, slot)}>${isTimed(slot) ? 'Change time' : 'Add a time'}</button>
       <button class="dm-btn edit-btn" ${does('openEditMode', dayId, slot)}>Edit</button>
     </div>
@@ -6573,17 +6573,29 @@ function changeTimeFromDetail(dayId, slot) {
   openMoveTpicker(dayId, slot, entry, act);
 }
 
-function renderEnrichmentHTML(data) {
+// Directions and the place's own pages, each named for where it goes.
+function placeLinksHtml(entry, act) {
+  const eff = getEffective(entry, act);
+  const link = (to, says, look) => (to ? `<a class="dm-btn ${look}" href="${escAttr(BeachSafe.link(to))}" target="_blank" rel="noopener">${escHtml(says)}</a>` : '');
+  return link(directionsUrl(entry, act), 'Directions', 'maps') + link(eff.url, 'Website', 'site') + link(eff.menuUrl, 'Menu', 'site') + link(eff.socialUrl, BeachPlaces.socialName(eff.socialUrl), 'site');
+}
+// The look-up only offers to find what isn't there yet.
+function lookupLabel(eff) { return eff.menuUrl || eff.noMenu ? 'Get hours & drive time' : 'Get menu, hours & drive time'; }
+function renderEnrichmentHTML(data, eff) {
   let html = '<div class="lbl">Trip Details</div><div class="enrich-box">';
   if (data.driveMinutes != null) html += `<div class="enrich-row">~${escHtml(data.driveMinutes)} min drive from condo</div>`;
-  if (BeachSafe.link(data.menuUrl)) html += `<div class="enrich-row"><a href="${escAttr(BeachSafe.link(data.menuUrl))}" target="_blank" rel="noopener">View menu</a></div>`;
-  if (data.hours) html += `<div class="enrich-row">Hours found on site — check the website link above for current hours</div>`;
+  // A menu it found is the Menu button at the top, so it isn't a second link here.
+  const menu = !eff.noMenu && BeachPlaces.menuFound(data.menuUrl);
+  if (menu) html += `<div class="enrich-row">Found a menu. It's the Menu button at the top.</div>`;
+  const hours = BeachPlaces.hoursLines(data.hours);
+  if (hours.length) html += `<div class="enrich-row"><b>Hours on its website:</b>${hours.map(h => `<br>${escHtml(h)}`).join('')}</div>`;
+  else if (data.hours) html += `<div class="enrich-row">Its hours are on its website.</div>`;
   if (data.tips && data.tips.length) {
     data.tips.forEach(tip => {
       html += `<div class="enrich-row enrich-tip"><b>${escHtml(tip.label)}:</b> <span class="enrich-snippet">${escHtml(tip.snippet)}</span></div>`;
     });
   }
-  if (data.driveMinutes == null && !data.menuUrl && !data.hours && (!data.tips || !data.tips.length)) html += `<div class="enrich-row" style="color:var(--muted)">No extra details found for this one.</div>`;
+  if (data.driveMinutes == null && !menu && !data.hours && (!data.tips || !data.tips.length)) html += `<div class="enrich-row" style="color:var(--muted)">No extra details found for this one.</div>`;
   html += '</div>';
   return html;
 }
@@ -6608,7 +6620,11 @@ async function runEnrichment(actId, act, eff) {
   saveBin();
 
   const section = document.getElementById('dmEnrichSection');
-  if (section) section.innerHTML = renderEnrichmentHTML(result);
+  if (!section || detailActId() !== actId) return;   // closed, or another one opened meanwhile
+  section.innerHTML = renderEnrichmentHTML(result, eff);
+  const m = document.getElementById('detailModal'), at = m.dataset.slot;
+  const entry = entryAt(m.dataset.dayId, /^\d+$/.test(at) ? +at : at), links = document.getElementById('dmLinks');
+  if (entry && links) links.innerHTML = placeLinksHtml(entry, act);
 }
 
 function openEditMode(dayId, slot) {
@@ -6652,6 +6668,10 @@ function openEditMode(dayId, slot) {
         <input class="edit-inp" id="editUrl" type="url" placeholder="https://..." value="${linkAttr(eff.url)}">
       </div>
       <div class="edit-field">
+        <label class="edit-lbl" for="editMenu">Menu link</label>
+        <input class="edit-inp" id="editMenu" type="url" placeholder="https://..." maxlength="2000" value="${escAttr(eff.menuUrl)}">
+      </div>
+      <div class="edit-field">
         <label class="edit-lbl" for="editSocial">Instagram or Facebook</label>
         <input class="edit-inp" id="editSocial" placeholder="@name or a link" maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false" value="${linkAttr(eff.socialUrl)}">
       </div>
@@ -6677,7 +6697,13 @@ function saveEdit(dayId, slot) {
   const socialUrl = socialAddress(document.getElementById('editSocial').value);
   if (socialUrl === null) { toast('That Instagram or Facebook link doesn\'t look right. Try @name or paste the whole link.', 'w', 5000); return; }
 
+  const menuUrl = linkAddress(document.getElementById('editMenu').value);
+  if (menuUrl === null) { toast(BAD_MENU, 'w', 5000); return; }
+
   const override = { name, cost, n, url, socialUrl };
+  // Kept with the event only when someone changed it, so an edit to the notes
+  // doesn't hold on to a menu that is corrected later.
+  if (menuUrl !== getEffective(entry, act).menuUrl || (entry.override && entry.override.menuUrl !== undefined)) override.menuUrl = menuUrl;
   // A new length keeps the start time. Growing into another event is refused
   // by name, with nothing changed, rather than writing over it.
   const lenEl = document.getElementById('editLen');
@@ -6734,7 +6760,7 @@ function closeDetailModal() {
 
 function closeModal() {
   document.getElementById('modal').style.display = 'none';
-  ['mName','mCost','mNote','mAddr','mUrl','mSocial'].forEach(id => document.getElementById(id).value = '');
+  ['mName','mCost','mNote','mAddr','mUrl','mMenu','mSocial'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('mDur').value = '2';
   document.getElementById('mClosed').value = '';
 }
@@ -6743,6 +6769,8 @@ function submitCustom() {
   if (!name) { toast('Name is required!', 'e'); return; }
   const addr = document.getElementById('mAddr').value.trim();
   const siteUrl = webAddress(document.getElementById('mUrl').value);
+  const menuUrl = linkAddress(document.getElementById('mMenu').value);
+  if (menuUrl === null) { toast(BAD_MENU, 'w', 5000); return; }
   const socialUrl = socialAddress(document.getElementById('mSocial').value);
   if (socialUrl === null) { toast('That Instagram or Facebook link doesn\'t look right. Try @name or paste the whole link.', 'w', 5000); return; }
   const act = {
@@ -6759,6 +6787,7 @@ function submitCustom() {
   };
   if (addr) act.addr = addr;
   if (siteUrl) act.url = siteUrl;
+  if (menuUrl) act.menuUrl = menuUrl;
   if (socialUrl) act.socialUrl = socialUrl;
   state.customActs.push(act);
   closeModal();

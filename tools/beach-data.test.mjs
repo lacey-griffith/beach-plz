@@ -74,4 +74,11 @@ ops = diff(snap(), r => { r.placed.mon1[4].override = { socialUrl: 'instagram.co
 ok(ops.length === 1 && ops[0].set.override.socialUrl === 'https://instagram.com/bakery', 'one typed on an event is saved as a whole address', ops);
 ops = diff(snap(), r => { r.customActs.push({ id: 'custom-9', name: 'Bakery', dur: 2, n: '', socialUrl: 'https://e.com/' + 'x'.repeat(3000) }); });
 ok(ops[0].set.extra.socialUrl === '' && ops[0].set.name === 'Bakery', 'and one too long to be real does not cost the rest', ops);
+// So is its menu.
+ops = diff(snap(), r => { r.customActs.push({ id: 'custom-9', name: 'Bakery', dur: 2, n: '', menuUrl: 'https://e.com/menu' }); r.placed.mon1[4].override = { menuUrl: 'e.com/lunch' }; r.placed.mon1[5].override = { menuUrl: 'e.com/lunch' }; });
+ok(ops.find(o => o.t === 'idea').set.extra.menuUrl === 'https://e.com/menu' && ops.find(o => o.t === 'stop').set.override.menuUrl === 'https://e.com/lunch', 'a menu is saved with its idea and with an event', ops);
+rec = D.toRecord(snap({ ideas: [idea({ extra: { menuUrl: 'https://e.com/menu' } })], stops: [stop('a', '2027-03-01', 600, 60, { override: { menuUrl: 'javascript:alert(1)' } })] }));
+ok(rec.customActs[0].menuUrl === 'https://e.com/menu' && rec.placed.mon1[4].override.menuUrl === '', 'it comes back, and one that is not a web address does not', [rec.customActs[0].menuUrl, rec.placed.mon1[4].override]);
+ops = diff(snap(), r => { r.customActs.push({ id: 'custom-9', name: 'Bakery', dur: 2, n: '', menuUrl: 'https://e.com/' + 'x'.repeat(3000) }); });
+ok(ops[0].set.extra.menuUrl === '' && ops[0].set.name === 'Bakery', 'a menu link too long to be real does not cost the rest', ops);
 console.log(`${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);
