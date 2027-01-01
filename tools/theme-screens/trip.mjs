@@ -64,7 +64,7 @@ export const SCREENS = {
   stay: click('.fold-stay'), safety: "document.querySelector('.info-banners').classList.remove('no-safety');" + click('.fold-safety'),
   add: 'openSheet()', people: click('.filter-toggle-btn'), menu: click('.cc-menu-btn,.pa-menu-btn') + "document.querySelectorAll('.jelly').forEach(j=>j.style.opacity=1)",
   details: `(()=>{${entry('b')}openDetailModal('${FULL}',+s,e,getAct('b'))})()`,
-  extras: `(()=>{${entry('c')}openDetailModal('${FULL}',+s,e,getAct('c'));document.querySelector('#detailModal .sea-glass-modal').insertAdjacentHTML('beforeend','<div class="dm-closed-note">Closed that day</div><div class="enrich-box">'+renderEnrichmentHTML({driveMinutes:12,menuUrl:'https://example.com',hours:'9 to 5',tips:[{text:'Go early',url:'https://example.com'}]})+'</div>')})()`,
+  extras: `(()=>{${entry('c')}openDetailModal('${FULL}',+s,e,getAct('c'));document.querySelector('#detailModal .sea-glass-modal').insertAdjacentHTML('beforeend','<div class="dm-closed-note">Closed that day</div><div class="enrich-box">'+renderEnrichmentHTML({driveMinutes:12,menuUrl:'https://example.com',hours:'9 to 5',tips:[{text:'Go early',url:'https://example.com'}]},{})+'</div>')})()`,
   edit: `(()=>{${entry('b')}openDetailModal('${FULL}',+s,e,getAct('b'));openEditMode('${FULL}',+s)})()`, move: `(()=>{${entry('b')}openMoveTpicker('${FULL}',+s,e,getAct('b'))})()`,
   newidea: 'openModal()', trips: 'showTripsHome()', newtrip: 'showTripsHome();openNewTripForm()', settings: "openTripSettings();document.querySelectorAll('.ts-device').forEach(d=>d.open=true)",
   newperson: "openAcctModal('x')", paste: 'openPasteList()', listitem: "openChecklistActionSheet('k1')", signin: "renderLoginGate();document.getElementById('loginGate').style.display='flex'",
