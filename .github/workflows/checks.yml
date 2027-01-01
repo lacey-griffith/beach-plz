@@ -43,6 +43,8 @@ jobs:
       # better order.
       - run: node tools/dayroute.test.mjs
       - run: node tools/hours.test.mjs
+      # What to know before going to a place.
+      - run: node tools/know.test.mjs
 
   pages:
     name: Page assets

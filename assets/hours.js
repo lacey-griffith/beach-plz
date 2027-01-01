@@ -7,8 +7,8 @@
 // Closed days set on the idea itself always count. Anything else is "not
 // known", and the app says that instead of guessing.
 //
-// The list is public businesses only, read on Dec 31, 2026 from each place's own
-// website. `about` marks one that is less certain: no hours on its own site but
+// The list is public businesses only, read on Dec 31, 2026 and Jan 1, 2027 from each
+// place's own website. `about` marks one that is less certain: no hours on its own site but
 // two listings that agree, or two of its own pages that differ, in which case the
 // hours here are the ones both allow. Times are 24-hour. A day that is left out
 // is not known. `on` is what a place has posted for one date.
@@ -21,6 +21,8 @@
   const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
   const DAY = 24 * 60;
 
+  const KEAAU = 'Mon 07:00-19:30; Tue-Wed 07:00-13:00; Thu-Sun 07:00-19:30';
+
   // [names, hours, { at: street when the name alone is not enough, about, on }]
   const KNOWN = [
     // Oahu
@@ -31,7 +33,7 @@
     [['Waikiki Brewing Company'], 'Mon-Thu 10:30-23:00; Fri 10:30-24:00; Sat 09:00-24:00; Sun 10:30-23:00', { at: '1945 kalakaua ave' }],
     [['Liliha Bakery', 'Liliha Bakery, Waikiki'], 'Mon-Sun 07:00-22:00', { at: '2330 kalakaua ave' }],
     [['Skull-Face Books & Vinyl'], 'Mon closed; Tue-Thu 11:00-18:00; Fri-Sat 11:00-22:00; Sun closed', { about: true }],
-    [['Plantoem Cafe', 'Plantoem'], 'Mon-Thu 10:00-17:00; Fri-Sat 10:00-19:00; Sun 10:00-17:00', { about: true }],
+    [['Plantoem Cafe', 'Plantoem'], 'Mon-Fri 10:00-17:00; Sat 10:00-18:00; Sun 10:00-17:00', { about: true }],
     [['Hawaii Cat Cafe'], 'Mon-Fri 10:00-19:00; Sat 10:00-20:00; Sun 10:00-17:00', { at: '415 kapahulu ave' }],
     [['Restaurant 604'], 'Mon-Thu 10:30-22:00; Fri 10:30-23:00; Sat 07:00-23:00; Sun 07:00-22:00', { about: true }],
     [['Matsumoto Shave Ice'], 'Mon-Sun 10:00-18:00', { on: { '2027-01-01': 'closed' } }],
@@ -45,9 +47,14 @@
     [['Pearl Harbor', 'Pearl Harbor (USS Arizona Memorial)', 'USS Arizona Memorial', 'Pearl Harbor National Memorial'], 'Mon-Sun 07:00-17:00', { on: { '2027-01-01': 'closed' } }],
     // Big Island
     [['Big Island Coffee Roasters'], 'Mon-Sun 06:30-17:00', { at: '76 kalanianaole st', about: true }],
-    [['Perfect Harmony Boutique & Tea Room', 'Perfect Harmony'], 'Mon-Sat 10:00-17:30; Sun closed'],
+    [['Perfect Harmony Boutique & Tea Room', 'Perfect Harmony'], 'Mon-Sat 10:30-17:30; Sun closed', { about: true }],
     [['Hilo Coffee Corner'], 'Mon-Wed 06:00-16:00; Thu-Fri 07:00-12:00; Sat-Sun 09:00-14:00', { about: true }],
     [['Hilo Farmers Market', "Hilo Farmer's Market"], 'Mon-Sun 07:00-15:00', { about: true }],
+    [['Rainbow Falls', 'Rainbow Falls, Hilo'], 'Mon-Sun 07:00-17:30'],
+    [['Puʻuloa Petroglyphs', 'Puʻu Loa Petroglyphs'], 'Mon-Sun 00:00-24:00', { always: true }],   // inside the national park
+    [['Countryside Cafe Keaʻau', 'Countryside Cafe - Keaʻau'], KEAAU],
+    [['Countryside Cafe'], KEAAU, { at: '16-586 old volcano rd' }],   // not the one in Waiʻanae
+    [['Wild Crafted Hawaii', 'Wild Crafted'], 'Wed 07:00-13:30; Sat 07:00-13:30', { about: true }],   // its stall at Hilo Farmers Market
     [["Ken's House of Pancakes"], 'Mon-Sun 06:00-21:00'],
     [['The Booch Bar'], 'Mon-Thu 08:00-21:00; Fri-Sat 08:00-22:00; Sun 08:00-20:00'],
     [['Basically Books'], 'Mon-Sat 10:00-17:00; Sun closed'],
@@ -66,7 +73,8 @@
   // Beaches, lookouts and the like with nothing to open. They get no hours, and
   // nobody is told to check them. One with a gate that shuts is not here.
   const OUTDOORS = new Set(['Lanikai Beach', 'Lanikai', 'Kailua Beach', 'Kailua Beach Park', 'Waimea Bay', 'Waimea Bay Beach Park', 'Sunset Beach', "Shark's Cove", 'Makapuʻu Beach', 'Makapuʻu Beach Park',
-    'Makapuʻu Lookout', 'Halona Blowhole', 'Halona Blowhole Lookout', 'Diamond Head tide pools', 'Diamond Head Beach Park', 'Electric Beach', 'Lāʻie Point', 'Haleiwa', 'Haleiwa Town', 'Liliʻuokalani Gardens'].map(P.plain));
+    'Makapuʻu Lookout', 'Halona Blowhole', 'Halona Blowhole Lookout', 'Diamond Head tide pools', 'Diamond Head Beach Park', 'Electric Beach', 'Lāʻie Point', 'Haleiwa', 'Haleiwa Town', 'Liliʻuokalani Gardens',
+    'Punaluʻu Black Sand Beach', 'Punaluʻu Black Sand Beach Park', 'Punaluʻu Beach', 'Punaluʻu Beach Park'].map(P.plain));
 
   // ── Reading hours ────────────────────────────────────────────────────────
   // A week is seven lists of [opens, closes] in minutes, Monday first: [] is
@@ -178,7 +186,23 @@
     return h.holiday ? `Usually ${t}` : h.about ? `About ${t}` : `Open ${t}`;
   }
 
-  const api = { on, words, say, week, fromSite, typedOk, clock, holiday, WEEK };
+  // The date and the minute where the trip is. Hawaii keeps one clock all year,
+  // and somebody following along from home should read the same answer.
+  function nowAt(trip, date) {
+    const n = date || new Date(), t = P.inHawaii(trip) ? new Date(n.getTime() - 600 * 60000) : new Date(n.getTime() - n.getTimezoneOffset() * 60000);
+    return { iso: t.toISOString().slice(0, 10), min: t.getUTCHours() * 60 + t.getUTCMinutes() };
+  }
+  // Open or closed at this minute of the day `h` is for: { open, says }, or null
+  // when its hours that day are not known.
+  function status(h, min) {
+    if (!h || !h.open) return null;
+    const now = h.open.find(([a, b]) => min >= a && min < b), next = h.open.find(([a]) => a > min);
+    if (now) return { open: true, says: now[1] - now[0] >= DAY ? 'Open now' : `Open now, until ${say(now[1])}` };
+    if (next) return { open: false, says: `Closed now, opens at ${say(next[0])}` };
+    return { open: false, says: h.open.length ? 'Closed for the day' : 'Closed today' };
+  }
+
+  const api = { on, words, status, nowAt, say, week, fromSite, typedOk, clock, holiday, WEEK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BeachHours = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
