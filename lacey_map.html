@@ -2,12 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- What this page may run and talk to. A new service has to be added here: see assets/safe.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-beach'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://api.qrserver.com; connect-src 'self' https://beach-plz-proxy.lacey-griffith04.workers.dev https://qlfewdeokwzotqiqozud.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://overpass.private.coffee https://api.open-meteo.com https://geocoding-api.open-meteo.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Lacey's Map · beach-plz 🌊</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link rel="stylesheet" href="assets/vendor/leaflet-1.9.4.css">
+<script src="assets/safe.js"></script>
+<script src="assets/vendor/leaflet-1.9.4.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -154,11 +157,11 @@ body{display:flex;flex-direction:column;min-height:100vh;
 <div class="section">
   <div class="section-title">Condo info</div>
   <div class="condo-card">
-    <button class="condo-edit-btn" onclick="openCondoEdit()">✏️ Edit</button>
+    <button class="condo-edit-btn" data-tap="openCondoEdit">✏️ Edit</button>
     <div class="condo-rows" id="condoRows">
       <div class="condo-empty">Tap Edit to add condo details — address, door code, WiFi...</div>
     </div>
-    <button class="condo-share-btn" onclick="openShare()">
+    <button class="condo-share-btn" data-tap="openShare">
       🔗 Share trip info with family
     </button>
   </div>
@@ -170,7 +173,7 @@ body{display:flex;flex-direction:column;min-height:100vh;
   <div class="map-wrap">
     <div id="map"></div>
   </div>
-  <button class="oldworld-btn" onclick="openOldWorld()" title="Old-world explorer map">🗺️</button>
+  <button class="oldworld-btn" data-tap="openOldWorld" title="Old-world explorer map">🗺️</button>
 </div>
 
 <!-- QUICK LINKS -->
@@ -191,32 +194,32 @@ body{display:flex;flex-direction:column;min-height:100vh;
 </div>
 
 <!-- SHARE MODAL -->
-<div id="shareModal" class="modal-ov" style="display:none" onclick="if(event.target===this)closeShare()">
+<div id="shareModal" class="modal-ov" style="display:none" data-tap-self="closeShare">
   <div class="share-sheet">
     <div class="share-title">Share trip info 🌊</div>
     <div class="share-sub">Husbands, teens, the whole crew — read-only, no login needed</div>
     <div class="share-url" id="shareUrl">Loading...</div>
     <div class="share-btns">
-      <button class="share-btn copy" onclick="copyShareUrl()">📋 Copy link</button>
-      <button class="share-btn native" onclick="nativeShare()">📤 Share...</button>
+      <button class="share-btn copy" data-tap="copyShareUrl">📋 Copy link</button>
+      <button class="share-btn native" data-tap="nativeShare">📤 Share...</button>
     </div>
     <div class="qr-wrap">
       <img id="qrImg" src="" width="180" height="180" alt="QR Code">
       <div class="qr-lbl">Scan to open on any phone</div>
     </div>
-    <button class="close-btn" onclick="closeShare()">Done</button>
+    <button class="close-btn" data-tap="closeShare">Done</button>
   </div>
 </div>
 
 <!-- CONDO EDIT MODAL -->
-<div id="condoEditModal" class="modal-ov" style="display:none" onclick="if(event.target===this)closeCondoEdit()">
+<div id="condoEditModal" class="modal-ov" style="display:none" data-tap-self="closeCondoEdit">
   <div class="edit-sheet">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
       <div>
         <div style="font-family:'Playfair Display',serif;font-size:18px;color:var(--lacey-d)">Condo Details</div>
         <div style="font-size:10px;color:var(--muted);font-weight:700;margin-top:2px">Saved & synced with Nicole</div>
       </div>
-      <div onclick="closeCondoEdit()" style="cursor:pointer;font-size:18px;color:var(--muted)">✕</div>
+      <div data-tap="closeCondoEdit" style="cursor:pointer;font-size:18px;color:var(--muted)">✕</div>
     </div>
     <div class="edit-field"><label class="edit-lbl">📍 Address</label><input class="edit-inp" id="ci_address" placeholder="123 Beach Blvd, Port Aransas, TX 78373"></div>
     <div class="edit-field"><label class="edit-lbl">🔐 Door code</label><input class="edit-inp" id="ci_doorCode" placeholder="e.g. 4821#"></div>
@@ -227,16 +230,16 @@ body{display:flex;flex-direction:column;min-height:100vh;
       <div class="edit-field" style="flex:1"><label class="edit-lbl">🕙 Checkout</label><input class="edit-inp" id="ci_checkOut" placeholder="e.g. 11:00 AM Jul 26"></div>
     </div>
     <div class="edit-field"><label class="edit-lbl">📝 Notes for guests</label><textarea class="edit-inp" id="ci_notes" rows="3" placeholder="Parking pass in glove box, pool code is 1234..."></textarea></div>
-    <button class="save-btn" onclick="saveCondo()">💾 Save & share</button>
+    <button class="save-btn" data-tap="saveCondo">💾 Save & share</button>
   </div>
 </div>
 
 <!-- OLD WORLD MAP MODAL -->
-<div id="owOverlay" class="ow-overlay" style="display:none" onclick="if(event.target===this)closeOldWorld()">
+<div id="owOverlay" class="ow-overlay" style="display:none" data-tap-self="closeOldWorld">
   <div class="ow-modal">
     <div class="ow-paper">
       <div class="ow-border"></div>
-      <div class="ow-close" onclick="closeOldWorld()">✕</div>
+      <div class="ow-close" data-tap="closeOldWorld">✕</div>
       <div class="ow-header">
         <h2>Port Aransas, TX</h2>
         <p>The Expedition · July 2026</p>
@@ -263,12 +266,14 @@ body{display:flex;flex-direction:column;min-height:100vh;
   </div>
 </div>
 
-<script>
+<script nonce="beach">
 const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 const DATA_PATH = 'port-a-2026.json';
 const PERSON  = 'lacey';
 const TRIP_NAME = 'Port Aransas 2026';
 const GUEST_BASE = window.location.origin + window.location.pathname.replace(/lacey_map\.html$/, '') + 'guest.html';
+
+BeachTap.allow('closeCondoEdit', 'closeOldWorld', 'closeShare', 'copyShareUrl', 'nativeShare', 'openCondoEdit', 'openOldWorld', 'openShare', 'saveCondo');
 
 let condoInfo = { address:'', doorCode:'', wifi:'', wifiPw:'', checkIn:'', checkOut:'', notes:'' };
 
@@ -319,7 +324,7 @@ function renderCondo() {
   el.innerHTML = rows.map(r => `
     <div class="condo-row">
       <div class="condo-icon">${r.icon}</div>
-      <div class="condo-body"><div class="condo-lbl">${r.lbl}</div><div class="condo-val">${r.val}</div></div>
+      <div class="condo-body"><div class="condo-lbl">${r.lbl}</div><div class="condo-val">${escHtml(r.val)}</div></div>
     </div>`).join('');
 }
 

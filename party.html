@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- What this page may run and talk to. A new service has to be added here: see assets/safe.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-beach'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://beach-plz-proxy.lacey-griffith04.workers.dev https://qlfewdeokwzotqiqozud.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://overpass.private.coffee https://api.open-meteo.com https://geocoding-api.open-meteo.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Party Planner 🎉</title>
@@ -170,7 +172,8 @@ button { font-family: inherit; cursor: pointer; }
 <body>
 <div class="page" id="app"></div>
 
-<script>
+<script src="assets/safe.js"></script>
+<script nonce="beach">
 /* ───────── constants ───────── */
 const PROXY = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 const LS_ACTIVE = 'party_active';
@@ -188,7 +191,7 @@ const fmtMin = total => { total = ((total % 1440) + 1440) % 1440; let h = Math.f
   const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${pad(m)} ${ap}`; };
 const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const ord = n => { const v = n % 100; return n + (['th','st','nd','rd'][(v - 20) % 10] || ['th','st','nd','rd'][v] || 'th'); };
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = BeachSafe.esc;
 
 const has = (a, k, v) => Array.isArray(a[k]) && a[k].includes(v);
 const isY2K = c => /y2k|2000|00s|millennium/i.test(c.theme || '');
@@ -615,7 +618,7 @@ function mainHtml() {
   const v = view(), c = S.cfg;
   const total = v.list.length, done = v.list.filter(t => t.done).length;
   const pct = total ? Math.round(done / total * 100) : 0;
-  const title = c.age ? `${esc(c.name)} turns ${c.age}` : `${esc(c.name)}'s party`;
+  const title = c.age ? `${esc(c.name)} turns ${esc(c.age)}` : `${esc(c.name)}'s party`;
   const startMin = toMin(c.time);
   let countTxt;
   if (v.left > 1) countTxt = `${v.left} <small>days to go</small>`;
@@ -641,7 +644,7 @@ function mainHtml() {
   </div>
   <div class="card hero">
     <div class="who">${title}</div>
-    <div class="when">${fmtDate(c.date)} · ${fmtMin(startMin)} · ${c.type === 'kids' ? '🎈 Kids party' : '🥂 Adult party'} · ${c.guests} guests</div>
+    <div class="when">${fmtDate(c.date)} · ${fmtMin(startMin)} · ${c.type === 'kids' ? '🎈 Kids party' : '🥂 Adult party'} · ${esc(c.guests)} guests</div>
     ${themed(c) ? `<div class="when">✨ Theme: ${esc(c.theme)}</div>` : ''}
     <div class="count">${countTxt}</div>
     <div class="bar"><i style="width:${pct}%"></i></div>
@@ -663,18 +666,18 @@ function taskHtml(t, v, overdue) {
   const canSnooze = !t.done && t.due < S.cfg.date;
   return `
   <div class="task ${t.done ? 'done' : ''}">
-    <button class="chk" data-a="toggle" data-id="${t.id}" aria-label="Mark done">✓</button>
-    <div class="tmain" data-a="exp" data-id="${t.id}">
-      <div class="ttl">${t.cat} ${esc(t.title)}${t.must && !t.done ? '<span class="must">must-do</span>' : ''}</div>
+    <button class="chk" data-a="toggle" data-id="${esc(t.id)}" aria-label="Mark done">✓</button>
+    <div class="tmain" data-a="exp" data-id="${esc(t.id)}">
+      <div class="ttl">${esc(t.cat)} ${esc(t.title)}${t.must && !t.done ? '<span class="must">must-do</span>' : ''}</div>
       ${overdue ? `<div class="late">Was due ${fmtDate(t.due)}</div>` : ''}
     </div>
-    <button class="chev" data-a="exp" data-id="${t.id}" aria-label="Details">${open ? '▲' : '▼'}</button>
+    <button class="chev" data-a="exp" data-id="${esc(t.id)}" aria-label="Details">${open ? '▲' : '▼'}</button>
     ${open ? `<div class="tip">
       ${t.tip && t.tip.length ? `<ul>${t.tip.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<ul><li>Your own task. Do it, check it off.</li></ul>'}
       <div class="tact">
         ${t.inv ? '<button class="sbtn pri" data-a="copyInvite">📋 Copy invite text</button>' : ''}
-        ${canSnooze ? `<button class="sbtn" data-a="snooze" data-id="${t.id}">Do it tomorrow</button>` : ''}
-        <button class="sbtn del" data-a="del" data-id="${t.id}">Remove</button>
+        ${canSnooze ? `<button class="sbtn" data-a="snooze" data-id="${esc(t.id)}">Do it tomorrow</button>` : ''}
+        <button class="sbtn del" data-a="del" data-id="${esc(t.id)}">Remove</button>
       </div>
     </div>` : ''}
   </div>`;
@@ -686,8 +689,8 @@ function groupHtml(key, title, sub, tasks, v, opts) {
   const isOpen = ui.open[key] !== undefined ? ui.open[key] : defOpen;
   return `
   <div class="group ${isOpen ? 'open' : ''} ${opts.over ? 'over' : ''}">
-    <button class="ghdr" data-a="grp" data-k="${key}" data-def="${defOpen ? 1 : 0}">
-      <div><div class="gt">${title}</div><div class="gs">${sub}</div></div>
+    <button class="ghdr" data-a="grp" data-k="${esc(key)}" data-def="${defOpen ? 1 : 0}">
+      <div><div class="gt">${esc(title)}</div><div class="gs">${esc(sub)}</div></div>
       <span class="gc">${doneCt}/${tasks.length}</span><span class="arrow">▼</span>
     </button>
     <div class="gbody">${tasks.map(t => taskHtml(t, v, opts.over)).join('')}</div>
@@ -721,7 +724,7 @@ function dayHtml(v) {
     return `<div class="tl ${cls}">
       <div class="tm">${fmtMin(start + it[0])}</div>
       <div class="tx">${esc(it[1])}${it[2] ? `<small>${esc(it[2])}</small>` : ''}</div>
-      <button class="chk" data-a="dayToggle" data-k="${key}" aria-label="Mark done">✓</button>
+      <button class="chk" data-a="dayToggle" data-k="${esc(key)}" aria-label="Mark done">✓</button>
     </div>`;
   }).join('');
 
@@ -747,8 +750,8 @@ function dayHtml(v) {
     ${rows}
   </div>
   <div class="card">
-    <div class="h2">Party math <small>for ${G} guests</small></div>
-    <div class="math">${cells.map(x => `<div class="mcell"><b>${x[0]}</b><span>${x[1]}</span><em>${x[2]}</em></div>`).join('')}</div>
+    <div class="h2">Party math <small>for ${esc(G)} guests</small></div>
+    <div class="math">${cells.map(x => `<div class="mcell"><b>${esc(x[0])}</b><span>${esc(x[1])}</span><em>${esc(x[2])}</em></div>`).join('')}</div>
   </div>`;
 }
 

@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- What this page may run and talk to. A new service has to be added here: see assets/safe.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-beach'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://beach-plz-proxy.lacey-griffith04.workers.dev https://qlfewdeokwzotqiqozud.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://overpass.private.coffee https://api.open-meteo.com https://geocoding-api.open-meteo.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>beach-plz · storage check</title>
@@ -26,6 +28,7 @@
   Nothing here is sent anywhere. The report is text on the page, and it leaves
   out the member tokens.
 -->
+<script src="assets/safe.js"></script>
 <script src="assets/tripkeys.js"></script>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -100,7 +103,7 @@ pre {
   <a class="btn ghost" href="index.html">← Back to the planner</a>
 </main>
 
-<script>
+<script nonce="beach">
 (async function () {
   'use strict';
 
@@ -274,7 +277,7 @@ pre {
             '<b>Run it here before?</b> Then this is the answer: the browser kept <b>nothing</b> from last time — storage, cookie and database all gone.'];
   } else if (names.length > 1) {
     cls = 'warn'; title = '⚠️ The marks disagree';
-    body = ['Storage, cookie and database remember different names (' + names.join(' / ') + '). One of them was wiped and re-made on its own.'];
+    body = ['Storage, cookie and database remember different names (' + escHtml(names.join(' / ')) + '). One of them was wiped and re-made on its own.'];
   } else if (lost.length) {
     cls = 'warn'; title = '⚠️ Part of this browser\'s memory was wiped';
     body = ['Lost: <b>' + lost.join(', ') + '</b>. Kept: <b>' + survivors.join(', ') + '</b>.',
@@ -286,13 +289,13 @@ pre {
     body = ['This browser remembered everything, but a larger write failed (' + probeBig + '). New saves can fail silently.'];
   } else if (!who) {
     cls = 'warn'; title = '⚠️ Storage is fine — but no sign-in is saved for this trip';
-    body = ['The browser kept everything since ' + fmt(jar.born) + '. The trip open right now is <b>' + tripLabel(activeTrip) + '</b>, and nobody is signed in on it.',
+    body = ['The browser kept everything since ' + fmt(jar.born) + '. The trip open right now is <b>' + escHtml(tripLabel(activeTrip)) + '</b>, and nobody is signed in on it.',
             signedInElsewhere.length
-              ? 'You <b>are</b> signed in on: ' + signedInElsewhere.map(tripLabel).join(', ') + '. So the planner opened a different trip than the one you signed in on.'
+              ? 'You <b>are</b> signed in on: ' + escHtml(signedInElsewhere.map(tripLabel).join(', ')) + '. So the planner opened a different trip than the one you signed in on.'
               : 'No other trip here has a sign-in either.'];
   } else {
     cls = 'ok'; title = '✅ This browser is remembering';
-    body = ['Signed in as <b>' + who + '</b> on <b>' + tripLabel(activeTrip) + '</b>. Everything from ' + fmt(jar.born) + ' is still here.',
+    body = ['Signed in as <b>' + escHtml(who) + '</b> on <b>' + escHtml(tripLabel(activeTrip)) + '</b>. Everything from ' + fmt(jar.born) + ' is still here.',
             'If the sign-in card showed just before this, copy the report — the visit log in it says which trip asked.'];
   }
   $('verdict').className = 'card verdict ' + cls;

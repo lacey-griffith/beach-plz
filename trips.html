@@ -2,12 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- What this page may run and talk to. A new service has to be added here: see assets/safe.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-beach'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://beach-plz-proxy.lacey-griffith04.workers.dev https://qlfewdeokwzotqiqozud.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://overpass.private.coffee https://api.open-meteo.com https://geocoding-api.open-meteo.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>My trips · Beach Please</title>
 <link rel="stylesheet" href="assets/accounts.css">
-<script>window.BEACH_OPEN_PAGE = true;</script>
+<script src="assets/safe.js"></script>
+<script nonce="beach">window.BEACH_OPEN_PAGE = true;</script>
 <script src="assets/merge3.js"></script>
 <script src="assets/tripkeys.js"></script>
 <script src="assets/accounts-config.js"></script>
@@ -22,7 +25,7 @@
   <div class="card" id="newCard" style="margin-top:18px" hidden></div>
   <div class="card" id="admin" style="margin-top:18px" hidden></div>
 </main>
-<script>
+<script nonce="beach">
 'use strict';
 // Every trip you can open, past and coming up; and, for whoever runs a trip,
 // the people on it and their links.

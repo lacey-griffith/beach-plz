@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- What this page may run and talk to. A new service has to be added here: see assets/safe.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-beach'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://beach-plz-proxy.lacey-griffith04.workers.dev https://qlfewdeokwzotqiqozud.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://overpass.private.coffee https://api.open-meteo.com https://geocoding-api.open-meteo.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Join a trip · beach-plz 🌊</title>
@@ -125,12 +127,15 @@ h1{font-family:'Playfair Display',serif;font-size:32px;color:var(--ocean-d);marg
   </svg>
 </div>
 
+<script src="assets/safe.js"></script>
 <script src="assets/merge3.js"></script>
+<script src="assets/pending.js"></script>
 <script src="assets/tripkeys.js"></script>
 <script src="assets/accounts-config.js"></script>
 <script src="assets/beach-data.js"></script>
 <script src="assets/beach-accounts.js"></script>
-<script>
+<script src="assets/saves.js"></script>
+<script nonce="beach">
 // If this phone uses accounts and the files above didn't all arrive, hold every
 // change here rather than send it to the old storage. See assets/beach-accounts.js.
 (function (w) {
@@ -146,7 +151,7 @@ h1{font-family:'Playfair Display',serif;font-size:32px;color:var(--ocean-d);marg
   });
 })(window);
 </script>
-<script>
+<script nonce="beach">
 // Redeeming an invite link happens on its own page rather than inside the
 // planner. The planner reads its trip list synchronously at boot, and a
 // redeemer has no entry in that list yet — so doing this inline would mean
@@ -167,11 +172,6 @@ const INVITE = params.get('invite') || '';
 const DEST = params.get('back') === 'lists' ? 'lists.html' : 'index.html';
 
 const $ = (id) => document.getElementById(id);
-function escHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 function shade(hex, percent) {
   let h = (hex || '#6E949E').replace('#', '');
   if (h.length === 3) h = h.split('').map(c => c + c).join('');
@@ -242,18 +242,20 @@ async function readRecord() {
 // Read, change one seat, write back with the sha that was read, so a claim
 // cannot drop anyone else's work. A 409 means someone saved in between.
 async function writeRecord(mutate) {
+  BeachSaves.mind(TRIP, recordUrl(), (x) => Object.assign({}, x));
   for (let attempt = 0; attempt < 4; attempt++) {
     const got = await readRecord();
     if (!got) return { ok: false, status: 0 };
     const rec = got.record || {};
+    const signed = BeachSaves.begin(TRIP, rec);
     const outcome = mutate(rec);
     if (outcome && outcome.stop) return outcome;
     const put = await fetch(recordUrl(), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.assign({}, rec, got.sha ? { _sha: got.sha } : {})),
+      body: JSON.stringify(Object.assign({}, signed.stamp(rec), got.sha ? { _sha: got.sha } : {})),
     });
-    if (put.ok) return Object.assign({ ok: true }, outcome || {});
+    if (put.ok) { signed.sent(rec); return Object.assign({ ok: true }, outcome || {}); }
     if (put.status !== 409) return { ok: false, status: put.status };
   }
   return { ok: false, status: 409 };

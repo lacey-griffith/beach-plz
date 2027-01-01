@@ -29,11 +29,13 @@
   const A = window.BeachAccounts = { active, ok: true };
   put(SEEN, active ? '1' : null);
   const trying = active && !cfg.on, UNSENT = /^bp_unsent:/;
+  // The copies kept for when there is no signal (assets/kept.js), for one trip or all of them.
+  const dropKept = slug => { try { Object.keys(localStorage).filter(k => /^bp_kept(_at)?:/.test(k) && (!slug || k.includes(`:${slug}.json`) || k.includes(`:${slug}--private-`))).forEach(k => localStorage.removeItem(k)); } catch (e) { /* nothing kept */ } };
   const unsentKeys = () => { try { return Object.keys(localStorage).filter(k => UNSENT.test(k)); } catch (e) { return []; } };
   if (!active) {
     // Trying it swaps this phone's trip list for the account's. Put it back.
     const old = json(OLD_MANIFEST);
-    if (old) { unsentKeys().forEach(k => put(k, null)); Object.keys(old.unsent || {}).forEach(k => put(k, old.unsent[k])); put(AUTH_KEY, null); put(MANIFEST, old.trips); put(ACTIVE, old.active); put(OLD_MANIFEST, null); put(TRIPS_KEY, null); }
+    if (old) { dropKept(); unsentKeys().forEach(k => put(k, null)); Object.keys(old.unsent || {}).forEach(k => put(k, old.unsent[k])); put(AUTH_KEY, null); put(MANIFEST, old.trips); put(ACTIVE, old.active); put(OLD_MANIFEST, null); put(TRIPS_KEY, null); }
     return;
   }
 
@@ -121,6 +123,7 @@
   function lay(trips) {
     if (!json(OLD_MANIFEST) && get(MANIFEST)) {
       const unsent = {};
+      dropKept();
       // Only trying it out: what is still waiting for the old server stays with it.
       if (trying) unsentKeys().forEach(k => { unsent[k] = get(k); put(k, null); });
       put(OLD_MANIFEST, JSON.stringify({ trips: get(MANIFEST), active: get(ACTIVE), unsent }));
@@ -149,7 +152,7 @@
     put(TRIPS_KEY, JSON.stringify(t));
     // A trip they were taken off leaves nothing behind on the phone.
     if (gone.length) put(MANIFEST, JSON.stringify((json(MANIFEST) || []).filter(m => !gone.some(g => `${g.slug}.json` === m.dataPath))));
-    gone.forEach(g => { try { Object.keys(localStorage).filter(k => k.startsWith('bp_unsent:') && (k.includes(`${g.slug}.json`) || k.includes(`${g.slug}--private-`))).forEach(k => localStorage.removeItem(k)); } catch (e) { /* nothing kept */ } });
+    gone.forEach(g => { dropKept(g.slug); try { Object.keys(localStorage).filter(k => k.startsWith('bp_unsent:') && (k.includes(`${g.slug}.json`) || k.includes(`${g.slug}--private-`))).forEach(k => localStorage.removeItem(k)); } catch (e) { /* nothing kept */ } });
     return t;
   };
   A.openAfter = slug => put(OPEN_KEY, slug);
@@ -167,6 +170,7 @@
     // had before accounts are not the account's, and stay put by.
     [AUTH_KEY, TRIPS_KEY, MANIFEST, ACTIVE].forEach(k => put(k, null));
     if (!keep) unsentKeys().forEach(k => put(k, null));
+    dropKept();
   };
   A.unsent = () => unsentKeys().length > 0;
 
@@ -341,7 +345,7 @@
     document.documentElement.classList.toggle('bp-crew', r === 'crew' || r === 'read_only');
   }
   const css = document.createElement('style');
-  css.textContent = '.bp-crew [onclick="openTripSettings()"]{display:none!important}.bp-look .st-chip:has([id$="_doorCode"]),.bp-look .st-chip:has([id$="_wifi"]),.bp-look .st-chip:has([id$="_wifiPw"]),.bp-look [data-drop-stay],.bp-look [data-add-link],.bp-look .jelly-add-all,.bp-look .ac-star,.bp-look .tmap-star,.bp-look .bar-add,.bp-look .cv-add,.bp-look .ac-add,.bp-look .ac-del,.bp-look #fab,.bp-look .cc-add,.bp-look .tw-add,.bp-look .dinner-add,.bp-look #condoAddStay{display:none!important}.bp-look .cb-stay textarea{pointer-events:none}.bp-look .bar{grid-template-columns:repeat(3,1fr)}';
+  css.textContent = '.bp-crew [data-tap="openTripSettings"]{display:none!important}.bp-look .st-chip:has([id$="_doorCode"]),.bp-look .st-chip:has([id$="_wifi"]),.bp-look .st-chip:has([id$="_wifiPw"]),.bp-look [data-drop-stay],.bp-look [data-add-link],.bp-look .jelly-add-all,.bp-look .ac-star,.bp-look .tmap-star,.bp-look .bar-add,.bp-look .cv-add,.bp-look .ac-add,.bp-look .ac-del,.bp-look #fab,.bp-look .cc-add,.bp-look .tw-add,.bp-look .dinner-add,.bp-look #condoAddStay{display:none!important}.bp-look .cb-stay textarea{pointer-events:none}.bp-look .bar{grid-template-columns:repeat(3,1fr)}';
   document.head.appendChild(css);
   dress();
   document.addEventListener('DOMContentLoaded', () => {
