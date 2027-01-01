@@ -121,6 +121,10 @@ check('street reads the first line only', () => assert.equal(street('91-1780 Mid
 check('one area per island, biggest first', () => {
   const pins = [['Volcano', 19.43, -155.26], ['Waimea', 21.64, -158.06], ['Makapuu', 21.31, -157.66], ['Kapolei', 21.33, -158.06]].map(([name, lat, lng]) => ({ name, lat, lng }));
   assert.deepEqual(areas(pins).map(a => `${a.name} ${a.pins.length}`), ['Oahu 3', 'Big Island 1']);
+  // Hilo to the black sand beach is 65 km or so, on one island: one area.
+  const big = [['Market', 19.7231, -155.0846], ['Falls', 19.7195, -155.1096], ['Beach', 19.1363, -155.5047]].map(([name, lat, lng]) => ({ name, lat, lng }));
+  assert.ok(metres(big[0], big[2]) > 60000);
+  assert.deepEqual(areas([...big, pins[1]]).map(a => `${a.name} ${a.pins.length}`), ['Big Island 3', 'Oahu 1']);
   assert.deepEqual(areas([]), []);
 });
 
