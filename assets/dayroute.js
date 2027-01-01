@@ -61,6 +61,8 @@
   //          A stop with a time needs none: it keeps its time.
   //   open   when the place is open that day, [[from, to], ...] in minutes: [] is
   //          closed all day, null is not known
+  //   unsure it has opening hours, but what they are that day isn't known, or the
+  //          day is a holiday: never moved, as nobody can say it would be open
   // flights: { at, landsAt (minutes in the day), from, to, done }. One that is done
   //          still cuts the day in two, but nobody drives from or to its airport.
   // homes:   where the family is staying, when it is marked
@@ -70,6 +72,7 @@
   // its own, so there is never a line over the sea. `landed` and `leaves` are the
   // flights at either end of it, and `from` is when it sets off.
   const SET_OFF = 9 * 60, EARLY = 8 * 60;
+  const AHEAD = 90;           // minutes at the airport before a flight
   function parts(day) {
     const { dayStart, homes = [] } = day, now = typeof day.now === 'number' ? day.now : null;
     const min = s => (loose(s) ? s.pos : dayStart + s.slot * SLOT);
@@ -103,8 +106,8 @@
     });
     return { driven, all: out };
   }
-  // Around nine, unless something says otherwise: a flight that lands later, a
-  // stop with an earlier time, or the clock, when the day is today.
+  // Around nine, unless something says otherwise: a flight that lands later, or a
+  // stop with an earlier time. On the day itself it is the clock, from eight on.
   function setsOff(p, dayStart, now) {
     let t = SET_OFF;
     if (p.landed && !p.landed.done) t = (typeof p.landed.landsAt === 'number' && p.landed.landsAt > p.landed.at ? p.landed.landsAt : p.landed.at + 60) + 30;
@@ -118,7 +121,7 @@
         t = Math.max(i ? EARLY : 0, Math.min(t, dayStart + ahead[i].slot * SLOT - lead));
       }
     }
-    return now === null ? t : Math.max(t, now);
+    return now === null ? t : Math.max(now, p.landed ? t : Math.min(t, EARLY));
   }
 
   // The drives of one part, in the order given. A stop with no pin is passed
@@ -151,7 +154,7 @@
     pm: { from: 12 * 60, last: 16 * 60 + 30 }, dinner: { from: 17 * 60, last: 20 * 60 }, eve: { from: 17 * 60, last: 24 * 60 },
   };
   // What each thing is worth in minutes of driving when orders are compared.
-  const WORTH = { wait: .5, short: 1, late: 3, shut: 600, maybe: 20, missed: 1200, swap: .1, pass: 3 };
+  const WORTH = { wait: .5, short: 1, cut: 200, late: 3, shut: 600, maybe: 20, missed: 1200, swap: .1, pass: 3 };
   // One stop: when it starts and ends, what it costs, and what is wrong with it.
   //   'shut' it has closed by then   'closed' not open at all that day
   //   'missed' too late for the part of the day it is locked to
@@ -159,7 +162,7 @@
   //   'maybe' it has usually closed by then, on a holiday nobody has posted hours
   //   for. Those hours are a hint: worth a little driving, and never a promise.
   function visit(s, arrive, dayStart) {
-    const lasts = s.span * SLOT, out = { key: s.key, arrive, cost: 0, wait: 0, wrong: '', until: null };
+    const lasts = s.span * SLOT, out = { key: s.key, arrive, cost: 0, wait: 0, over: 0, wrong: '', until: null };
     if (s.still) return Object.assign(out, { begin: arrive, end: arrive });
     if (!loose(s)) {
       const at = dayStart + s.slot * SLOT, late = Math.max(0, arrive - at);
@@ -180,7 +183,8 @@
         out.cost += out.wait * WORTH.wait;
         begin = Math.max(begin, fits[0]);
         const over = Math.max(0, begin + lasts - fits[1]);
-        out.cost += over * WORTH.short;
+        out.over = over;
+        out.cost += over * WORTH.short + (over && !s.maybe ? WORTH.cut : 0);
         if (over > 10 && !out.wrong) { out.wrong = 'short'; out.until = fits[1]; }
         // The whole visit is counted even when it is cut short, or arriving just
         // before closing would look like a way to save time.
@@ -205,7 +209,16 @@
     return { visits, back: t + go, late: flightCost(part, t + go), cost: cost + go };
   }
   // At the airport an hour and a half ahead.
-  const flightCost = (part, t) => (part.leaves && !part.leaves.done && part.end ? Math.max(0, t - (part.leaves.at - 90)) * WORTH.late : 0);
+  const flightCost = (part, t) => (part.leaves && !part.leaves.done && part.end ? Math.max(0, t - (part.leaves.at - AHEAD)) * WORTH.late : 0);
+  // The flights the day drives to: when it would get to the airport, how late that
+  // is, and when to leave the last stop, { stop, by }, to be there in time.
+  function catches(parts, order, ls, ws) {
+    return parts.map((p, i) => {
+      if (!p.leaves || p.leaves.done || !p.end || !p.end.code) return null;
+      const go = ls[i].find(l => !l.to), last = order[i].filter(s => s.at).pop();
+      return { at: p.leaves.at, name: p.end.name, back: ws[i].back, late: ws[i].back - (p.leaves.at - AHEAD), stop: last && last.key, by: p.leaves.at - AHEAD - (go ? go.exact : 0) };
+    }).filter(Boolean);
+  }
   const WRONG = ['shut', 'missed', 'late'];
   const wrongs = w => w.visits.filter(v => WRONG.includes(v.wrong)).length;
 
@@ -258,42 +271,61 @@
     return order;
   }
 
-  // The whole day: what it is now and, when there is one, a better order. That is
-  // one that keeps a stop from being missed, or that comes out at least WORTHWHILE
-  // minutes ahead once driving, waiting at a closed door and the rest are added up.
-  // Less than that is within the guesswork, and not worth shuffling a plan for.
-  // The bar is the same for every day. It used to rise with the day's driving, and
-  // one long drive then hid every zigzag at the other end of it.
+  // The whole day: what it is now and, when there is one, a better order. The
+  // day's own order is the one that counts; this is only ever a suggestion, and
+  // one is made only when
+  //   - every stop it moves is open for the whole of its visit. A stop whose hours
+  //     aren't known, or that is closed all day, keeps its place. So does one that
+  //     the best order would move to where it doesn't fit.
+  //   - it keeps a stop from being missed, or comes out at least WORTHWHILE
+  //     minutes ahead once driving, waiting at a closed door and the rest are added
+  //     up. Less than that is within the guesswork. The bar is the same for every
+  //     day: it used to rise with the day's driving, and one long drive then hid
+  //     every zigzag at the other end of it.
   // Saving is only claimed when it is sure. With the drive from or to where they
   // are staying not known, an order that starts or ends far away looks shorter
   // than it is, so the first or last stop is held and the rest goes round it.
   const WORTHWHILE = 5;
+  const fits = v => !v.over && !['shut', 'closed', 'maybe'].includes(v.wrong);
   function better(p, was, known, dayStart) {
-    const pinned = p.stops.filter(s => s.at && !s.still), held = [!p.start && pinned[0], !p.end && pinned[pinned.length - 1]].filter(Boolean).map(s => s.key);
-    const open = best(p, known, dayStart);
-    if (!open) return open;
-    if (wrongs(walk(p, open, known, dayStart)) < wrongs(was)) return open;
-    const o = held.length ? best(p, known, dayStart, held) : open;
-    if (!o) return null;
-    const w = walk(p, o, known, dayStart);
+    const pinned = p.stops.filter(s => s.at && !s.still), ends = [!p.start && pinned[0], !p.end && pinned[pinned.length - 1]].filter(Boolean).map(s => s.key);
+    const before = new Map(was.visits.map(v => [v.key, v]));
+    const held = p.stops.filter(s => loose(s) && (s.unsure || (Array.isArray(s.open) && !s.open.length))).map(s => s.key);
+    // One that is where it was is fine when it was no better off before.
+    const wont = (o, w) => o.filter((s, i) => loose(s) && !s.still && !fits(w.visits[i]) && (p.stops[i] !== s || fits(before.get(s.key)))).map(s => s.key);
+    function within(more) {
+      const keep = held.concat(more);
+      for (;;) {
+        const o = best(p, known, dayStart, keep);
+        if (!o) return o;
+        const w = walk(p, o, known, dayStart), bad = wont(o, w).filter(k => !keep.includes(k));
+        if (!bad.length) return wont(o, w).some(k => !held.includes(k)) ? null : { o, w };
+        keep.push(...bad);
+      }
+    }
+    const any = within([]);
+    if (!any) return any;
+    if (wrongs(any.w) < wrongs(was)) return any.o;
+    const x = ends.length ? within(ends) : any;
+    if (!x) return null;
     // A minute sooner at the airport counts for three when orders are made, so it
     // is weighed by itself here: three minutes are still only three.
-    const gains = was.cost - w.cost >= WORTHWHILE || (was.late - w.late) / WORTH.late >= 2 * WORTHWHILE;
-    return wrongs(w) === wrongs(was) && gains ? o : null;
+    const gains = was.cost - x.w.cost >= WORTHWHILE || (was.late - x.w.late) / WORTH.late >= 2 * WORTHWHILE;
+    return wrongs(x.w) === wrongs(was) && gains ? x.o : null;
   }
   function plan(day, known) {
     const { driven: ps, all } = parts(day), dayStart = day.dayStart;
     const now = ps.map(p => legs(p, p.stops, known)), walks = ps.map(p => walk(p, p.stops, known, dayStart));
     const waiting = m => [...m.values()].reduce((n, v) => n + v.wait, 0);
     const seen = ws => new Map(ws.flatMap(w => w.visits.map(v => [v.key, v])));
-    const out = { parts: ps, legs: now, min: Math.round(now.reduce((m, l) => m + driving(l), 0)), rough: now.some(l => l.some(x => x.rough)), visits: seen(walks), many: false, unsure: ps.some(p => !p.start || !p.end), better: null };
+    const out = { parts: ps, legs: now, min: Math.round(now.reduce((m, l) => m + driving(l), 0)), rough: now.some(l => l.some(x => x.rough)), visits: seen(walks), many: false, unsure: ps.some(p => !p.start || !p.end), flights: catches(ps, ps.map(p => p.stops), now, walks), better: null };
     const order = ps.map((p, i) => {
       const o = better(p, walks[i], known, dayStart);
       if (o === undefined) out.many = true;
       return o || p.stops;
     });
     if (order.every((o, i) => o.every((s, j) => s === ps[i].stops[j]))) return out;
-    const then = ps.map((p, i) => legs(p, order[i], known)), after = seen(ps.map((p, i) => walk(p, order[i], known, dayStart)));
+    const then = ps.map((p, i) => legs(p, order[i], known)), walked = ps.map((p, i) => walk(p, order[i], known, dayStart)), after = seen(walked);
     const sum = (f, x) => x.reduce((m, l) => m + f(l), 0);
     const was = new Map(day.stops.map(s => [s.key, s]));
     // The day as one list again, flights and all, so the stops with no time can
@@ -308,7 +340,7 @@
     whole.forEach(x => { if (places.has(x.at)) x.s = Object.assign({}, x.s, { pos: places.get(x.at) }); });
     if (!places.size) return out;
     out.better = {
-      order, legs: then, min: Math.round(sum(driving, then)), saves: Math.round(sum(moving, now) - sum(moving, then)), waits: Math.round(waiting(out.visits) - waiting(after)), all: whole.filter(x => x.s).map(x => x.s), visits: after,
+      order, legs: then, min: Math.round(sum(driving, then)), saves: Math.round(sum(moving, now) - sum(moving, then)), waits: Math.round(waiting(out.visits) - waiting(after)), all: whole.filter(x => x.s).map(x => x.s), visits: after, flights: catches(ps, order, then, walked),
       // What the day's own order would get wrong and this one does not.
       fixes: [...out.visits.values()].filter(v => WRONG.includes(v.wrong) && !WRONG.includes(after.get(v.key).wrong)).map(v => ({ key: v.key, wrong: v.wrong })),
       places: [...places].map(([key, to]) => ({ key, from: was.get(key).pos, to })),
@@ -318,10 +350,13 @@
 
   // ── The route server ─────────────────────────────────────────────────
   // Kept on the phone: minutes by pair, and lines by the stops they join.
-  const STORE = 'bp_routes', LINES = 30, PAIRS = 1500;
+  // Lines are kept whole. The short form is drawn for a screen that shows all of
+  // the way: on a day with one long drive it cuts every corner in town.
+  const STORE = 'bp_roads', LINES = 12, PAIRS = 1500;
   let kept = null, last = 0, line = Promise.resolve();
   function memory() {
     if (kept) return kept;
+    try { root.localStorage.removeItem('bp_routes'); } catch (e) { /* the old short lines, and it may be blocked */ }
     try { kept = JSON.parse(root.localStorage.getItem(STORE)); } catch (e) { /* blocked or spoiled: start again */ }
     if (!kept || typeof kept !== 'object' || !kept.min || !kept.line) kept = { min: {}, line: {} };
     return kept;
@@ -390,7 +425,7 @@
   async function trace(ps, still) {
     const k = lineKey(ps);
     if (memory().line[k]) return;
-    const d = await ask(`${HOST}/route/v1/driving/${k}?overview=simplified&geometries=polyline`, still);
+    const d = await ask(`${HOST}/route/v1/driving/${k}?overview=full&geometries=polyline`, still);
     if (!d.routes || !d.routes[0] || typeof d.routes[0].geometry !== 'string') throw new Error('route server: no line');
     memory().line[k] = d.routes[0].geometry;
     remember();

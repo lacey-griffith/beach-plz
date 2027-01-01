@@ -345,6 +345,57 @@ check('waiting at a closed door counts, and the map is told it is that', () => {
   const p = R.plan(day(s), {});
   assert.ok(p.better && p.better.waits >= 60 && !p.better.fixes.length, JSON.stringify(p.better && [p.better.waits, p.better.saves]));
 });
+// ── What may be suggested ──
+const oahu = (open, x = {}) => [any('Hanauma Bay', 720), any('Halona Blowhole', 721), any('Lanikai Beach', 722), any('Makapuu Lookout', 723, { open, ...x }), any('Kailua Beach', 724)];
+check('a stop is never moved to where it would close before the visit is over', () => {
+  const free = R.plan(day(oahu(null)), {}).better;
+  const then = free.visits.get('Makapuu Lookout@id'), own = R.plan(day(oahu(null)), {}).visits.get('Makapuu Lookout@id');
+  assert.ok(then.begin < own.begin - 30);
+  // It opens too late for the earlier visit to be the whole one, or closes half way through it.
+  const closes = R.plan(day(oahu([[then.begin - 5, then.begin + 30], [own.begin - 5, own.begin + 90]])), {});
+  assert.equal(closes.visits.get('Makapuu Lookout@id').over, 0);
+  if (closes.better) closes.better.visits.forEach(v => assert.equal(v.over, 0, v.key));
+  assert.notDeepEqual(closes.better && names(closes.better.order), names(free.order));
+});
+check('every stop a suggestion moves is open for all of its visit, whatever the day', () => {
+  let seed = 7, offered = 0;
+  const r = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  const all = ['Hanauma Bay', 'Lanikai Beach', 'Makapuu Lookout', 'Halona Blowhole', 'Kailua Beach', 'KCC Farmers Market', 'Hawaii Cat Cafe'];
+  for (let k = 0; k < 300; k++) {
+    const s = all.slice().sort(() => r(3) - 1).slice(0, 4 + r(4)).map((n, i) => { const from = 420 + r(8) * 30; return any(n, 720 + i, { open: r(4) ? [[from, from + 60 + r(14) * 30]] : null, unsure: !r(5) }); });
+    const p = R.plan(day(s), {});
+    if (!p.better) continue;
+    offered++;
+    names(p.better.order).forEach((n, i) => {
+      const x = s.find(y => y.name === n), v = p.better.visits.get(x.key);
+      if (x.unsure) assert.equal(s[i], x, `${k}: ${n} moved with its hours not known`);
+      if (s[i] !== x) { assert.equal(v.over, 0, `${k}: ${n} cut short`); assert.ok(!['shut', 'closed', 'maybe', 'short'].includes(v.wrong), `${k}: ${n} ${v.wrong}`); }
+    });
+  }
+  assert.ok(offered > 30, String(offered));
+});
+check('hours not known, or a holiday: the stop keeps its place and the rest goes round it', () => {
+  const p = R.plan(day(LOOSE().map(s => (s.name === 'Lanikai Beach' ? { ...s, unsure: true } : s))), {});
+  if (p.better) assert.equal(names(p.better.order)[1], 'Lanikai Beach');
+  assert.equal(R.plan(day(LOOSE().map(s => ({ ...s, unsure: true, open: [[420, 1200]], maybe: true }))), {}).better, null);
+  // A beach or a lookout has no hours, which is not the same as not known.
+  assert.ok(R.plan(day(LOOSE().map(s => ({ ...s, open: null, unsure: false }))), {}).better);
+});
+check('closed all day: it keeps its place, and the rest can still be put right', () => {
+  const p = R.plan(day(LOOSE().map((s, i) => (i === 4 ? { ...s, open: [] } : s))), {});
+  assert.ok(p.better); assert.equal(names(p.better.order)[4], 'Kailua Beach');
+});
+check('on the day itself it goes from the time it is, not from nine', () => {
+  const from = now => R.plan(day(LOOSE(), { now }), {}).parts[0].from;
+  assert.deepEqual([from(null), from(390), from(495), from(630), from(900)], [540, 480, 495, 630, 900]);
+});
+check('a flight the day would miss is known, with when to leave the last stop', () => {
+  const on = (at, now = null) => R.plan(day(FAR(), { homes: [HILO], flights: [{ at, from: 'ITO', to: 'HNL' }], now }), {}).flights[0];
+  const ok = on(1135), bad = on(900), today = on(1135, 780);
+  assert.ok(ok.late <= 90 && bad.late > 200 && today.late > 100, JSON.stringify([ok, bad, today]));
+  assert.equal(bad.stop, 'Punaluu Black Sand Beach'); assert.ok(bad.by < 900 - 90 - 60);
+  assert.deepEqual(R.plan(day(FAR(), { homes: [HILO] }), {}).flights, []);
+});
 check('part way through today it goes on from the last stop ticked off, and the clock counts', () => {
   const s = list(['Hanauma Bay', { done: true }], 'Halona Blowhole', ['Makapuu Lookout', { open: [[540, 800]] }]).map(x => (x.done ? { ...x, spot: x.at, at: null, still: true } : x));
   const p = R.plan(day(s, { now: 840 }), {});

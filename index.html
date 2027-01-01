@@ -6275,7 +6275,7 @@ function mapDay(dayId) {
       const past = when === 'past' || (when === 'today' && timed && pos <= now), done = isEventDone(e), name = getEffective(e, act).name;
       const hours = openOn(act, name, dayId), meal = timed ? null : eventMeal(dayId, at, e);
       return { act: e.actId, ref: at, slot: timed ? at : null, pos, span: Number(e.span) || 1, name, takes: durLabel(Number(e.span) || 1), done, past,
-        still: done || past, lock: timed ? null : lockOf(e, meal), meal, open: hours.open, maybe: !!hours.holiday, hours };
+        still: done || past, lock: timed ? null : lockOf(e, meal), meal, open: hours.open, maybe: !!hours.holiday, unsure: !!hours.holiday || (!hours.open && hours.from !== 'outdoors'), hours };
     }),
     flights: flightsForDay(dayId, true).map(({ f }) => {
       const at = flightMinutes(f.dep), clock = t => { const c = flightClock(t); return c && `${c.h}${c.ap.toLowerCase()}`; };

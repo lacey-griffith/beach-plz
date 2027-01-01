@@ -92,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [text, saves, offline]
+        test: [text, saves, offline, map]
     steps:
       - uses: actions/checkout@v4
       # 22 for its built-in WebSocket. The browser is the Chrome that is
@@ -105,3 +105,11 @@ jobs:
       - run: node tools/browser/${{ matrix.test }}.test.mjs
         env:
           AT_ONCE: 3
+          SHOTS: ${{ matrix.test == 'map' && runner.temp || '' }}
+      # How the map looks at the size of a phone. A made-up trip, kept three days.
+      - if: always() && matrix.test == 'map'
+        uses: actions/upload-artifact@v4
+        with:
+          name: map-pictures
+          path: ${{ runner.temp }}/map-*.png
+          retention-days: 3

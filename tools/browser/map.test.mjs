@@ -1,0 +1,90 @@
+// A day on the map, at the size of a phone: one stop far from the rest, one
+// with no pin, and a flight to catch. See phones.mjs for how to run it.
+// SHOTS=folder keeps a picture of each step.
+import { phone, Server, record, act, T, ok, same, title, end, sleep } from './phones.mjs';
+
+// The road between the made-up day's stops, as the route server answers it
+// (OSRM on OpenStreetMap data, © OpenStreetMap contributors, ODbL). All public
+// places: a bookshop, two beaches and a shop in Kailua, and one on the North Shore.
+const IN_TOWN = '_oqaC|uwa]s@hDz@VrJee@w\\{\\i@kCtC{HoAoFhNiWyDwCeBoMjQgGrUePkGuGaDnCsJxG}NxS`BbMdDzDqMpVnAnFaFdJmMvd@nI`ExJfVnWjd@hPlHh`Al|@lGhPhB|Pw@hQiM{CMj@lJhDkBjKy@^';
+const TO_BEACH = 'apnaC|h}a]yDaShMzC_K`z@jWt\\mcArw@dj@zq@^rg@ar@tq@wlAbBq`@`l@jRjs@cZ~oDlDtbAznA`tCtcCtvB|Jrj@wiBdmBih@`tBhSt}Ask@ddB}pEncAeyCmh@ugBp{Bch@ttAsqCze@g}@f`AqaAcNm~Crs@qr@`oB}c@tg@_tAbgEeqDoW_xEqaF';
+const BACK_IN_TOWN = 'apnaC|h}a]x@_@z@_FZSRwCmJiDLk@~M~Cz@iMq@{MoBsJiBgFsEcIiDyDit@yo@kDmC_KgDmBuAcF{IvFwEwAwBV}CbBkIwIwBhHm]i]_^WgBLuAfCeFsAcFzBaFg@e@t@gB[Kw@|A';
+const unpack = s => { const out = []; let i = 0, a = 0, b = 0; const next = () => { let r = 0, n = 0, c; do { c = s.charCodeAt(i++) - 63; r |= (c & 31) << n; n += 5; } while (c >= 32); return r & 1 ? ~(r >> 1) : r >> 1; }; while (i < s.length) { a += next(); b += next(); out.push([a / 1e5, b / 1e5]); } return out; };
+const pack = ps => { let s = '', a = 0, b = 0; const put = d => { let v = d < 0 ? ~(d << 1) : d << 1; while (v >= 32) { s += String.fromCharCode((32 | (v & 31)) + 63); v >>= 5; } s += String.fromCharCode(v + 63); }; for (const [x, y] of ps) { const m = Math.round(x * 1e5), n = Math.round(y * 1e5); put(m - a); put(n - b); a = m; b = n; } return s; };
+const far = unpack(TO_BEACH), ROAD = pack([...unpack(IN_TOWN), ...far, ...far.slice().reverse(), ...unpack(BACK_IN_TOWN)]);
+
+const json = o => ({ status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, body: JSON.stringify(o) });
+const TILE = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#cfe6ee"/></svg>';
+const other = q => {
+  const u = new URL(q.url);
+  if (/tile\.openstreetmap/.test(u.host)) return { status: 200, headers: { 'content-type': 'image/svg+xml' }, body: TILE };
+  if (!/project-osrm/.test(u.host)) return null;
+  const at = u.pathname.split('/driving/')[1].split(';').map(x => x.split(',').map(Number));
+  if (u.pathname.includes('/table/')) return json({ code: 'Ok', durations: at.map(a => at.map(b => Math.hypot(a[0] - b[0], a[1] - b[1]) * 111 * 105)) });
+  return json({ code: 'Ok', routes: [{ geometry: at.length === 5 && at[2][1] > 21.6 ? ROAD : pack(at.map(([x, y]) => [y, x])) }] });
+};
+
+const ids = ['c-book', 'c-lani', 'c-wai', 'c-shop', 'c-kai', 'c-lunch'];
+const made = (x = {}) => {
+  const r = record({
+    customActs: [act('c-book', 'Bookends', { addr: '600 Kailua Rd #126, Kailua', dur: 1 }), act('c-lani', 'Lanikai Beach'), act('c-wai', 'Waimea Bay'), act('c-shop', 'Crystal shop', { addr: '131 Hekili St #108, Kailua', dur: 1 }), act('c-kai', 'Kailua Beach'), act('c-lunch', 'Picnic lunch', { dur: 1 })],
+    anytime: Object.fromEntries(ids.map((a, i) => [`st-${a}`, { day: 'sat2', pos: 720 + i, actId: a, span: ['c-book', 'c-shop', 'c-lunch'].includes(a) ? 1 : 2, who: 'ann', attendees: ['ann', 'bob'] }])),
+    openHours: { 'c-shop': { open: '10:00', close: '18:00', closed: [] } },
+    // A public park, standing in for a house.
+    condoInfo: { address: '1 Example St', doorCode: '', wifi: '', wifiPw: '', pinLat: 21.3985, pinLng: -157.7335 }, ...x,
+  });
+  return r;
+};
+const open = async (r, o = {}) => {
+  const server = new Server('live'); server.put(T, r);
+  const p = await phone({ server, now: '2026-12-31T20:00:00-10:00', other, ...o });
+  await p.open('index.html', 1200);
+  await p.run("BeachMap.open('sat2')");
+  await p.until("document.querySelector('.tmap-hint')&&!/Getting/.test(document.querySelector('.tmap-body').textContent)&&document.querySelectorAll('path.tline').length>3", 12000);
+  await sleep(700);
+  return p;
+};
+const shot = (p, name) => (process.env.SHOTS ? p.shot(`${process.env.SHOTS}/map-${name}.png`) : null);
+const text = s => `(document.querySelector('${s}')||{}).textContent||''`;
+const order = "[...document.querySelectorAll('.tmap-stoprow:not(.tmap-port) .tmap-row b')].map(b=>b.textContent)";
+// Every pin of a stop that can be seen: on screen, above the panel, and with no other one over its middle.
+const pins = `(()=>{const sheet=document.querySelector('.tmap-sheet').getBoundingClientRect().top,top=document.querySelector('.tmap-stage').getBoundingClientRect().top;return [...document.querySelectorAll('.tpin-wrap')].filter(w=>w.querySelector('.tpin.planned:not(.many)')).map(w=>{const b=w.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+18,hit=document.elementFromPoint(x,y);return {n:w.querySelector('i').textContent,seen:x>0&&x<innerWidth&&y>top&&y<sheet&&w.contains(hit)}}).sort((a,b)=>a.n-b.n)})()`;
+
+title('A day with one stop far from the rest');
+{
+  const p = await open(made());
+  const own = ['Bookends', 'Lanikai Beach', 'Waimea Bay', 'Crystal shop', 'Kailua Beach', 'Picnic lunch'];
+  same(await p.run(order), own, 'opens in the day\'s own order');
+  same((await p.run(pins)).filter(x => x.seen).map(x => x.n), ['1', '2', '4', '5'], 'the stops in town each have a pin that can be seen and tapped');
+  const bar = await p.run("[...document.querySelectorAll('.tmap-jump button')].map(b=>{const r=b.getBoundingClientRect();return [b.textContent,b.getAttribute('aria-pressed'),r.left>=0&&r.right<=innerWidth-52,r.height>=44]})");
+  same(bar, [['Whole day', 'false', true, true], ['Stops 1, 2, 4, 5', 'true', true, true]], 'both buttons fit beside the close button');
+  ok(await p.run("document.querySelectorAll('.tarrow').length>1"), 'arrows say which way the road goes');
+  ok(await p.run("document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.tmap-body > *')].every(e=>e.getBoundingClientRect().right<=innerWidth+1)"), 'nothing is wider than the phone');
+  ok(/Picnic lunch isn't on the route/.test(await p.run(text('.tmap-nopin'))), 'says the stop with no pin is not counted');
+  ok(/would save about/.test(await p.run(text('.tmap-better'))) && /open for the whole visit/.test(await p.run(text('.tmap-better'))), `a faster order is offered (${await p.run(text('.tmap-better'))})`);
+  await shot(p, 'town');
+  await p.run("document.querySelector('.tmap-jump button').click()"); await sleep(1200);
+  ok(await p.run("[...document.querySelectorAll('.tpin-wrap')].some(w=>w.textContent.includes('3'))"), 'the whole day shows the far stop'); await shot(p, 'whole');
+  ok(await p.run("[...document.querySelectorAll('.tpin.many.nums')].some(b=>/1/.test(b.textContent)&&b.scrollWidth<=b.parentElement.offsetWidth+2)||document.querySelectorAll('.tpin.many').length>0"), 'and the ones in town as a bubble');
+  await p.run("document.querySelectorAll('.tmap-jump button')[1].click()"); await sleep(1000);
+  await p.run("document.querySelector('[data-act=try]').click()"); await sleep(3500);
+  const other = await p.run(order);
+  ok(JSON.stringify(other) !== JSON.stringify(own) && other.length === 6, `the faster one, once asked for: ${other.join(', ')}`); await shot(p, 'faster');
+  const server = await p.run("Object.entries(state.anytime).filter(([,e])=>e.day==='sat2').sort((a,b)=>a[1].pos-b[1].pos).map(([,e])=>e.actId)");
+  same(server, ids, 'and the plan is as it was');
+  await p.run("document.querySelector('[data-act=mine]').click()"); await sleep(400);
+  same(await p.run(order), own, 'back to their own');
+  same(await p.broke(), [], 'nothing broke');
+  await p.close();
+}
+title('The day itself, with a flight to catch');
+{
+  const r = made({ flights: [{ id: 'f2', date: '2027-01-02', from: 'HNL', to: 'AUS', num: 'X2', dep: '18:55', arr: '07:20', nextDay: true, who: ['ann', 'bob'] }] });
+  const p = await open(r, { now: '2027-01-02T12:05:00-10:00' });
+  ok(/flight/.test(await p.run(text('.tmap-late'))) && /Leave |Head to/.test(await p.run(text('.tmap-late'))), `says the flight is at risk (${await p.run(text('.tmap-late'))})`);
+  ok(/set off around 12:(00|15)pm/.test(await p.run(text('.tmap-body > .tmap-hint'))), `planned from the time it is (${await p.run(text('.tmap-body > .tmap-hint'))})`);
+  await shot(p, 'flight');
+  same(await p.broke(), [], 'nothing broke');
+  await p.close();
+}
+await end();
