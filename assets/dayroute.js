@@ -160,14 +160,36 @@
   //   'shut' it has closed by then   'closed' not open at all that day
   //   'missed' too late for the part of the day it is locked to
   //   'late' after its own time      'short' closes before the visit is over
+  //   'early' its own time is before it opens
   //   'maybe' it has usually closed by then, on a holiday nobody has posted hours
   //   for. Those hours are a hint: worth a little driving, and never a promise.
+  // `until` is the hour that is in the way, and `own` says that the stop is
+  // reached in time for the time somebody gave it, so the trouble is that time.
+  // One with a time starts then, or when they get there if that is later. It can't
+  // be moved, so its hours only count against an order that makes it late.
+  function timedVisit(s, arrive, at, out) {
+    const lasts = s.span * SLOT, need = Math.min(lasts, SLOT), late = Math.max(0, arrive - at), open = Array.isArray(s.open) ? s.open : null;
+    const fit = t => open.find(([, to]) => t + need <= to);
+    let begin = at + late;
+    Object.assign(out, { cost: late * WORTH.late, wrong: late > 5 ? 'late' : '', own: late <= 5, at });
+    if (open && !open.length) out.wrong = out.wrong || 'closed';
+    else if (open && !fit(begin)) {
+      out.wrong = s.maybe ? 'maybe' : 'shut';
+      out.until = open[open.length - 1][1];
+      if (fit(at)) out.cost += s.maybe ? WORTH.maybe : WORTH.shut;
+    } else if (open) {
+      const [from, to] = fit(begin);
+      if (from - begin > 5) { out.wrong = 'early'; out.until = from; }
+      begin = Math.max(begin, from);
+      if (begin + lasts - to > 10 && out.wrong !== 'early') { out.wrong = out.wrong || 'short'; out.until = to; }
+    }
+    return Object.assign(out, { begin, end: begin + lasts });
+  }
   function visit(s, arrive, dayStart) {
     const lasts = s.span * SLOT, out = { key: s.key, arrive, cost: 0, wait: 0, over: 0, wrong: '', until: null };
     if (s.still) return Object.assign(out, { begin: arrive, end: arrive });
     if (!loose(s)) {
-      const at = dayStart + s.slot * SLOT, late = Math.max(0, arrive - at);
-      return Object.assign(out, { begin: at, end: at + lasts, cost: late * WORTH.late, wrong: late > 5 ? 'late' : '' });
+      return timedVisit(s, arrive, dayStart + s.slot * SLOT, out);
     }
     const w = WHEN[s.lock];
     let begin = Math.max(arrive, w ? w.from : 0);   // waiting for dinner time is no waste
@@ -320,6 +342,7 @@
     const waiting = m => [...m.values()].reduce((n, v) => n + v.wait, 0);
     const seen = ws => new Map(ws.flatMap(w => w.visits.map(v => [v.key, v])));
     const out = { parts: ps, legs: now, min: Math.round(now.reduce((m, l) => m + driving(l), 0)), rough: now.some(l => l.some(x => x.rough)), visits: seen(walks), many: false, unsure: ps.some(p => !p.start || !p.end), flights: catches(ps, ps.map(p => p.stops), now, walks), better: null };
+    if (day.asIs) return out;   // only how the day's own order goes: nobody is asking for another
     const order = ps.map((p, i) => {
       const o = better(p, walks[i], known, dayStart);
       if (o === undefined) out.many = true;

@@ -4794,6 +4794,7 @@ function renderCardCalendar(grid) {
       const card = document.createElement('div');
       card.className = 'cc-card' + (isEventDone(entry) ? ' done' : '') + (x.timed ? '' : ' cc-any');
       card.dataset.key = x.key;
+      card.dataset.ref = s;
       const timeParts = x.timed ? slotToTime(s).match(/^(\d+:\d+)\s*([ap]m)$/i) : null;
       const avatarsHtml = att.length > 1
         ? att.map(id => `<div class="av" style="background:${personColor(id)};color:${inkOn([id])}">${escHtml(personInitial(id))}</div>`).join('')
@@ -4866,6 +4867,7 @@ function renderCardCalendar(grid) {
 
   fitDayCard(wrap, ui.curDay);
   grid.appendChild(wrap);
+  showDayWarnings();
   // A note is measured while its column is still being built, off the page,
   // where it has no height. Measure again now it is on the page — otherwise
   // every redraw (changing day, a save, a sync) shrank the note back to two
@@ -4882,13 +4884,58 @@ function renderCardCalendar(grid) {
       if (closest && closest !== ui.curDay) {
         if (!_drag) showDayCard();
         ui.curDay = closest;
-        highlightDayTab(closest); updateCarouselArrows(); renderIdeasBelow(); syncFab();
+        highlightDayTab(closest); updateCarouselArrows(); renderIdeasBelow(); syncFab(); showDayWarnings();
         const dinnerEl = document.getElementById('dinnerSection');
         if (dinnerEl) scrollCarouselToDay(dinnerEl, closest, '.dinner-card');
       }
     }, 120);
   }, { passive: true });
 }
+
+// What would go wrong with the day on screen, on the stop it is about: closed by
+// the time they get there, later than its own time, or a flight the day gets to
+// too late. The same words as on the map, from the same working out
+// (BeachMap.warnings in assets/tripmap.js). Drawn again with every change to the
+// day, so a new length, time or place in the day shows at once.
+const _roads = { asking: false, failed: 0 };   // for the drive times: whether they are being asked for, and when that last failed
+function showDayWarnings() {
+  const id = ui.curDay, col = document.querySelector(`.cc-col[data-day-id="${id}"]`);
+  if (!col || _drag) return;   // not under a finger: letting go draws the day again
+  const w = notLoaded() || !BeachMap.warnings ? null : BeachMap.warnings(id);
+  // Nothing is said on a guess at the drives while the real ones can be had.
+  const guess = Date.now() - _roads.failed < 5 * 60000;
+  if (w && !w.sure && !guess) askRoads(w, id);
+  const show = w && (w.sure || guess) ? w : { flight: null, stops: new Map() }, put = (cls, ...words) => {
+    const box = document.createElement('div');
+    box.className = cls;
+    words.forEach((x, i) => { const s = document.createElement(i || words.length < 2 ? 'span' : 'b'); s.textContent = x; box.append(s); });
+    return box;
+  };
+  const cards = [...col.querySelectorAll('.cc-card[data-ref]')].map(card => [card, show.stops.get(card.dataset.ref) || '']);
+  const some = show.flight || cards.some(([, says]) => says);
+  // As it already is: leave it be, so a screen reader or a finger isn't put off.
+  const sig = JSON.stringify([show.flight, cards.map(([c, says]) => [c.dataset.ref, says]), some && show.from]);
+  if (col.dataset.warned === sig) return;
+  col.dataset.warned = sig;
+  col.querySelectorAll('.cc-warn, .cc-late, .cc-warn-why').forEach(x => x.remove());
+  cards.forEach(([card, says]) => { if (says) card.querySelector('.cc-body').append(put('cc-warn', says)); });
+  const top = col.querySelector('.cc-daymap');
+  if (show.flight && top) top.after(put('cc-late', ...show.flight));
+  if (some) col.querySelector('.cc-meals')?.before(put('cc-warn-why', `Worked out as if you set off around ${show.from}, without traffic.${show.today ? ' Tick off stops as you go to keep this right.' : ''} Roads © OpenStreetMap contributors.`));
+}
+// The roads for the day on screen, once: the phone keeps them.
+async function askRoads(w, id) {
+  if (_roads.asking || document.hidden) return;
+  _roads.asking = true;
+  let got = false;
+  try { got = await w.learn(() => ui.curDay === id && !document.hidden); } catch (e) { got = e.message === 'not needed'; }
+  _roads.asking = false;
+  if (!got) _roads.failed = Date.now();
+  showDayWarnings();
+}
+// Time goes by with nothing else changing.
+setInterval(() => { if (!document.hidden) showDayWarnings(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) showDayWarnings(); });
 
 // On a wide screen the ideas are always beside the calendar. Tapping a day's row,
 // or an empty hour on it, says where the next one picked goes. The hour stays
@@ -6311,6 +6358,7 @@ function keepStop(dayId, slot, actId, lock) {
   if (!stopStillThere(dayId, slot, actId)) return;
   changeStop(dayId, slot, { keep: lock === 'here' ? true : lock === 'meal' ? null : DAY_PARTS.includes(lock) ? lock : false });
   BeachMap.refresh();
+  showDayWarnings();
   saveBin();
 }
 // Hours somebody filled in, or null to go back to what the app knows.
@@ -6320,6 +6368,7 @@ function setOpenHours(actId, hours) {
   if (hours) all[actId] = hours; else delete all[actId];
   state.openHours = all;
   BeachMap.refresh();
+  showDayWarnings();
   saveBin();
 }
 // Several stops in a row, from wherever the phone is. A phone's browser takes
