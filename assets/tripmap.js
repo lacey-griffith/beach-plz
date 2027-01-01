@@ -1008,7 +1008,8 @@
     const out = els.body, stops = inOrder(), better = route.better, visits = trying ? better.visits : route.visits;
     const tip = (says, more, cls) => { const t = el('div', `tmap-tip${cls ? ` ${cls}` : ''}`); t.append(el('b', '', says)); if (more) t.append(el('span', '', more)); out.append(t); return t; };
     // A day that gets to the airport too late says so before anything else.
-    const close = today.past ? null : (trying ? better : route).flights.find(f => f.late > 10);
+    // (Just after an update a phone can hold an older dayroute.js, which has no `flights`.)
+    const close = today.past ? null : ((trying ? better : route).flights || []).find(f => f.late > 10);
     if (close) {
       const last = today.stops.find(s => s.key === close.stop), by = Math.floor(close.by / 15) * 15, gone = today.now !== null && today.now >= by;
       tip(close.back > close.at - 30 ? `This day misses your ${H.say(close.at)} flight` : `This day is tight for your ${H.say(close.at)} flight`,

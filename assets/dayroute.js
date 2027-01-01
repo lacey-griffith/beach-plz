@@ -18,6 +18,7 @@
   'use strict';
   const P = root.BeachPlaces || (typeof require === 'function' ? require('./places.js') : null);
   const O = root.BeachOrder || (typeof require === 'function' ? require('./dayorder.js') : null);
+  const isle = p => (P.isleOf ? P.isleOf(p) : undefined);   // missing from an older places.js, which a phone can hold just after an update
   const HOST = 'https://router.project-osrm.org';
   const SLOT = 30;            // minutes
   const WALK = 450;           // metres in a straight line: nobody moves the car for this
@@ -92,7 +93,7 @@
       const pinned = p.stops.filter(s => s.at);
       // The nearest stay they could drive from: near by, or anywhere on the same
       // island, since a beach two hours off is still a day out from there.
-      const home = s => homes.map(h => [P.metres(h, s.at), h]).filter(x => x[0] < 60000 || (P.isleOf(s.at) && P.isleOf(x[1]) === P.isleOf(s.at))).sort((a, b) => a[0] - b[0]).map(x => x[1])[0] || null;
+      const home = s => homes.map(h => [P.metres(h, s.at), h]).filter(x => x[0] < 60000 || (isle(s.at) && isle(x[1]) === isle(s.at))).sort((a, b) => a[0] - b[0]).map(x => x[1])[0] || null;
       // Landing somewhere, or flying out of it, only counts when it is near the stops.
       const near = (x, s) => (x && P.metres(x, s.at) < 200000 ? x : null);
       const first = pinned[0], last = pinned[pinned.length - 1];
