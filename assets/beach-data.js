@@ -122,6 +122,10 @@
     // for one that does.
     Object.keys(snap.page_data || {}).forEach(k => { if (!HANDLED.includes(k) && !NOT_KEYS.includes(k)) rec[k] = cleanDeep(snap.page_data[k], k); });
 
+    // Who changed what (assets/changes.js). Always there, so that the first lines of
+    // two phones are laid side by side and neither takes the other's place.
+    if (!exact && !isObj(rec.changes)) rec.changes = {};
+
     const members = snap.members || [];
     rec.trip = Object.assign({}, cleanDeep(trip.extra || {}), {
       id: tripId(trip), name: clean(trip.name), emoji: clean(trip.emoji), theme: trip.theme, location: clean(trip.location), address: clean(trip.address),

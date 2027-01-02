@@ -152,7 +152,7 @@
     return { placed, anytime, bumped, homeless, kept };
   }
 
-  const api = { read, merge, free, nextFree, write, writeLoose };
+  const api = { read, pair, merge, free, nextFree, write, writeLoose };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BeachStops = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

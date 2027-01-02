@@ -99,4 +99,8 @@ check('what keeps its time: flights, check-ins and bookings', () => {
   ['Farmers market', 'No reservation needed', "Don't need tickets", 'Book shop', 'Drive to the beach', 'Notebook store', ''].forEach(w => assert.ok(!O.keepsTime('custom-1', w), w));
   assert.ok(!O.needsTime('custom-fly-1') && !O.needsTime('hi-volcano') && !O.needsTime('butterfly'));
 });
+check('what a stop is: one answer, whatever is marked on it', () => {
+  assert.deepEqual([{}, { backup: true }, { skip: true }, { done: true }, { backup: true, skip: true }, { backup: true, skip: true, done: true }, { skip: false, done: false, backup: 'yes' }, undefined].map(O.status),
+    ['plan', 'backup', 'skip', 'done', 'skip', 'done', 'plan', 'plan']);
+});
 console.log(`${pass} of ${all} passed`);

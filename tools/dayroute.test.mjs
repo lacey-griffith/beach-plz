@@ -436,6 +436,21 @@ check('part way through today it goes on from the last stop ticked off, and the 
   assert.equal(R.plan(day(s), {}).parts[0].start, HOUSE);
 });
 
+// A backup and a skipped stop come in `off` and `still`, with no place of their own.
+const aside = s => ({ ...s, off: 'Backup', still: true, at: null });
+check('a second dinner that is only a backup does not miss the flight', () => {
+  const fly = { at: 18 * 60 + 55, landsAt: null, from: 'HNL', to: 'AUS' };
+  const go = second => R.plan(day([stop('Hanauma Bay', 9, 2), any('Lanikai Beach', 900, { span: 5 }), second(any('Kailua Beach', 901, { span: 5 }))].map((s, i) => (i ? s : { ...s })), { flights: [fly] }), {});
+  const both = go(s => s), one = go(aside);
+  assert.ok(both.flights[0].late > one.flights[0].late + 120, JSON.stringify([both.flights[0].late, one.flights[0].late]));
+  assert.ok(!one.legs.flat().some(l => String(l.to).startsWith('Kailua'))); assert.equal(one.visits.get('Kailua Beach@id').wrong, '');
+});
+check('a skipped stop leaves its time free, and is not moved', () => {
+  const s = [stop('Hanauma Bay', 8.5, 1), stop('Kailua Beach', 10, 2), stop('Lanikai Beach', 13, 1)], gap = x => R.plan(day(x), {}).legs.flat().find(l => l.to && l.to.startsWith('Lanikai')).gap;
+  assert.equal(gap(s), 60); assert.equal(gap([s[0], aside(s[1]), s[2]]), 210);
+  const l = LOOSE(); l[1] = aside(l[1]);
+  const p = R.plan(day(l), {}); assert.ok(p.better); assert.equal(p.better.order.flat().findIndex(x => x.off), 1); assert.ok(!p.better.places.some(x => x.key === l[1].key));
+});
 for (const [name, fn] of waits) {
   try { await fn(); pass++; console.log('  ok  ' + name); }
   catch (e) { console.log('  FAIL ' + name + ': ' + e.message); process.exitCode = 1; }

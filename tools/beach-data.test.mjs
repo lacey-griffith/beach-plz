@@ -87,6 +87,14 @@ rec = D.toRecord(snap({ ideas: [idea({ extra: { menuUrl: 'https://e.com/menu' } 
 ok(rec.customActs[0].menuUrl === 'https://e.com/menu' && rec.placed.mon1[4].override.menuUrl === '', 'it comes back, and one that is not a web address does not', [rec.customActs[0].menuUrl, rec.placed.mon1[4].override]);
 ops = diff(snap(), r => { r.customActs.push({ id: 'custom-9', name: 'Bakery', dur: 2, n: '', menuUrl: 'https://e.com/' + 'x'.repeat(3000) }); });
 ok(ops[0].set.extra.menuUrl === '' && ops[0].set.name === 'Bakery', 'a menu link too long to be real does not cost the rest', ops);
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// A backup, a skip and the list of changes need no table of their own.
+ops = diff(snap(), r => { [4, 5].forEach(i => { r.placed.mon1[i].skip = true; }); r.changes = { 'ch-aaaa1': { t: 5, who: 'ana', i: [{ id: 'a', act: 'hi-a', n: 'A "b"', d: 'mon1', s: 4, b: {}, a: { skip: true } }] } }; });
+ok(ops.length === 2 && eq(ops[0].set, { extra: { skip: true } }) && ops[1].t === 'page' && ops[1].id === 'changes' && !!ops[1].patch, 'a skip goes with its stop, and its line in the list beside it', ops);
+const held = snap({ stops: [stop('a', '2027-03-01', 600, 60, { extra: { skip: true, backup: true } })], page_data: { changes: ops[1].patch } });
+rec = D.toRecord(held); ok(rec.placed.mon1[4].skip === true && rec.changes['ch-aaaa1'].i[0].a.skip === true && diff(held, () => {}).length === 0, 'both come back as they went', rec.changes);
+ops = diff(held, r => { [4, 5].forEach(i => { delete r.placed.mon1[i].skip; }); r.changes['ch-bbbb2'] = { t: 6, who: 'ben', i: [] }; delete r.changes['ch-aaaa1']; });
+ok(eq(ops[0].set, { extra: { skip: null } }) && ops[1].patch['ch-aaaa1'] === null && Object.keys(ops[1].patch).length === 2, 'taken off again, and only the lines that differ are sent', ops);
 // And its phone number, in the words it was typed in. No change to the database: it travels with the extras.
 ops = diff(snap(), r => { r.customActs.push({ id: 'custom-9', name: 'Bakery', dur: 2, n: '', phone: '(808) 555-0123 x4' }); [4, 5].forEach(i => { r.placed.mon1[i].override = { phone: '' }; }); });
 ok(ops.find(o => o.t === 'idea').set.extra.phone === '(808) 555-0123 x4' && ops.find(o => o.t === 'stop').set.override.phone === '', 'a phone number is saved with its idea, and one taken off an event stays off', ops);

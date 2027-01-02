@@ -45,6 +45,8 @@ jobs:
       - run: node tools/hours.test.mjs
       # What to know before going to a place.
       - run: node tools/know.test.mjs
+      # Who changed what, putting one change back, and marks an old page took off.
+      - run: node tools/changes.test.mjs
       # Call buttons dial what was typed, and outside links open in a new tab.
       - run: node tools/links.test.mjs
 
@@ -96,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [text, saves, offline, map, warnings, flights, closed]
+        test: [text, saves, offline, map, warnings, flights, closed, changes]
     steps:
       - uses: actions/checkout@v4
       # 22 for its built-in WebSocket. The browser is the Chrome that is

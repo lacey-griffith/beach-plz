@@ -32,7 +32,7 @@ const ESCAPES = /^(?:escHtml|escAttr|esc|linkAttr|does|picks|BeachSafe\.(?:esc|r
 // These build markup or short words out of parts that are escaped inside them,
 // or hold nothing anybody typed. Before adding a name, check that is true.
 const MADE_HERE = new Set(`
-  starIconHtml ratingPillHtml ratingDetailHtml ideaStatusHtml starPillHtml dayWishHtml doneBtnHtml takeWithListHtml
+  starIconHtml ratingPillHtml ratingDetailHtml ideaStatusHtml starPillHtml dayWishHtml doneBtnHtml statusBtnHtml takeWithListHtml
   renderEnrichmentHTML hoursHtml phoneHtml needHtml addressHtml lookHtml placeLinksHtml stIcon showLink pinHtml syncHtml sheetHtml todoHtml dayHtml taskHtml qSection groupHtml LOCK line PLACE
   durLabel slotToTime ownerBg inkOn personColor colorOf checklistColColor mcColColor shade fmtDate fmtMin dayLabel
   box copyBtn go chip ray rays

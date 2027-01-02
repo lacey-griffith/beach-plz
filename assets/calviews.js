@@ -118,9 +118,15 @@
       }
       const { entry, act } = x, who = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || (state.people[0] || {}).id];
       if (ui.visibleIds && !who.some(id => ui.visibleIds.has(id))) return;
-      items.push({ time: x.timed ? slotToTime(x.at) : '', name: getEffective(entry, act).name, done: isEventDone(entry), who, look: categoryStyle(entry.meal ? 'food' : act.type) });
+      items.push({ time: x.timed ? slotToTime(x.at) : '', name: getEffective(entry, act).name, done: isEventDone(entry), tag: STATUS_TAG[BeachOrder.status(entry)] || '', who, look: categoryStyle(entry.meal ? 'food' : act.type) });
     });
     return { all, items };
+  }
+
+  // "3 plans, 1 backup": only what is really planned is counted as a plan.
+  function count(items) {
+    const n = tag => items.filter(i => (i.tag || '') === tag).length, plans = n('');
+    return [plans || !items.length ? `${plans} ${plans === 1 ? 'plan' : 'plans'}` : '', n('Backup') ? `${n('Backup')} ${n('Backup') === 1 ? 'backup' : 'backups'}` : '', n('Skipped') ? `${n('Skipped')} skipped` : ''].filter(Boolean).join(', ');
   }
 
   function el(tag, cls, text) {
@@ -136,7 +142,7 @@
     const box = el('div', 'cv-plans'), list = el('ul');
     box.id = `cvPlans-${day.id}`;
     items.forEach(i => {
-      const li = el('li', `cv-plan${i.done ? ' done' : ''}`), dot = el('span', 'cv-dot'), words = el('span', 'cv-words');
+      const li = el('li', `cv-plan${i.done ? ' done' : ''}${i.tag ? ' aside' : ''}`), dot = el('span', 'cv-dot'), words = el('span', 'cv-words');
       dot.style.cssText = `background:${i.look.bg};border-color:${i.look.border};color:${i.look.text}`;
       if (i.flight) dot.innerHTML = PLANE;
       const name = el('span', 'cv-name', i.name);
@@ -144,7 +150,7 @@
       words.appendChild(name);
       // Who is going, only when it is not everybody.
       const some = i.who.length && !state.people.every(p => i.who.includes(p.id)) ? state.people.filter(p => i.who.includes(p.id)).map(p => p.name).join(', ') : '';
-      const under = [i.time, some].filter(Boolean).join(' · ');
+      const under = [i.tag, i.time, some].filter(Boolean).join(' · ');
       if (under) words.appendChild(el('span', 'cv-under', under));
       li.append(dot, words);
       list.appendChild(li);
@@ -188,21 +194,22 @@
       said = notLoaded() ? (_net.bad ? 'Not loaded yet' : 'Loading…') : open ? 'Open day' : !all ? 'No plans' : 'Nothing for who you’re showing';
       what.appendChild(el('span', 'cv-none', said));
     } else if (full) {
-      said = `${items.length} ${items.length === 1 ? 'plan' : 'plans'}`;
+      said = count(items);
       what.appendChild(el('span', 'cv-none', said));
     } else {
       // Today leads with what is still to come; a finished stop is the last
       // thing anyone opens the list to look for.
-      const order = t === 'today' ? items.filter(i => !i.done).concat(items.filter(i => i.done)) : items;
+      // and what isn't happening, or only might, comes after what is.
+      const last = i => (t === 'today' && i.done ? 2 : i.tag ? 1 : 0), order = [0, 1, 2].flatMap(n => items.filter(i => last(i) === n));
       order.slice(0, SHOWN).forEach(i => {
-        const chip = el('span', `cv-chip${i.done ? ' done' : ''}`);
+        const chip = el('span', `cv-chip${i.done ? ' done' : ''}${i.tag ? ' aside' : ''}`);
         chip.style.cssText = `background:${i.look.bg};border-color:${i.look.border};color:${i.look.text}`;
         if (i.flight) chip.innerHTML = PLANE;
         chip.append(i.name);
         what.appendChild(chip);
       });
       if (items.length > SHOWN) what.appendChild(el('span', 'cv-more', `+${items.length - SHOWN}`));
-      said = `${items.length} ${items.length === 1 ? 'plan' : 'plans'}: ${items.map(i => `${i.flight ? 'flight ' : ''}${i.name}${i.time ? ` at ${i.time}` : ''}${i.done ? ', done' : ''}`).join('; ')}`;
+      said = `${count(items)}: ${items.map(i => `${i.flight ? 'flight ' : ''}${i.name}${i.time ? ` at ${i.time}` : ''}${i.done ? ', done' : i.tag ? `, ${i.tag.toLowerCase()}` : ''}`).join('; ')}`;
     }
     go.setAttribute('aria-label', `${t === 'today' ? 'Today, ' : ''}${day.name}, ${day.date}. ${wish ? `${wish.text} ` : ''}${said}.${folds ? '' : ' Opens the day.'}`);
     go.append(date, what);
@@ -265,6 +272,8 @@
       list.appendChild(r.li);
     });
     box.append(head, list);
+    const news = changesBtn();
+    if (news) box.append(news);
     grid.appendChild(box);
     syncAll();
   }
