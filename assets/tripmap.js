@@ -1382,11 +1382,12 @@
       b.dataset.act = `at-${t.slot}`;
       b.disabled = !t.free;
       if (!t.free) b.setAttribute('aria-label', `${t.label}, not free`);
+      else if (t.shut) { b.className = 'shut'; b.setAttribute('aria-label', `${t.label}, closed then`); }   // a tap says why
       b.addEventListener('click', () => addAt(it.id, adding.day, t.slot));
       grid.appendChild(b);
     });
     box.appendChild(grid);
-    box.appendChild(el('p', 'tmap-hint', "Crossed-out times don't fit."));
+    box.appendChild(el('p', 'tmap-hint', plan.times.some(t => t.free && t.shut) ? `${plan.hours.says}. Crossed-out times are closed or don't fit.` : "Crossed-out times don't fit."));
     return box;
   }
   function addAt(id, day, slot) {

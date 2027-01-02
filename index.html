@@ -597,6 +597,18 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .ts-device { border-top: 1px solid var(--border); padding-top: 10px; }
 .ts-device summary { cursor: pointer; font-size: 12px; font-weight: 800; color: var(--muted); padding: 6px 0; min-height: 32px; }
 .dm-closed-note { background: var(--coral-bg); color: var(--coral-d); border-radius: 10px; padding: 8px 10px; font-size: 11.5px; font-weight: 700; }
+.closed-box { max-width: 400px; }
+.closed-box p { margin: 6px 0 0; font-size: 15px; line-height: 1.45; color: var(--text); }
+.closed-box .closed-src { font-size: 13px; color: var(--muted); }
+.closed-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.closed-acts button, .closed-acts a { flex: 1 1 130px; min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 0 12px; border: 1.5px solid var(--tan-d); border-radius: 14px; background: var(--white); color: var(--ocean-d); font: inherit; font-size: 15px; font-weight: 800; text-decoration: none; cursor: pointer; }
+.closed-acts .main { background: var(--teal); border-color: var(--teal); color: #fff; }
+.closed-fix { min-height: 44px; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--ocean-d); font: inherit; font-size: 14px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.closed-hours { display: flex; gap: 10px; margin-top: 10px; }
+.closed-hours label { flex: 1; font-size: 13px; font-weight: 700; color: var(--text); }
+.closed-hours input { width: 100%; min-height: 44px; margin-top: 4px; padding: 0 10px; border: 1.5px solid var(--tan-d); border-radius: 12px; background: var(--white); color: var(--text); font: inherit; font-size: 16px; }
+.tp-slot.shut, .tp-day-pill.shut { text-decoration: line-through; }
+.tp-slot.shut { background: var(--sand-d); color: var(--muted); }
 .modal-card { background: var(--white); border-radius: 20px 24px 18px 22px / 22px 18px 24px 20px; width: 100%; max-width: 480px; padding: 20px 18px 32px; max-height: 88vh; overflow-y: auto; }
 .modal-card h3 { font-family: var(--font-heading); font-size: 17px; color: var(--ocean-d); margin-bottom: 14px; display: flex; align-items: center; gap: 7px; }
 .day-note-lbl { display: block; font-size: 9px; font-weight: 800; color: var(--ocean-d); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
@@ -1558,6 +1570,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <h4 id="tpTitle">Pick a time</h4>
     <div class="tp-sub" id="tpSub"></div>
     <div class="tp-day-row" id="tpDayRow"></div>
+    <div class="tp-sub" id="tpHours" aria-live="polite"></div>
     <div class="tp-grid" id="tpGrid"></div>
     <button class="tp-cancel" data-tap="closeTpicker">Cancel</button>
   </div>
@@ -2493,7 +2506,7 @@ function isMidTask() {
   if (_drag || isTypingInBoard()) return true;
   if ([...document.querySelectorAll('.dinner-add-input')].some(el => el.value.trim())) return true;
   if (document.getElementById('sheetOverlay')?.classList.contains('on')) return true;
-  if (document.querySelector('.jelly-overlay')) return true;
+  if (document.querySelector('.jelly-overlay, #closedBox')) return true;
   if (window.BeachTour && BeachTour.isOpen()) return true;
   return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal', 'mapView', 'timesModal']
     .some(id => { const el = document.getElementById(id); return !!el && el.style.display !== 'none'; });
@@ -2512,6 +2525,18 @@ function isClosed(actId, dayId) {
   const wd = dayWeekday(dayId);
   return cl.some(c => dayWeekday(c) === wd);
 }
+// Whether a place is closed on a day, at a time or, with no slot, all day: null
+// when it can go there, otherwise what is wrong and how sure that is
+// (BeachHours.fits). Hours nobody knows are never a reason. Nor is a day that is
+// over, where a plan is only a note of what they did.
+function closedFor(actId, dayId, slot = null) {
+  const a = getAct(actId), i = DAYS.findIndex(d => d.id === dayId), iso = dayIso(i);
+  if (!a || i < 0) return null;
+  if (!iso) return isClosed(actId, dayId) ? { what: 'day', sure: true } : null;
+  const now = BeachHours.nowAt(_activeTrip);
+  return iso < now.iso ? null : BeachHours.fits(openOn(a, a.name, dayId), isTimed(slot) ? H_START * 60 + slot * 30 : null, iso === now.iso ? now.min : null);
+}
+const closedAllDay = (actId, dayId) => { const no = closedFor(actId, dayId); return no && no.what === 'day' ? no : null; };
 
 const WEEKDAYS = { sun: 'Sun', mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat' };
 function closedDayNames(cl) {
@@ -3573,7 +3598,7 @@ function syncIdeasTabs() {
 
 function buildActCard(a, forSheet = false, opts = {}) {
   const used = isUsed(a.id);
-  const closed = isClosed(a.id, ui.curDay);
+  const closed = closedAllDay(a.id, ui.curDay);
   // Moved back from a day, it shows the name and length it had there.
   const kept = daysWithAct(a.id).length ? null : shelvedFor(a.id);
   const name = kept ? getEffective(kept, a).name : a.name;
@@ -3584,7 +3609,7 @@ function buildActCard(a, forSheet = false, opts = {}) {
   const mine = isStarredByMe(a.id);
   const cp = priceUnknown(null, a) ? '' : a.cost === 0 ? `<span class="pill pf">Free</span>` : `<span class="pill pc">~$${escHtml(a.cost)}/p</span>`;
   const closedText = closed
-    ? `<div class="ac-closed">⚠ Closed ${escHtml(DAYS.find(d=>d.id===ui.curDay)?.name)}</div>`
+    ? `<div class="ac-closed">⚠ ${closed.sure ? 'Closed' : 'Probably closed'} ${escHtml(DAYS.find(d=>d.id===ui.curDay)?.name)}</div>`
     : a.cl?.length ? `<div class="ac-closed">⚠ Closed: ${escHtml(closedDayNames(a.cl))}</div>` : '';
   const badge = a.local ? `<span class="pill pk">${escHtml(a.local)}</span>` : a.isCustom ? `<span class="pill" style="background:var(--mint-l);color:var(--ocean-d)">${escHtml(personName(a.createdBy))}</span>` : '';
   div.innerHTML = `
@@ -3595,7 +3620,7 @@ function buildActCard(a, forSheet = false, opts = {}) {
       ${closedText}
       ${ratingDetailHtml(a.id)}
     </div>
-    ${!used && !closed ? `<button class="ac-add" data-aid="${escAttr(a.id)}" title="Add — or drag onto the calendar">＋</button>` : ''}
+    ${!used ? `<button class="ac-add" data-aid="${escAttr(a.id)}" title="Add — or drag onto the calendar">＋</button>` : ''}
     <button class="ac-del" data-del="${escAttr(a.id)}" title="${a.isCustom ? 'Delete' : 'Remove from list'}">✕</button>
   `;
   const star = div.querySelector('.ac-star');
@@ -3845,10 +3870,12 @@ function askTime(actId, dayId) {
   const grid = document.getElementById('tpGrid');
   grid.innerHTML = '';
   grid.appendChild(noTimeButton(false, () => { closeTpicker(); addAnytime(dayId, actId); }));
+  showPickerHours(actId, dayId);
   for (let s = 0; s < TOTAL_SLOTS; s++) {
     const btn = document.createElement('div');
     btn.className = 'tp-slot' + (hasConflict(dayId, s, a.dur) || s + a.dur > TOTAL_SLOTS ? ' taken' : '');
     btn.textContent = slotToTime(s);
+    markShut(btn, closedFor(actId, dayId, s));
     if (!btn.classList.contains('taken')) btn.addEventListener('click', () => { closeTpicker(); placeAct(dayId, s, actId); });
     grid.appendChild(btn);
   }
@@ -3861,6 +3888,19 @@ function noTimeButton(current, fn) {
   btn.textContent = 'No set time';
   if (current) btn.disabled = true; else btn.addEventListener('click', fn);
   return btn;
+}
+
+// In the time picker: when it is open that day, and the times it isn't crossed out.
+// One of those still answers a tap, with why not.
+function showPickerHours(actId, dayId) {
+  const a = getAct(actId), h = openOn(a, a.name, dayId), all = closedAllDay(actId, dayId);
+  const some = Array.from({ length: TOTAL_SLOTS }, (_, s) => s).some(s => closedFor(actId, dayId, s));
+  document.getElementById('tpHours').textContent = !h.open ? '' : all ? `${h.says}.` : `${h.says} on ${DAYS.find(d => d.id === dayId).name}.${some ? ' Crossed-out times are closed.' : ''}`;
+}
+function markShut(el, no) {
+  if (!no) return;
+  el.classList.add('shut');
+  el.setAttribute('aria-label', `${el.textContent}, ${no.sure ? 'closed' : 'probably closed'}`);
 }
 
 function closeTpicker() {
@@ -3882,16 +3922,100 @@ function broughtBack(actId, dayId) {
   shelfDropIn(shelfOk(), actId, kept);
   return back;
 }
-function closedThere(actId, dayId) {
-  if (!isClosed(actId, dayId)) return false;
-  toast(`⚠ ${getAct(actId).name} is closed on ${DAYS.find(d => d.id === dayId)?.name}. It's still in ideas.`, 'e', 3500);
-  return true;
+// ── NOT WHEN IT'S CLOSED ──────────────────────────────────────────
+// Everything that puts a stop on a day, or gives it a time, asks here first. False
+// means it can't go there: nothing has changed, and a window says why. When the
+// hours aren't certain that window can also let it through, and wrong hours can
+// be put right in it. `again(anyway)` does what was asked once more.
+function canPlan(actId, dayId, slot, moving, again) {
+  const no = closedFor(actId, dayId, slot);
+  if (no) showClosed(no, actId, dayId, slot, moving, again);
+  return !no;
+}
+const listed = a => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+function closedWords(no, actId, dayId, slot, moving) {
+  const a = getAct(actId), i = DAYS.findIndex(d => d.id === dayId), day = `${DAYS[i].name}, ${DAYS[i].date}`, h = openOn(a, a.name, dayId);
+  const hours = BeachHours.ranges(h), sure = no.sure, out = [];
+  if (no.what === 'over') out.push(`${a.name} closed at ${BeachHours.say(Math.max(...h.open.map(x => x[1])))} today. If you've been already, you can still add it.`);
+  else if (no.what === 'time') out.push(`${a.name} is ${h.holiday ? 'usually open' : sure ? 'open' : 'listed as open'} ${hours} on ${day}.`);
+  else {
+    out.push(`${a.name} is ${sure ? '' : 'listed as '}closed on ${day}.`);
+    const today = BeachHours.nowAt(_activeTrip).iso;
+    const open = DAYS.filter((d, n) => dayIso(n) >= today && (openOn(a, a.name, d.id).open || []).length).slice(0, 4).map(d => d.name);
+    if (open.length) out.push(`It's open ${listed(open)}.`);
+  }
+  if (!sure && no.what !== 'over') out.push(h.holiday && h.open.length ? `${h.holiday} may be different, so call first.` : "Its hours aren't certain, so call first.");
+  return { title: no.what === 'over' ? 'Closed for today' : `${sure ? 'Closed' : 'Probably closed'} ${no.what === 'time' ? `at ${slotToTime(slot)}` : `on ${DAYS[i].name}`}`,
+    says: out, after: moving ? 'Nothing was moved.' : "It wasn't added. It's still in your ideas.",
+    from: h.from === 'typed' ? 'Hours filled in by the crew.' : h.from === 'known' && sure ? 'Hours from its website.' : '' };
+}
+function closeClosed() { document.getElementById('closedBox')?.remove(); }
+function showClosed(no, actId, dayId, slot, moving, again) {
+  closeClosed();
+  const w = closedWords(no, actId, dayId, slot, moving), a = getAct(actId), iso = dayIso(DAYS.findIndex(d => d.id === dayId));
+  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; };
+  const button = (text, fn, cls) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+  const back = document.activeElement, shut = () => { closeClosed(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
+  const redo = anyway => { closeClosed(); again(anyway); BeachMap.refresh(); };
+  const box = el('div', 'modal-overlay'), card = el('div', 'sea-glass-modal closed-box'), title = el('h3', '', w.title), head = el('div', 'dm-title'), acts = el('div', 'closed-acts');
+  box.id = 'closedBox';
+  title.id = 'closedTitle';
+  card.setAttribute('role', 'alertdialog');
+  card.setAttribute('aria-modal', 'true');
+  card.setAttribute('aria-labelledby', 'closedTitle');
+  card.setAttribute('aria-describedby', 'closedSays');
+  head.append(title);
+  const says = el('div');
+  says.id = 'closedSays';
+  says.append(el('p', '', w.says.join(' ')), el('p', '', w.after));
+  if (w.from) says.append(el('p', 'closed-src', w.from));
+  const ok = button(no.sure ? 'OK' : moving ? "Don't move it" : "Don't add it", shut, 'main');
+  acts.append(ok);
+  if (!no.sure) {
+    const { tel } = getEffective({}, a);
+    if (tel && no.what !== 'over') { const call = el('a', '', 'Call'); call.href = tel; call.setAttribute('aria-label', `Call ${a.name}`); acts.append(call); }
+    acts.append(button(moving ? 'Move it anyway' : 'Add it anyway', () => redo(true)));
+  }
+  card.append(head, says, acts);
+  // A place that is refused for hours that are wrong has to have a way in.
+  if (iso && no.what !== 'over') card.append(button('These hours are wrong', e => {
+    const row = el('div', 'closed-hours'), pick = text => { const l = el('label', '', text), i = el('input'); i.type = 'time'; i.required = true; l.append(i); row.append(l); return i; };
+    const from = pick('Opens'), to = pick('Closes');
+    e.currentTarget.replaceWith(el('p', '', `When is it open on ${DAYS.find(d => d.id === dayId).name}? Everyone on the trip will see this.`), row, button('Save hours', () => {
+      if (!from.value || !to.value || from.value === to.value) { toast('Fill in when it opens and when it closes.', 'w', 4000); return; }
+      setHoursOn(actId, iso, `${from.value}-${to.value}`);
+      redo(false);
+    }, 'closed-fix'));
+    from.focus();
+  }, 'closed-fix'));
+  box.append(card);
+  box.addEventListener('click', e => { if (e.target === box) shut(); });
+  box.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.stopPropagation(); shut(); }
+    if (e.key !== 'Tab') return;
+    const all = [...card.querySelectorAll('button, a, input')], at = all.indexOf(document.activeElement), to = e.shiftKey ? at - 1 : at + 1;
+    if (to < 0 || to >= all.length) { e.preventDefault(); all[to < 0 ? all.length - 1 : 0].focus(); }
+  });
+  document.body.append(box);
+  ok.focus({ preventScroll: true });
+}
+// A day's list as it was asked for, or null once somebody has changed that day.
+function sameOrder(dayId, order) {
+  const was = dayLine(dayId).map(x => x.key).join();
+  return () => (dayLine(dayId).map(x => x.key).join() === was ? order : null);
+}
+// What to say on top when it closes before the plan is over.
+function cutShortWords(a, dayId, slot, span) {
+  const from = H_START * 60 + slot * 30, end = closedFor(a.id, dayId, slot) ? null : BeachHours.cutShort(openOn(a, a.name, dayId), from, from + span * 30);
+  return end === null ? '' : `. It closes at ${BeachHours.say(end)}`;
 }
 // Puts an idea on a day with no time. `index` is where in the day's list; without
 // one it goes after the rest of the day's plans, ahead of dinner. Returns its id.
-function addAnytime(dayId, actId, index = null) {
+function addAnytime(dayId, actId, index = null, anyway = false) {
   const a = getAct(actId), day = DAYS.find(d => d.id === dayId);
-  if (!a || !day || closedThere(actId, dayId)) return null;
+  if (!a || !day) return null;
+  const spot = sameOrder(dayId, index);
+  if (!anyway && !canPlan(actId, dayId, null, false, sure => addAnytime(dayId, actId, spot(), sure))) return null;
   const line = dayLine(dayId), id = BeachOrder.newId();
   const { kept, span, who, attendees, extras } = broughtBack(actId, dayId);
   state.anytime[id] = { day: dayId, pos: null, actId, span: span >= 1 ? span : a.dur, who, attendees, ...extras };
@@ -3904,11 +4028,12 @@ function addAnytime(dayId, actId, index = null) {
   return id;
 }
 // Puts an idea on a day at a time.
-function placeAct(dayId, slot, actId) {
+function placeAct(dayId, slot, actId, anyway = false) {
   const a = getAct(actId);
-  if (!a || closedThere(actId, dayId)) return;
+  if (!a) return;
   if (slot + a.dur > TOTAL_SLOTS) { toast('Not enough time — try earlier slot.', 'w'); return; }
   if (hasConflict(dayId, slot, a.dur)) { toast(`⚠ Conflict at ${slotToTime(slot)} — move something first.`, 'w'); return; }
+  if (!anyway && !canPlan(actId, dayId, slot, false, sure => placeAct(dayId, slot, actId, sure))) return;
   const { kept, span: had, who, attendees, extras } = broughtBack(actId, dayId);
   let span = a.dur, shorter = false;
   if (had >= 1) {
@@ -3921,7 +4046,8 @@ function placeAct(dayId, slot, actId) {
   for (let i = slot; i < slot + span; i++) {
     state.placed[dayId][i] = { actId, isStart: i === slot, span, who, attendees, ...extras, sid };
   }
-  toast(`${kept ? getEffective(state.placed[dayId][slot], a).name : a.name} added to ${DAYS.find(d => d.id === dayId)?.name} at ${slotToTime(slot)}${shorter ? `. Only ${durLabel(span)} was free, so it's shorter than before` : kept ? ', with its people and edits' : ''}`, shorter ? 'w' : 's', shorter ? 5000 : kept ? 3400 : 2600);
+  const ends = cutShortWords(a, dayId, slot, span);
+  toast(`${kept ? getEffective(state.placed[dayId][slot], a).name : a.name} added to ${DAYS.find(d => d.id === dayId)?.name} at ${slotToTime(slot)}${ends}${shorter ? `. Only ${durLabel(span)} was free, so it's shorter than before` : kept ? ', with its people and edits' : ''}`, shorter || ends ? 'w' : 's', shorter || ends ? 5000 : kept ? 3400 : 2600);
   renderAll();
   saveBin();
 }
@@ -4065,19 +4191,24 @@ function ideaStatusHtml(actId) {
 // Gives a stop a time, or another one. It may not have had one before.
 // `order` is the day's list as it should read afterwards, when a drag said so,
 // with this stop in it marked `me`.
-function moveAct(fromDay, from, toDay, toSlot, actId, order = null) {
+function moveAct(fromDay, from, toDay, toSlot, actId, order = null, anyway = false) {
   const a = getAct(actId);
   if (!a || !stopStillThere(fromDay, from, actId)) return false;
   // As it is now, not as it was when the picker or the drag began.
   const now = entryAt(fromDay, from), span = Math.max(1, Math.min(now.span || 1, TOTAL_SLOTS));
   toSlot = Math.max(0, Math.min(toSlot, TOTAL_SLOTS - span));
-  if (toDay !== fromDay && isClosed(actId, toDay)) { toast(`⚠ ${a.name} is closed on ${DAYS.find(d=>d.id===toDay)?.name}!`, 'e', 3500); return false; }
+  const spot = sameOrder(toDay, order);
   // Temporarily clear source
   const backup = {};
   if (isTimed(from)) for (let i = from; i < from + span; i++) { backup[i] = state.placed[fromDay][i]; delete state.placed[fromDay][i]; }
   if (hasConflict(toDay, toSlot, span)) {
     Object.keys(backup).forEach(i => { state.placed[fromDay][i] = backup[i]; });
     toast(`⚠ Conflict at ${slotToTime(toSlot)}`, 'w'); return false;
+  }
+  // Put back where it was, it is as closed as it was.
+  if (!anyway && !(fromDay === toDay && from === toSlot) && !canPlan(actId, toDay, toSlot, true, sure => moveAct(fromDay, from, toDay, toSlot, actId, spot(), sure))) {
+    Object.keys(backup).forEach(i => { state.placed[fromDay][i] = backup[i]; });
+    return false;
   }
   const { was: _was, ...extras } = entryExtras(now);
   const who = now.who || ui.currentWho, sid = isTimed(from) ? now.sid || BeachOrder.newId() : from;
@@ -4087,7 +4218,8 @@ function moveAct(fromDay, from, toDay, toSlot, actId, order = null) {
   }
   if (order) settleDay(order.map(x => (x.me ? { at: toSlot, timed: true, pos: BeachOrder.minutes(toSlot) } : x)));
   if (fromDay !== toDay || from !== toSlot) {
-    toast(`${getEffective(now, a).name} is ${fromDay !== toDay ? `on ${DAYS.find(d=>d.id===toDay)?.name} ` : ''}at ${slotToTime(toSlot)}`, 's', 1800);
+    const ends = cutShortWords(a, toDay, toSlot, span);
+    toast(`${getEffective(now, a).name} is ${fromDay !== toDay ? `on ${DAYS.find(d=>d.id===toDay)?.name} ` : ''}at ${slotToTime(toSlot)}${ends}`, ends ? 'w' : 's', ends ? 5000 : 1800);
   }
   renderAll();
   saveBin();
@@ -4102,10 +4234,11 @@ function untimed(dayId, slot) {
 // Puts a stop on a day with no time: takes its time off, moves it to another
 // place in the list, or both. `order` is the list as it should read, with the
 // stop in it marked `me`; without one it keeps its place, or on a new day goes at the end.
-function moveAnytime(fromDay, from, toDay, actId, order = null) {
+function moveAnytime(fromDay, from, toDay, actId, order = null, anyway = false) {
   const a = getAct(actId);
   if (!a || !stopStillThere(fromDay, from, actId)) return false;
-  if (toDay !== fromDay && isClosed(actId, toDay)) { toast(`⚠ ${a.name} is closed on ${DAYS.find(d => d.id === toDay)?.name}!`, 'e', 3500); return false; }
+  const spot = sameOrder(toDay, order);
+  if (!anyway && toDay !== fromDay && !canPlan(actId, toDay, null, true, sure => moveAnytime(fromDay, from, toDay, actId, spot(), sure))) return false;
   const line = order || dayLine(toDay);
   if (!order && fromDay !== toDay) line.splice(BeachOrder.nextIndex(line), 0, { me: true });
   let id = from;
@@ -4360,6 +4493,7 @@ function openMoveTpicker(fromDayId, fromSlot, entry, act, preSelectDayId = null)
     pill.className = 'tp-day-pill' + (d.id === targetDayId ? ' on' : '');
     pill.textContent = d.name;
     pill.dataset.dayId = d.id;
+    markShut(pill, closedAllDay(entry.actId, d.id));
     pill.addEventListener('click', () => {
       document.querySelectorAll('.tp-day-pill').forEach(p => p.classList.remove('on'));
       pill.classList.add('on');
@@ -4376,6 +4510,7 @@ function renderMoveSlots(fromDayId, fromSlot, entry, targetDayId) {
   const grid = document.getElementById('tpGrid');
   grid.innerHTML = '';
   grid.appendChild(noTimeButton(!isTimed(fromSlot) && targetDayId === fromDayId, () => { closeTpicker(); moveAnytime(fromDayId, fromSlot, targetDayId, entry.actId); }));
+  showPickerHours(entry.actId, targetDayId);
   for (let s = 0; s < TOTAL_SLOTS; s++) {
     const btn = document.createElement('div');
     const isCurrent = isTimed(fromSlot) && targetDayId === fromDayId && s >= fromSlot && s < fromSlot + entry.span;
@@ -4385,6 +4520,7 @@ function renderMoveSlots(fromDayId, fromSlot, entry, targetDayId) {
     const conflict = !isCurrent && (hasConflict(targetDayId, s, entry.span, isTimed(fromSlot) ? entry.actId : null) || s + entry.span > TOTAL_SLOTS);
     btn.className = 'tp-slot' + (isCurrent ? ' current' : conflict ? ' taken' : '');
     btn.textContent = slotToTime(s);
+    if (!isCurrent) markShut(btn, closedFor(entry.actId, targetDayId, s));
     if (!isCurrent && !conflict) {
       btn.addEventListener('click', () => {
         closeTpicker();
@@ -4513,7 +4649,9 @@ function dropStop(fromDay, at, toDay, col, clientY, actId) {
   const span = entryAt(fromDay, at).span, slotOf = x => (x.pos - H_START * 60) / 30;
   const lo = Math.max(0, ...line.slice(0, to).filter(x => x.timed).map(x => (x.flight ? Math.ceil(slotOf(x)) : x.at + (x.entry.span || 1))));
   const hi = Math.min(TOTAL_SLOTS, ...line.slice(to).filter(x => x.timed).map(x => (x.flight ? Math.floor(slotOf(x)) : x.at)));
-  const slot = was !== -1 && at >= lo && at + span <= hi ? at : lo + span <= hi ? lo : null;
+  // The first time it is open, if there is one; otherwise the move says it's closed then.
+  const gap = Array.from({ length: Math.max(0, hi - span - lo + 1) }, (_, i) => lo + i);
+  const slot = was !== -1 && at >= lo && at + span <= hi ? at : gap.find(s => !closedFor(actId, toDay, s)) ?? gap[0] ?? null;
   if (slot === null) {
     // No room where it was dropped — ask, rather than silently putting it
     // somewhere the drop did not mean.
@@ -6306,9 +6444,9 @@ function mapDayPlan(actId, dayId) {
   const kept = shelvedForDay(actId, dayId);
   const known = (kept && Array.isArray(kept.attendees) ? kept.attendees : []).filter(personById);
   return {
-    day: day.name, stops: flights.concat(stops), closed: isClosed(actId, dayId),
+    day: day.name, stops: flights.concat(stops), closed: !!(closedAllDay(actId, dayId) || {}).sure, hours: openOn(a, a.name, dayId),
     going: (known.length ? known : [ui.currentWho]).filter(personById).map(personName),
-    times: Array.from({ length: TOTAL_SLOTS }, (_, s) => ({ slot: s, label: slotToTime(s), free: s + a.dur <= TOTAL_SLOTS && !hasConflict(dayId, s, a.dur) })),
+    times: Array.from({ length: TOTAL_SLOTS }, (_, s) => ({ slot: s, label: slotToTime(s), free: s + a.dur <= TOTAL_SLOTS && !hasConflict(dayId, s, a.dur), shut: !!closedFor(actId, dayId, s) })),
   };
 }
 // When an idea is open on a day (assets/hours.js), and how to say it.
@@ -6388,6 +6526,11 @@ function setOpenHours(actId, hours) {
   showDayWarnings();
   saveBin();
 }
+// The same for one date only. It stays until somebody sets its hours as a whole.
+function setHoursOn(actId, iso, span) {
+  const was = (state.openHours || {})[actId] || {};
+  setOpenHours(actId, { ...was, on: { ...(was.on || {}), [iso]: span } });
+}
 // Several stops in a row, from wherever the phone is. A phone's browser takes
 // three on the way and one to end at.
 function driveThroughUrl(actIds) {
@@ -6401,7 +6544,7 @@ BeachMap.setup({
   clock: slotToTime,
   reorder: (dayId, places) => reorderDay(dayId, places),
   keep: keepStop,
-  hours: actId => (state.openHours || {})[actId] || null,
+  hours: actId => { const t = (state.openHours || {})[actId]; return BeachHours.typedOk(t) ? t : null; },
   setHours: setOpenHours,
   driveThrough: driveThroughUrl,
   days: () => DAYS.map(d => ({ id: d.id, name: d.name, date: d.date })),
@@ -6587,7 +6730,7 @@ function openDetailModal(dayId, slot, entry, act) {
   const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.people[0]?.id];
   const ownerLbl = att.length > 1 ? att.map(personName).join(' & ') : personName(att[0]);
   const day = DAYS.find(d => d.id === dayId);
-  const isClosedToday = isClosed(act.id, dayId);
+  const no = closedFor(act.id, dayId, isTimed(slot) ? slot : null);
   const eff = getEffective(entry, act);
   const driving = isDrivingThere(entry, act);
   const { fee } = BeachKnow.about(act, _activeTrip);
@@ -6607,7 +6750,7 @@ function openDetailModal(dayId, slot, entry, act) {
   `;
   // The place first: where it is, its own pages, then what was written about it.
   html += `<div class="dm-actions dm-links" id="dmLinks">${placeLinksHtml(entry, act)}</div>`;
-  if (isClosedToday) html += `<div class="dm-closed-note">⚠️ Heads up — this is normally closed on ${day ? escHtml(day.name) : 'this day'}.</div>`;
+  if (no && no.what !== 'over') html += `<div class="dm-closed-note">⚠️ ${no.sure ? 'Closed' : 'Probably closed'} ${no.what === 'day' ? `on ${escHtml(day ? day.name : 'this day')}` : `at ${escHtml(slotToTime(slot))}`}.</div>`;
   html += `<div class="dm-section" id="dmHours">${hoursHtml(act, dayId)}</div>${needHtml(act)}${addressHtml(act)}${phoneHtml(eff)}`;
   if (eff.n) html += `<div class="dm-section"><div class="lbl">Notes</div><div class="val" id="dmNotes">${said(eff.n)}</div></div>`;
   if (act.loc) html += `<div class="dm-section"><div class="lbl">Location</div><div class="val">${escHtml(act.loc)}</div></div>`;
