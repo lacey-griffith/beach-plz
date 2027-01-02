@@ -186,10 +186,31 @@
     return h.holiday ? `Usually ${t}` : h.about ? `About ${t}` : `Open ${t}`;
   }
 
-  // The date and the minute where the trip is. Hawaii keeps one clock all year,
-  // and somebody following along from home should read the same answer.
+  // The time zone the trip is in, or '' when it isn't known. A trip's record has
+  // no zone of its own. Hawaii has one, and for anywhere else it is looked up
+  // from a stop, once, and kept on the phone (learnZone in index.html).
+  const ZONES = 'bp_zones';
+  const zoneKey = trip => `${(trip || {}).id || ''} ${P.plain((trip || {}).location)}`;
+  const zones = () => { try { return JSON.parse(root.localStorage.getItem(ZONES)) || {}; } catch (e) { return {}; } };
+  const clockIn = zone => new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  function zoneOf(trip) {
+    return P.inHawaii(trip) ? 'Pacific/Honolulu' : String(zones()[zoneKey(trip)] || '');
+  }
+  function keepZone(trip, zone) {
+    try { clockIn(zone); root.localStorage.setItem(ZONES, JSON.stringify(Object.assign(zones(), { [zoneKey(trip)]: zone }))); return true; } catch (e) { return false; }   // not a zone this phone knows, or storage is blocked
+  }
+  // The date and the minute where the trip is, so somebody following along from
+  // home reads the same answer as the people on it. With no zone known, it is the
+  // phone's own clock.
   function nowAt(trip, date) {
-    const n = date || new Date(), t = P.inHawaii(trip) ? new Date(n.getTime() - 600 * 60000) : new Date(n.getTime() - n.getTimezoneOffset() * 60000);
+    const n = date || new Date(), zone = zoneOf(trip);
+    if (zone) {
+      try {
+        const t = Object.fromEntries(clockIn(zone).formatToParts(n).map(p => [p.type, p.value]));
+        return { iso: `${t.year}-${t.month}-${t.day}`, min: Number(t.hour) * 60 + Number(t.minute) };
+      } catch (e) { /* a phone without that zone: its own clock */ }
+    }
+    const t = new Date(n.getTime() - n.getTimezoneOffset() * 60000);
     return { iso: t.toISOString().slice(0, 10), min: t.getUTCHours() * 60 + t.getUTCMinutes() };
   }
   // Open or closed at this minute of the day `h` is for: { open, says }, or null
@@ -202,7 +223,7 @@
     return { open: false, says: h.open.length ? 'Closed for the day' : 'Closed today' };
   }
 
-  const api = { on, words, status, nowAt, say, week, fromSite, typedOk, clock, holiday, WEEK };
+  const api = { on, words, status, nowAt, zoneOf, keepZone, say, week, fromSite, typedOk, clock, holiday, WEEK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BeachHours = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
