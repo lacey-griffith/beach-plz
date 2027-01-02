@@ -402,6 +402,7 @@ body.has-active .cal-wrap { box-shadow: var(--elev-shadow), 0 0 0 2px var(--acti
 .cc-flight a.nm { display: block; color: inherit; text-decoration: none; }
 .cc-card.done a.nm { text-decoration: line-through; }
 .col-flight.done { text-decoration: line-through; color: var(--muted); }
+.cc-flight .mt.cc-be { color: var(--ocean-d); font-weight: 800; }
 .cc-flight .cc-who { cursor: inherit; flex-wrap: wrap; justify-content: flex-end; max-width: 62px; row-gap: 2px; }
 .col-flight { display: block; margin-top: 3px; padding: 2px 4px; border-radius: 6px; background: var(--white); border: 1px solid var(--line); color: var(--ocean-d); font-size: 9px; font-weight: 800; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* .cc-rail owner colors are now applied inline per-person via JS (see ownerBg()) */
@@ -2431,6 +2432,20 @@ function flightTitle(f) {
 function flightDetailLine(f) {
   const arr = flightClock(f.arr);
   return [f.num, arr ? `lands ${arr.h} ${arr.ap}${f.nextDay ? ' next day' : ''}` : ''].filter(Boolean).join(' \u00b7 ');
+}
+// The time the crew plans to be at the airport (`beThere`, set on the Flights
+// card), as minutes before the flight, or null. For one just after midnight that
+// is the evening before. A time that can't be for this flight, because the flight
+// was moved since, counts as not set.
+function flightAhead(f) {
+  const at = flightMinutes(f.dep), be = flightMinutes(f.beThere);
+  if (at === null || be === null) return null;
+  const ahead = (at - be + 1440) % 1440;
+  return ahead > 0 && ahead <= 720 ? ahead : null;
+}
+function flightAirportLine(f) {
+  const t = flightAhead(f) === null ? null : flightClock(f.beThere);
+  return t ? `At the airport by ${t.h} ${t.ap}` : '';
 }
 // A flight is ticked off on its day like any stop. One that came without an id
 // (none do now) has nothing to hang the tick on, so it gets no box.
@@ -4656,14 +4671,14 @@ function buildFlightCard({ f, who }) {
   const card = document.createElement('div');
   card.className = 'cc-card cc-flight' + (done ? ' done' : '') + (f.id ? '' : ' no-tick');
   card.dataset.key = `f:${f.id || ''}`;
-  const t = flightClock(f.dep);
+  const t = flightClock(f.dep), be = flightAirportLine(f);
   const everyone = who.length > 0 && who.length === state.people.length;
-  const says = `${title}, ${t ? `${t.h} ${t.ap}` : 'time not set'}, ${everyone ? 'everyone' : who.map(personName).join(', ') || 'nobody listed'}${done ? ', done' : ''}. Opens Flights.`;
+  const says = `${title}, ${t ? `${t.h} ${t.ap}` : 'time not set'}, ${everyone ? 'everyone' : who.map(personName).join(', ') || 'nobody listed'}${be ? `, ${be.toLowerCase().replace(/ [ap]m$/, x => x.toUpperCase())}` : ''}${done ? ', done' : ''}. Opens Flights.`;
   card.innerHTML = `
     ${f.id ? `<button type="button" class="cc-done" aria-pressed="${done}" aria-label="${escAttr(done ? `${title} is done. Tap to undo.` : `Mark ${title} done`)}"><i aria-hidden="true">✓</i></button>` : ''}
     <div class="cc-rail" style="background:${who.length ? ownerBg(who) : 'var(--muted)'}"></div>
     <div class="cc-time"><div class="h">${t ? t.h : '\u2013'}</div><div class="m">${t ? t.ap : ''}</div></div>
-    <div class="cc-body"><a class="nm" href="${escAttr(flightsHref())}" aria-label="${escAttr(says)}">${escHtml(title)}</a><div class="mt">${escHtml(flightDetailLine(f))}</div></div>
+    <div class="cc-body"><a class="nm" href="${escAttr(flightsHref())}" aria-label="${escAttr(says)}">${escHtml(title)}</a><div class="mt">${escHtml(flightDetailLine(f))}</div>${be ? `<div class="mt cc-be">${escHtml(be)}</div>` : ''}</div>
     <div class="cc-who">${who.map(id => `<div class="av" style="background:${personColor(id)};color:${inkOn([id])}">${escHtml(personInitial(id))}</div>`).join('')}</div>`;
   const tick = card.querySelector('.cc-done');
   if (tick) tick.addEventListener('click', e => { e.stopPropagation(); setFlightDone(f.id, !isFlightDone(f)); });
@@ -4991,7 +5006,7 @@ function renderCalendar() {
         // slot, so a flight sits here in the header at its real time instead.
         + flightsForDay(day.id).map(({ f }) => {
             const t = flightClock(f.dep);
-            return `<a class="col-flight${isFlightDone(f) ? ' done' : ''}" href="${escAttr(flightsHref())}" title="${escAttr(`${flightDetailLine(f)}${isFlightDone(f) ? ' · Done' : ''}`)}">${escHtml(`${t ? `${t.h} ${t.ap} ` : ''}${flightTitle(f)}`)}</a>`;
+            return `<a class="col-flight${isFlightDone(f) ? ' done' : ''}" href="${escAttr(flightsHref())}" title="${escAttr([flightDetailLine(f), flightAirportLine(f), isFlightDone(f) ? 'Done' : ''].filter(Boolean).join(' · '))}">${escHtml(`${t ? `${t.h} ${t.ap} ` : ''}${flightTitle(f)}`)}</a>`;
           }).join('');
       grid.appendChild(h);
     });
@@ -6331,8 +6346,9 @@ function mapDay(dayId) {
       const at = flightMinutes(f.dep), clock = t => { const c = flightClock(t); return c && `${c.h}${c.ap.toLowerCase()}`; };
       const dep = clock(f.dep), arr = clock(f.arr), from = flightPlaceName(f.from), to = flightPlaceName(f.to);
       // One that is done is left out of the drive, like a stop that is done (assets/tripmap.js).
-      return { at, landsAt: f.nextDay ? null : flightMinutes(f.arr), from: f.from, to: f.to, done: isFlightDone(f), title: flightTitle(f), time: dep || 'No time yet',
-        lands: `${dep} flight from ${from || '?'}${arr ? `, lands ${arr}${f.nextDay ? ' next day' : ''}` : ''}`, takesOff: `${dep} flight to ${to || '?'}` };
+      const ahead = flightAhead(f), be = ahead === null ? '' : clock(f.beThere);
+      return { at, ahead, landsAt: f.nextDay ? null : flightMinutes(f.arr), from: f.from, to: f.to, done: isFlightDone(f), title: flightTitle(f), time: dep || 'No time yet',
+        lands: `${dep} flight from ${from || '?'}${arr ? `, lands ${arr}${f.nextDay ? ' next day' : ''}` : ''}`, takesOff: `${dep} flight to ${to || '?'}${be ? `, at the airport by ${be}` : ''}` };
     }),
   };
 }
