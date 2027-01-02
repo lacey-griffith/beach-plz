@@ -1598,6 +1598,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     </div>
     <div class="mfield"><label>Note (optional)</label><input id="mNote" placeholder="Location, tip, etc." maxlength="80"/></div>
     <div class="mfield"><label>Address (optional)</label><input id="mAddr" placeholder="e.g. 323 Beach St, Port Aransas, TX" maxlength="120"/></div>
+    <div class="mfield"><label for="mPhone">Phone (optional)</label><input id="mPhone" type="tel" placeholder="808-555-0123" maxlength="60" autocomplete="off"/></div>
     <div class="mfield"><label>Website (optional)</label><input id="mUrl" placeholder="https://…" maxlength="200"/></div>
     <div class="mfield"><label for="mMenu">Menu link (optional)</label><input id="mMenu" type="url" placeholder="https://…" maxlength="500"/></div>
     <div class="mfield"><label for="mSocial">Instagram or Facebook (optional)</label><input id="mSocial" placeholder="@name or a link" maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false"/></div>
@@ -4799,7 +4800,7 @@ function renderCardCalendar(grid) {
         ? att.map(id => `<div class="av" style="background:${personColor(id)};color:${inkOn([id])}">${escHtml(personInitial(id))}</div>`).join('')
         : `<div class="av" style="background:${personColor(att[0])};color:${inkOn([att[0]])}">${escHtml(personInitial(att[0]))}</div>`;
       const goTo = (to, says, label) => `<a href="${escAttr(BeachSafe.link(to))}" target="_blank" rel="noopener" aria-label="${escAttr(label)}">${escHtml(says)}</a>`;
-      const go = (isDrivingThere(entry, a) ? goTo(directionsUrl(entry, a), 'Maps', `Maps: directions to ${eff.name}`) : '') + (eff.menuUrl ? goTo(eff.menuUrl, 'Menu', `Menu for ${eff.name}`) : '');
+      const go = (isDrivingThere(entry, a) ? goTo(directionsUrl(entry, a), 'Maps', `Maps: directions to ${eff.name}`) : '') + (eff.tel ? `<a href="${escAttr(eff.tel)}" aria-label="${escAttr(`Call ${eff.name}`)}">Call</a>` : '') + (eff.menuUrl ? goTo(eff.menuUrl, 'Menu', `Menu for ${eff.name}`) : '');
       card.innerHTML = `
         <div class="cc-drag-handle" title="Drag to move"><span></span><span></span><span></span></div>
         ${doneBtnHtml('cc-done', entry, eff.name)}
@@ -6219,12 +6220,12 @@ function mapItems() {
     }));
     const kept = on.length ? null : shelvedFor(a.id);
     const one = on.length === 1 ? entryAt(on[0].dayId, on[0].slot) : kept || {};
-    const { name, n, cost, url, menuUrl, socialUrl } = getEffective(one, a);
+    const { name, n, cost, url, menuUrl, socialUrl, tel } = getEffective(one, a);
     const stars = ratingFor(a.id);
     return { id: a.id, name, addr: a.addr, lat: a.lat, lng: a.lng, approx: a.approx, atStay: !!a.addr && isStayAddress(a.addr), on,
       // "Custom activity" is what a note says when nobody has written one, and
       // a cost of 0 is what an idea has when nobody has entered a price.
-      note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url, menuUrl, socialUrl,
+      note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url, menuUrl, socialUrl, tel,
       takes: durLabel(kept && Number(kept.span) >= 1 ? Math.round(Number(kept.span)) : a.dur), closed: closedDayNames(a.cl),
       starredBy: starredByText(a.id), starredByMe: isStarredByMe(a.id),   // the crew's own stars
       stars: stars && { avg: stars.avg.toFixed(1), total: stars.total, sites: stars.sites.length } };
@@ -6472,6 +6473,16 @@ function linkAddress(v) {
   const link = webAddress(t);
   return /^https?:\/\/[^\s"'<>`@]+\.[^\s"'<>`]+$/i.test(link) ? link : null;
 }
+// What a Call button dials, or '' when there is no number to dial.
+const telOf = phone => (BeachPlaces.tel ? BeachPlaces.tel(phone, _activeTrip) : '');   // without it: an older places.js, just after an update
+const BAD_PHONE = 'That phone number doesn\'t look right. Type it with its area code, like 808-555-0123.';
+// A number as typed, '' when nothing was, and null when it can't be called.
+function phoneTyped(v) {
+  const t = String(v || '').trim();
+  return !t || telOf(t) ? t : null;
+}
+// What somebody wrote, with the web addresses in it as links.
+const said = v => (BeachSafe.linked || escHtml)(v);
 // A link going into an href or a value: it can't end the attribute it sits in.
 const linkAttr = v => escAttr(v);
 function getEffective(entry, act) {
@@ -6480,7 +6491,9 @@ function getEffective(entry, act) {
   const known = BeachPlaces.links(act, _activeTrip);
   // One menu, wherever it came from: typed, known, or found by the look-up.
   const found = lookFor(act.id);
+  const phone = String((o.phone !== undefined ? o.phone : act.phone !== undefined ? act.phone : BeachKnow.about(act, _activeTrip).phone) || '').trim();
   return {
+    phone, tel: telOf(phone),
     e:    o.e    !== undefined ? o.e    : act.e,
     name: o.name !== undefined ? o.name : act.name,
     cost: o.cost !== undefined ? o.cost : act.cost,
@@ -6530,8 +6543,8 @@ function openDetailModal(dayId, slot, entry, act) {
   // The place first: where it is, its own pages, then what was written about it.
   html += `<div class="dm-actions dm-links" id="dmLinks">${placeLinksHtml(entry, act)}</div>`;
   if (isClosedToday) html += `<div class="dm-closed-note">⚠️ Heads up — this is normally closed on ${day ? escHtml(day.name) : 'this day'}.</div>`;
-  html += `<div class="dm-section" id="dmHours">${hoursHtml(act, dayId)}</div>${needHtml(act)}${addressHtml(act)}`;
-  if (eff.n) html += `<div class="dm-section"><div class="lbl">Notes</div><div class="val" id="dmNotes">${escHtml(eff.n)}</div></div>`;
+  html += `<div class="dm-section" id="dmHours">${hoursHtml(act, dayId)}</div>${needHtml(act)}${addressHtml(act)}${phoneHtml(eff)}`;
+  if (eff.n) html += `<div class="dm-section"><div class="lbl">Notes</div><div class="val" id="dmNotes">${said(eff.n)}</div></div>`;
   if (act.loc) html += `<div class="dm-section"><div class="lbl">Location</div><div class="val">${escHtml(act.loc)}</div></div>`;
 
   const mealNow = eventMeal(dayId, slot, entry);
@@ -6583,11 +6596,11 @@ function changeTimeFromDetail(dayId, slot) {
   openMoveTpicker(dayId, slot, entry, act);
 }
 
-// Directions and the place's own pages, each named for where it goes.
+// Directions, its phone and the place's own pages, each named for where it goes.
 function placeLinksHtml(entry, act) {
   const eff = getEffective(entry, act);
   const link = (to, says, look) => (to ? `<a class="dm-btn ${look}" href="${escAttr(BeachSafe.link(to))}" target="_blank" rel="noopener">${escHtml(says)}</a>` : '');
-  return link(directionsUrl(entry, act), 'Directions', 'maps') + link(eff.url, 'Website', 'site') + link(eff.menuUrl, 'Menu', 'site') + link(eff.socialUrl, BeachPlaces.socialName(eff.socialUrl), 'site');
+  return link(directionsUrl(entry, act), 'Directions', 'maps') + (eff.tel ? `<a class="dm-btn site" id="dmCall" href="${escAttr(eff.tel)}" aria-label="${escAttr(`Call ${eff.name}`)}">Call</a>` : '') + link(eff.url, 'Website', 'site') + link(eff.menuUrl, 'Menu', 'site') + link(eff.socialUrl, BeachPlaces.socialName(eff.socialUrl), 'site');
 }
 // ── What a place's website says ─────────────────────────────────────
 // A look-up somebody asked for is kept with the trip when it found something.
@@ -6624,8 +6637,9 @@ function showLook(actId) {
   document.getElementById('dmLinks').innerHTML = placeLinksHtml(entry, act);
 }
 
-function callHtml(phone) {
-  return phone ? `<a class="dm-call" href="tel:+1${escAttr(phone.replace(/\D/g, ''))}">Call ${escHtml(phone)}</a>` : '';
+// Its number, to read out or copy. The Call button is at the top.
+function phoneHtml(eff) {
+  return eff.phone ? `<div class="dm-section" id="dmPhone"><div class="lbl">Phone</div><div class="val">${eff.tel ? `<a class="dm-call" href="${escAttr(eff.tel)}">${escHtml(eff.phone)}</a>` : escHtml(eff.phone)}</div></div>` : '';
 }
 // When it is open on the day it is on, and right now if that is today.
 function hoursHtml(act, dayId) {
@@ -6647,7 +6661,7 @@ function hoursHtml(act, dayId) {
   if (past) { pill = ''; hint = ''; }
   return `<div class="lbl">Hours${DAYS[day] ? ` on ${escHtml(`${DAYS[day].name}, ${DAYS[day].date}`)}` : ''}</div>
     <div class="val dm-open"><span>${escHtml(says)}</span>${pill ? `<span class="dm-now ${escAttr(tone)}">${escHtml(pill)}</span>` : ''}</div>
-    ${hint ? `<div class="dm-hint">${escHtml(hint)}</div>` : ''}${past ? '' : callHtml(know.phone)}`;
+    ${hint ? `<div class="dm-hint">${escHtml(hint)}</div>` : ''}`;
 }
 function needHtml(act) {
   const { notes } = BeachKnow.about(act, _activeTrip);
@@ -6746,6 +6760,10 @@ function openEditMode(dayId, slot) {
         <label class="edit-lbl" for="editAddr">Address</label>
         <input class="edit-inp" id="editAddr" maxlength="200" autocomplete="off" value="${escAttr(eventAddress(act))}">
       </div>` : ''}
+      <div class="edit-field">
+        <label class="edit-lbl" for="editPhone">Phone</label>
+        <input class="edit-inp" id="editPhone" type="tel" placeholder="808-555-0123" maxlength="60" autocomplete="off" value="${escAttr(eff.phone)}">
+      </div>
       <div class="edit-row">
         <div class="edit-field half">
           <label class="edit-lbl" for="editOpens">Opens</label>
@@ -6797,6 +6815,10 @@ function saveEdit(dayId, slot) {
   const menuUrl = linkAddress(document.getElementById('editMenu').value);
   if (menuUrl === null) { toast(BAD_MENU, 'w', 5000); return; }
 
+  const phone = document.getElementById('editPhone').value.trim(), phoneNew = phone !== getEffective(entry, act).phone;
+  if (phoneNew && phoneTyped(phone) === null) { toast(BAD_PHONE, 'w', 5000); return; }
+  const ownPlace = state.customActs.find(a => a.id === act.id);
+
   // The place's own, the same on every day it is on.
   const addrEl = document.getElementById('editAddr'), addr = addrEl ? addrEl.value.trim() : null;
   const typed = (state.openHours || {})[act.id], opens = document.getElementById('editOpens').value, closes = document.getElementById('editCloses').value;
@@ -6805,12 +6827,14 @@ function saveEdit(dayId, slot) {
     if (url !== getEffective(entry, act).url) { delete lookSeen[act.id]; delete lookNote[act.id]; }
     if (opens !== ((typed && typed.open) || '') || closes !== ((typed && typed.close) || '')) setOpenHours(act.id, opens ? { open: opens, close: closes, closed: (typed && typed.closed) || [] } : null);
     if (addr !== null && addr !== eventAddress(act)) setPlaceAddress(act.id, addr);
+    if (ownPlace && phoneNew) ownPlace.phone = phone;   // empty is kept too: taken off on purpose
   };
 
   const override = { name, cost, n, url, socialUrl };
   // Kept with the event only when someone changed it, so an edit to the notes
   // doesn't hold on to a menu that is corrected later.
   if (menuUrl !== getEffective(entry, act).menuUrl || (entry.override && entry.override.menuUrl !== undefined)) override.menuUrl = menuUrl;
+  if (!ownPlace && (phoneNew || (entry.override && entry.override.phone !== undefined))) override.phone = phone;
   // A new length keeps the start time. Growing into another event is refused
   // by name, with nothing changed, rather than writing over it.
   const lenEl = document.getElementById('editLen');
@@ -6869,7 +6893,7 @@ function closeDetailModal() {
 
 function closeModal() {
   document.getElementById('modal').style.display = 'none';
-  ['mName','mCost','mNote','mAddr','mUrl','mMenu','mSocial'].forEach(id => document.getElementById(id).value = '');
+  ['mName','mCost','mNote','mAddr','mPhone','mUrl','mMenu','mSocial'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('mDur').value = '2';
   document.getElementById('mClosed').value = '';
 }
@@ -6877,6 +6901,8 @@ function submitCustom() {
   const name = document.getElementById('mName').value.trim();
   if (!name) { toast('Name is required!', 'e'); return; }
   const addr = document.getElementById('mAddr').value.trim();
+  const phone = phoneTyped(document.getElementById('mPhone').value);
+  if (phone === null) { toast(BAD_PHONE, 'w', 5000); return; }
   const siteUrl = webAddress(document.getElementById('mUrl').value);
   const menuUrl = linkAddress(document.getElementById('mMenu').value);
   if (menuUrl === null) { toast(BAD_MENU, 'w', 5000); return; }
@@ -6895,6 +6921,7 @@ function submitCustom() {
     isCustom: true,
   };
   if (addr) act.addr = addr;
+  if (phone) act.phone = phone;
   if (siteUrl) act.url = siteUrl;
   if (menuUrl) act.menuUrl = menuUrl;
   if (socialUrl) act.socialUrl = socialUrl;
@@ -7020,7 +7047,7 @@ const Chat = {
       const day = ts.toLocaleDateString([], { month: 'short', day: 'numeric' });
       div.innerHTML = `
         ${!isMe ? `<div class="chat-who" style="color:${personColor(m.who)}">${escHtml(personName(m.who))}</div>` : ''}
-        <div class="chat-bubble">${escHtml(m.text)}</div>
+        <div class="chat-bubble">${said(m.text)}</div>
         <div class="chat-ts">${day} · ${time}</div>
       `;
       el.appendChild(div);

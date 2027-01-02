@@ -81,4 +81,12 @@ rec = D.toRecord(snap({ ideas: [idea({ extra: { menuUrl: 'https://e.com/menu' } 
 ok(rec.customActs[0].menuUrl === 'https://e.com/menu' && rec.placed.mon1[4].override.menuUrl === '', 'it comes back, and one that is not a web address does not', [rec.customActs[0].menuUrl, rec.placed.mon1[4].override]);
 ops = diff(snap(), r => { r.customActs.push({ id: 'custom-9', name: 'Bakery', dur: 2, n: '', menuUrl: 'https://e.com/' + 'x'.repeat(3000) }); });
 ok(ops[0].set.extra.menuUrl === '' && ops[0].set.name === 'Bakery', 'a menu link too long to be real does not cost the rest', ops);
+// And its phone number, in the words it was typed in. No change to the database: it travels with the extras.
+ops = diff(snap(), r => { r.customActs.push({ id: 'custom-9', name: 'Bakery', dur: 2, n: '', phone: '(808) 555-0123 x4' }); [4, 5].forEach(i => { r.placed.mon1[i].override = { phone: '' }; }); });
+ok(ops.find(o => o.t === 'idea').set.extra.phone === '(808) 555-0123 x4' && ops.find(o => o.t === 'stop').set.override.phone === '', 'a phone number is saved with its idea, and one taken off an event stays off', ops);
+const called = snap({ ideas: [idea({ extra: { phone: '(808) 555-0123 x4' } })], stops: [stop('a', '2027-03-01', null, 60, { pos: 600.5, override: { phone: '808-555-0199' } })] });
+rec = D.toRecord(called);
+ok(rec.customActs[0].phone === '(808) 555-0123 x4' && rec.anytime.a.override.phone === '808-555-0199' && diff(called, () => {}).length === 0, 'it comes back as it went, for a plan with no time too', rec);
+ops = diff(called, r => { r.customActs[0].phone = '808-555-0111'; });
+ok(ops.length === 1 && ops[0].set.extra.phone === '808-555-0111', 'and can be changed', ops);
 console.log(`${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

@@ -5,9 +5,12 @@
 //
 //   escHtml(v)          text, for between tags and inside "quoted" attributes
 //   BeachSafe.link(v)   a web address for an href, or '' when it isn't http(s)
+//   BeachSafe.linked(v) text like escHtml's, with the web addresses typed in it
+//                       made into links that open in a new tab
 //   BeachSafe.color(v)  a #rrggbb colour for a style, or the one given instead
 //   BeachSafe.rich(v)   a list item as it is stored: already escaped, and maybe
-//                       with the few tags the built-in packing list uses
+//                       with the few tags the built-in packing list uses. A web
+//                       address in it is a link, as with linked
 //   BeachSafe.plain(v)  the same item as plain words, for an edit box
 //   does('fn', a, b)    what a button does when it is tapped
 //   picks('fn', a, b)   the same for a tick box or a list, when it changes
@@ -35,6 +38,26 @@
     return /^https?:\/\/[^\s"'<>`]+$/i.test(t) ? t : '';
   }
 
+  // Words somebody typed, with any web address in them made into a link. What
+  // ends a sentence is not part of the address, and a bracket only is when it was
+  // opened inside it. It looks like the words around it, so every theme can be
+  // read, with a line under it.
+  const WEB = /\b(?:https?:\/\/|www\.)[^\s"'<>`]+/gi;
+  function linked(v) {
+    const t = String(v === undefined || v === null ? '' : v);
+    let out = '', from = 0;
+    t.replace(WEB, (hit, at) => {
+      let end = hit.replace(/[.,;:!?…*_]+$/, '');
+      while (/[)\]}]$/.test(end) && end.split(/[([{]/).length < end.split(/[)\]}]/).length) end = end.slice(0, -1).replace(/[.,;:!?…*_]+$/, '');
+      const to = link(/^www\./i.test(end) ? `https://${end}` : end);
+      if (!/^https?:\/\/[^/?#]*[^/?#.]\.[^/?#.]/i.test(to)) return hit;   // "https://" alone, or no dot in it
+      out += esc(t.slice(from, at)) + `<a href="${esc(to)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;overflow-wrap:anywhere">${esc(end)}</a>`;
+      from = at + end.length;
+      return hit;
+    });
+    return out + esc(t.slice(from));
+  }
+
   // ── List items ───────────────────────────────────────────────────────────
   // They have always been stored as markup: what was typed, escaped, and for
   // the built-in packing list a few tags around it.
@@ -46,7 +69,7 @@
   function rich(v) {
     const open = [];
     const out = parts(v).map((x, i) => {
-      if (!(i % 2)) return esc(unesc(x));
+      if (!(i % 2)) return linked(unesc(x));
       const name = /^<\/?([a-z]+)/.exec(x)[1];
       if (x[1] !== '/') { open.push(name); return x; }
       if (open[open.length - 1] !== name) return '';   // closes nothing that is open
@@ -113,7 +136,7 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', seal); else seal();
   }
 
-  const api = { esc, color, link, rich, plain, does, picks };
+  const api = { esc, color, link, linked, rich, plain, does, picks };
   root.BeachSafe = api;
   root.BeachTap = { allow };
   root.escHtml = esc;
