@@ -24,7 +24,7 @@ check('a beach has no hours to check, and hours somebody typed for it still win'
   assert.equal(H.words(on('Lanikai Beach', SAT, { location: 'Texas' })), 'Hours not known');
 });
 check('a day left out of the list is not known, which is not the same as closed', () => {
-  assert.equal(on('Native Books', MON).open, null);
+  assert.equal(on('Wild Crafted Hawaii', MON).open, null);
   assert.equal(on("The Bird's Nest Coffee", '2027-01-07').open, null);
 });
 check('a holiday: posted hours are used, otherwise they are only the usual ones', () => {
@@ -98,5 +98,47 @@ check('today and Saturday: what was missing is in the list', () => {
   assert.equal(w({ name: 'Countryside Cafe', addr: cafe }, SAT), 'Open 7am to 7:30pm'); assert.equal(w("Countryside Cafe (Kea'au)", SAT), 'Open 7am to 7:30pm');
   assert.equal(w({ name: 'Countryside Cafe', addr: '87-1 Farrington Hwy, Wai\u02bbanae, HI' }, SAT), 'Hours not known');
   assert.equal(w('Wild Crafted Hawaii', SAT), 'About 7am to 1:30pm'); assert.equal(w('Wild Crafted Hawaii', FRI), 'Hours not known');
+});
+check('what can be planned: inside its hours, and nowhere else', () => {
+  const sat = n => on(n, SAT), cat = on({ name: 'Hawaii Cat Cafe', addr: '415 Kapahulu Ave' }, SAT), at = (h, t, now) => H.fits(h, t === null ? null : H.clock(t), now);
+  assert.equal(at(cat, '10:00'), null); assert.equal(at(cat, '19:59'), null);
+  assert.deepEqual(at(cat, '09:30'), { what: 'time', sure: true }); assert.deepEqual(at(cat, '20:00'), { what: 'time', sure: true });
+  assert.equal(at(cat, null), null, 'with no time, only the day counts');
+  assert.deepEqual(at(on("KCC Farmers' Market", SUN), null), { what: 'day', sure: true }); assert.deepEqual(at(on("KCC Farmers' Market", SUN), '08:00'), { what: 'day', sure: true });
+  // Two openings in a day, and the gap between them.
+  const bay = sat('Hilo Bay Cafe'); assert.equal(at(bay, '14:00'), null); assert.deepEqual(at(bay, '14:30'), { what: 'time', sure: true }); assert.equal(at(bay, '17:00'), null);
+  // Past midnight.
+  const late = on({ name: 'X', typed: { open: '18:00', close: '02:00' } }, SAT); assert.equal(at(late, '23:30'), null); assert.deepEqual(at(late, '17:30'), { what: 'time', sure: true });
+  assert.equal(H.cutShort(late, 1410, 1500), null); assert.equal(H.cutShort(late, 1410, 1590), 1560);
+  assert.equal(H.cutShort(cat, 1170, 1230), 1200); assert.equal(H.cutShort(cat, 1140, 1200), null);
+  // Nobody knows, outdoors, or never shut: no reason to refuse.
+  ["Somebody's hike", 'Lanikai Beach', 'Volcano National Park'].forEach(n => { assert.equal(at(sat(n), '08:00'), null); assert.equal(at(sat(n), null), null); });
+});
+check('only hours that are certain refuse; the rest ask', () => {
+  const at = (h, t) => H.fits(h, H.clock(t));
+  assert.equal(at(on('Kona Coffee Purveyors', SAT), '17:00').sure, false);          // listings only
+  assert.equal(H.fits(on('Skull-Face Books & Vinyl', SUN), null).sure, false);
+  const pub = d => on({ name: 'Waikiki Brewing Company', addr: '1945 Kalakaua Ave' }, d);
+  assert.equal(at(pub(SAT), '08:30').sure, true); assert.equal(at(pub(SUN), '09:00').sure, false);   // football Sundays
+  assert.equal(at(on('Hilo Burger Joint', FRI), '08:00').sure, false);              // usual hours, on a holiday
+  assert.equal(at(on({ name: "Leonard's Bakery", addr: '933 Kapahulu Ave' }, FRI), '08:00').sure, true);   // posted for that day
+  assert.equal(at(on({ name: 'X', found: 'Mo-Su 10:00-16:00' }, SAT), '08:00').sure, false);   // read off a website by the app
+  assert.equal(at(on('Nu\u02bbuanu Pali Lookout', SAT), '19:00').sure, true); assert.equal(at(on('Nu\u02bbuanu Pali Lookout', '2027-06-05'), '19:00').sure, false);   // read too long ago
+  assert.deepEqual(H.fits(on("KCC Farmers' Market", SAT), null, 1290), { what: 'over', sure: false }); assert.equal(H.fits(on("KCC Farmers' Market", SAT), null, 600), null);
+});
+check('hours put right for one date are for that date, and win', () => {
+  const t = { name: "KCC Farmers' Market", closed: ['sun'], typed: { on: { [SUN]: '09:00-12:00' } } };
+  assert.deepEqual(on(t, SUN), { open: [[540, 720]], about: false, holiday: '', from: 'typed' });
+  assert.deepEqual(on(t, '2027-01-10').open, []); assert.deepEqual(on(t, SAT).open, [[450, 660]]);
+  ['soon', '25:00-26:00', '', null, 7].forEach(v => assert.deepEqual(on({ ...t, typed: { on: { [SUN]: v } } }, SUN).open, []));
+  assert.deepEqual(on({ name: 'X', typed: { on: 'x' } }, SUN).open, null);
+});
+check("Saturday and Sunday's places, as their own pages had them on Jan 1, 2027", () => {
+  const w = (name, addr, d) => H.words(on({ name, addr }, d));
+  [["KCC Farmers' Market", '', 'Open 7:30am to 11am', 'Closed that day'], ["Leonard's Bakery", '933 Kapahulu Ave', 'Open 5:30am to 7pm', 'Open 5:30am to 7pm'],
+    ['Liliha Bakery, Waikiki', '2330 Kal\u0101kaua Ave, Level 3', 'Open 7am to 10pm', 'Open 7am to 10pm'], ['Plantoem Cafe', '', 'Open 8am to 6pm', 'Open 8am to 5pm'],
+    ['Iolani Palace', '', 'Open 9am to 4pm', 'Closed that day'], ['Makapu\u02bbu Lighthouse Trail', '', 'Open 7am to 6:45pm', 'Open 7am to 6:45pm'],
+    ['Maui Brewing Co. Waikiki', '', 'Open 11am to 11pm', 'Open 11am to 11pm'], ['Hawaii Cat Cafe', '415 Kapahulu Ave', 'Open 10am to 8pm', 'Open 10am to 5pm'],
+  ].forEach(([n, a, sat, sun]) => { assert.equal(w(n, a, SAT), sat, n); assert.equal(w(n, a, SUN), sun, n); });
 });
 console.log(`\n${pass} of ${all} passed`);

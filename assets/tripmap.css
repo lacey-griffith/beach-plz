@@ -183,6 +183,7 @@ p.tmap-starred { margin-top: 5px; font-size: 14px; }
 .tmap-stop { margin-top: 14px; }
 .tmap-times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
 .tmap-times button { min-height: 44px; padding: 0 2px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.tmap-times .shut { border-color: var(--border); color: var(--muted); font-weight: 600; text-decoration: line-through; }
 .tmap-times :disabled { border-color: var(--border); background: none; color: var(--muted); font-weight: 600; text-decoration: line-through; cursor: default; }
 .tmap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 7px 16px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; }
 button.tmap-row { cursor: pointer; }
