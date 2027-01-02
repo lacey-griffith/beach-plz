@@ -8,7 +8,7 @@
   --bg: #1c1030; --raise: #2f1f4a; --ink: #1c1030; --paper: #fff4e6; --soft: #cdbfe0; --go: #ffb833;
   --a: #ff5c7a; --b: #ffb833; --c: #3ed598; --d: #58b4ff; --e: #c58bff;
   --lead: #0b0616;
-  --wide: min(100vw, 480px); --vh: 100vh;
+  --wide: min(100vw, 480px); --vh: 100vh; --kb: 0px;
 }
 @supports (height: 1svh) { :root { --vh: 100svh; } }
 * { box-sizing: border-box; }
@@ -19,6 +19,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 h1, h2, h3, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 :focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
+[tabindex='-1']:focus { outline: none; }
 .wait { padding: 40vh 24px 0; text-align: center; color: var(--soft); }
 .soft { color: var(--soft); }
 .small { font-size: 15px; }
@@ -31,7 +32,8 @@ ul { list-style: none; }
 .top h1.long { font-size: 20px; }
 .sticker { display: inline-block; max-width: 100%; background: var(--paper); color: var(--ink); font-weight: 600; border-radius: 10px; padding: 5px 11px; box-shadow: 0 3px 0 var(--lead); }
 .top .sticker { min-height: 44px; max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: rotate(-2deg); }
-.offline { background: var(--go); color: var(--ink); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: 15px; font-weight: 600; line-height: 1.25; }
+/* Over the title, so the card doesn't move under a finger when the signal comes and goes. */
+.offline { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 6; max-width: 456px; margin: 0 auto; background: var(--go); color: var(--ink); border-radius: 10px; padding: 12px; font-weight: 600; line-height: 1.25; text-align: center; box-shadow: 0 4px 0 var(--lead); }
 
 /* ── The window ── */
 .window { background: var(--lead); padding: 4px; border-radius: 50% 50% 10px 10px / calc(var(--wide) * .252) calc(var(--wide) * .252) 10px 10px; box-shadow: 0 7px 0 #00000066; }
@@ -43,9 +45,9 @@ ul { list-style: none; }
   --pane: calc((var(--wide) - 32px - 3px * (var(--n) - 1)) / var(--n));
   width: calc((100% - 3px * (var(--n) - 1)) / var(--n)); height: var(--tall);
   display: flex; align-items: center; justify-content: center; text-align: center; position: relative;
-  background: var(--dim); color: var(--paper); border-radius: 4px; padding: 2px 3px;
+  background: var(--dim); color: var(--paper); border-radius: 4px; padding: 2px calc(var(--pane) * .035);
   font-weight: 600; font-stretch: 78%; font-variation-settings: 'wdth' 78; white-space: normal; line-height: 1.08; font-size: calc(var(--pane) * var(--fs));
-  transition: background-color .25s, color .25s;
+  transition: background-color .25s, color .25s; -webkit-user-select: none; user-select: none;
 }
 .window.s5 { --n: 5; --tall: clamp(70px, (var(--vh) - 300px) / 5, 92px); }
 .window.s4 { --n: 4; --tall: clamp(84px, (var(--vh) - 300px) / 4, 112px); }
@@ -102,8 +104,8 @@ li:first-child > .row, .row:first-child { border-top: 0; }
 [hidden] { display: none !important; }
 
 /* ── Sheets ── */
-.shade { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #07030fcc; z-index: 10; display: flex; align-items: flex-end; justify-content: center; }
-.sheet { width: 100%; max-width: 480px; max-height: 92vh; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg); border-radius: 22px 22px 0 0; padding: 22px 18px calc(24px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 0 var(--go); }
+.shade { position: fixed; top: 0; right: 0; bottom: var(--kb); left: 0; background: #07030fcc; z-index: 10; display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: 100%; max-width: 480px; max-height: 94%; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg); border-radius: 22px 22px 0 0; padding: 22px 18px calc(24px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 0 var(--go); }
 .sheet .btn { margin-top: 18px; }
 .sheet .btn + .btn { margin-top: 14px; }
 
@@ -119,7 +121,7 @@ li:first-child > .row, .row:first-child { border-top: 0; }
 .shard { position: fixed; top: -40px; width: 16px; height: 22px; clip-path: polygon(10% 0, 100% 22%, 72% 100%, 0 70%); pointer-events: none; z-index: 21; animation: fall 2.6s cubic-bezier(.3, .2, .7, 1) both; }
 @keyframes fall { to { transform: translateY(112vh) rotate(540deg); } }
 
-#toast { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 30; max-width: 456px; margin: 0 auto; pointer-events: none; }
+#toast { position: fixed; left: 12px; right: 12px; bottom: max(calc(76px + env(safe-area-inset-bottom)), calc(var(--kb) + 12px)); z-index: 30; max-width: 456px; margin: 0 auto; pointer-events: none; }
 #toast p { background: var(--paper); color: var(--ink); border-radius: 12px; padding: 12px 16px; font-weight: 600; line-height: 1.25; box-shadow: 0 4px 0 var(--lead); }
 
 @media (prefers-reduced-motion: reduce) { .shard { display: none; } .pane { transition: none; } }
