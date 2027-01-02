@@ -62,12 +62,13 @@ function fill(box, sig, build) {
   box._sig = sig;
   const at = box.contains(document.activeElement) && document.activeElement.getAttribute('data-k');
   box.replaceChildren(...[build()].flat(9).filter(Boolean));
-  if (at) { const el = [...box.querySelectorAll('[data-k]')].find(x => x.getAttribute('data-k') === at); if (el) el.focus(); }
+  if (at) { const el = [...box.querySelectorAll('[data-k]')].find(x => x.getAttribute('data-k') === at); if (el) el.focus({ preventScroll: true }); }
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 
 // ── What this phone remembers ────────────────────────────────────────────
-const KEY = decodeURIComponent((location.hash || '').slice(1));
+// Only the key itself: a link can pick up a full stop or a space on its way through a chat.
+const KEY = ((location.hash || '').match(/^#([A-Za-z0-9_-]+)/) || [])[1] || '';
 const SHELF = 'bingo:' + KEY;
 const mem = Object.assign({ token: null, state: null, queue: [], seen: [] }, (() => { try { return JSON.parse(localStorage.getItem(SHELF)) || {}; } catch (e) { return {}; } })());
 const keep = () => { try { localStorage.setItem(SHELF, JSON.stringify(mem)); } catch (e) { /* private mode: it lasts until the page closes */ } };
@@ -75,8 +76,10 @@ const keep = () => { try { localStorage.setItem(SHELF, JSON.stringify(mem)); } c
 const ui = { tab: 'card', theme: null, offline: false, gone: false };
 
 // ── Talking to the game ──────────────────────────────────────────────────
+let flight = null;     // the check for news that is on its way, if any
 async function ask(fn, args) {
   const cfg = window.BINGO, stop = new AbortController(), timer = setTimeout(() => stop.abort(), 9000);
+  if (fn === 'state' || fn === 'mark') flight = { stop, at: Date.now() };
   const headers = { apikey: cfg.apiKey, 'Content-Type': 'application/json' };
   let res, body;
   try {
@@ -89,7 +92,8 @@ async function ask(fn, args) {
 
 // Takes in what the game sent, unless this phone already has something newer.
 function take(s) {
-  if (!s || s.same) return;
+  if (!s) return;
+  if (s.same) return celebrate();
   const old = mem.state;
   if (old && s.v < old.v) return;
   mem.state = s;
@@ -97,7 +101,7 @@ function take(s) {
   if (mem.token && !s.me) { mem.token = null; mem.queue = []; closeSheets(); toast(ERRORS.no_player); }
   if (s.me && old && old.me && s.round && (!old.round || old.round.id !== s.round.id)) {
     mem.queue = mem.queue.filter(q => q.round === s.round.id);
-    closeBingo();
+    closeBingo(); closeSheets(x => x._round === false);      // "Start a new round?" was about the one that just ended
     if (s.round.by && s.round.by !== s.me.name) toast(`${s.round.by} started round ${s.round.n}.`);
   }
   ui.lastNews = Date.now();
@@ -110,14 +114,18 @@ async function sync() {
   syncing = true; clearTimeout(timer);
   try {
     while (mem.token && mem.queue.length) {
-      const q = mem.queue[0]; q.sent = true;
+      const q = mem.queue[0], who = mem.token; q.sent = true;
       let s = null;
       try { s = await ask('mark', { p_token: mem.token, p_round: q.round, p_cell: q.cell, p_on: q.on }); }
       catch (e) { q.sent = false; if (e.code === 'no_signal') throw e; if (e.code === 'round_over') toast(ERRORS.round_over); }
       mem.queue = mem.queue.filter(x => x !== q); keep();
+      if (who !== mem.token) continue;
       if (s) take(s); else render();
     }
-    take(await ask('state', { p_token: mem.token, p_since: mem.state ? mem.state.v : null }));
+    // An answer meant for whoever was playing here a moment ago (before joining, or
+    // before switching to somebody else) is thrown away, and asked for again.
+    const who = mem.token, s = await ask('state', { p_token: who, p_since: mem.state ? mem.state.v : null });
+    if (who === mem.token) take(s); else again = true;
     misses = 0; setOffline(false);
   } catch (e) {
     if (e && e.code === 'no_game') { ui.gone = true; syncing = false; render(); return; }
@@ -137,9 +145,10 @@ function setOffline(on) { if (ui.offline !== on) { ui.offline = on; render(); } 
 
 // For everything but marking a square: needs signal, and says so if there is none.
 async function act(btn, fn, args, note) {
+  const who = mem.token;
   if (btn) btn.disabled = true;
   if (note) note.textContent = '';
-  try { const s = await ask(fn, { p_token: mem.token, ...args }); take(s); return s; }
+  try { const s = await ask(fn, { p_token: who, ...args }); if (who === mem.token) take(s); return s; }
   catch (e) { if (note) note.textContent = says(e); else toast(says(e)); if (e.code !== 'no_signal') sync(); return null; }
   finally { if (btn) btn.disabled = false; }
 }
@@ -160,7 +169,17 @@ const themeOf = id => mem.state.themes.find(t => t.id === id);
 const playing = () => themeOf(mem.state.round ? mem.state.round.theme : mem.state.theme) || mem.state.themes[0];
 const sizeFor = count => (SIZES.find(s => count >= s[0]) || [0, 0])[1];
 
+let last = { cell: -1, at: 0 };
 function tap(cell) {
+  const now = Date.now(), twice = last.cell === cell && now - last.at < 350;      // a double tap is one tap
+  last = { cell, at: now };
+  if (twice) return;
+  const rd = mem.state.round, marks = myMarks();
+  // A slip on a winning square would give up first place, so that one is asked about.
+  if (marks.includes(cell) && best(rd.size, marks) === rd.size && best(rd.size, marks.filter(c => c !== cell)) < rd.size) return slipSheet(rd.id, cell);
+  put(cell);
+}
+function put(cell) {
   const rd = mem.state.round, on = !myMarks().includes(cell);
   const waiting = mem.queue.find(q => q.round === rd.id && q.cell === cell && !q.sent);
   if (waiting) waiting.on = on; else mem.queue.push({ round: rd.id, cell, on });
@@ -172,9 +191,9 @@ function tap(cell) {
 const WIDE = { W: .85, M: .72, m: .72, w: .65, i: .23, l: .28, I: .24, j: .23, '!': .24, '.': .22, ',': .22, "'": .18, '’': .21, f: .35, t: .35, r: .37, '-': .32 };
 const widthOf = s => [...s].reduce((a, c) => a + (WIDE[c] || (c > '\u2000' ? 1 : c >= 'A' && c <= 'Z' ? .57 : .48)), 0);
 // The biggest lettering that fits, as a share of the pane's width.
-function fit(text, n) {
-  const words = (text.match(/[^ -]*-|[^ -]+/g) || ['']).map(widthOf), room = .9, high = { 5: .96, 4: .9, 3: .84 }[n];
-  const min = { 5: .132, 4: .115, 3: .09 }[n];
+function fit(text, n, wide = 1) {
+  const words = (text.match(/[^ -]*-|[^ -]+/g) || ['']).map(w => widthOf(w) * wide), room = .85, high = { 5: .96, 4: .9, 3: .84 }[n];
+  const min = { 5: .125, 4: .115, 3: .09 }[n];
   for (let fs = { 5: .21, 4: .2, 3: .175 }[n]; fs > min; fs -= .004) {
     let lines = 1, x = 0, ok = true;
     for (const w of words) {
@@ -212,7 +231,7 @@ function windowEl(onTap) {
       was = sig; box.className = 'window s' + n;
       panes = cells.map((c, i) => {
         const text = c ? words[c] || '' : free;
-        const vars = { ...pane(n, i), '--fs': fit(text, n) };
+        const vars = { ...pane(n, i), '--fs': fit(text, n, c ? 1 : 1.45) };
         return onTap && c ? h('button', { type: 'button', vars, onclick: () => onTap(i) }, text) : h('div', { vars }, text);
       });
       grid.replaceChildren(...panes);
@@ -267,6 +286,7 @@ function joinScreen() {
     const note = h('p', { class: 'note', role: 'alert' });
     const go = h('button', { class: 'btn', type: 'button' }, 'Join the game');
     const join = async () => {
+      if (go.disabled) return;
       const nm = name.value.trim();
       if (!nm) { note.textContent = 'Type your name first.'; return; }
       const same = mem.state.players.find(p => p.name.toLowerCase() === nm.toLowerCase());
@@ -293,7 +313,7 @@ function comeBack(p) {
   });
 }
 function welcome() { ui.tab = 'card'; window.scrollTo(0, 0); render(); }
-const offline = () => ui.offline ? h('p', { class: 'offline', role: 'status' }, 'No signal. Keep tapping. Your squares will go through when you’re back.') : null;
+const offline = () => ui.offline ? h('p', { class: 'offline', role: 'status' }, 'No signal. Keep tapping, it’ll catch up.') : null;
 
 function gameScreen() {
   const s = mem.state, rd = s.round, t = playing(), me = mine();
@@ -389,20 +409,28 @@ function newRound(themeId) {
   const s = mem.state, t = themeOf(themeId), change = s.round && s.round.theme !== themeId, n = sizeFor(t.sayings.length);
   if (!n) { toast(ERRORS.few_sayings); return; }
   if (!s.round) return startRound(null, themeId);
+  const from = s.round.id;      // if somebody else starts one first, this does nothing
   sheet(change ? `Switch everyone to ${t.name}?` : 'Start a new round?', (body, close) => {
     const note = h('p', { class: 'note', role: 'alert' });
-    const yes = h('button', { class: 'btn', type: 'button', onclick: async () => { if (await startRound(yes, themeId, note)) close(); } }, 'Deal new cards');
+    const yes = h('button', { class: 'btn', type: 'button', onclick: async () => { if (await startRound(yes, themeId, note, from)) close(); } }, 'Deal new cards');
     body.append(h('p', {}, `Everyone’s card is swapped for a new ${n} by ${n} one, and the squares marked so far are cleared. Rounds already won still count.`), note, yes,
       h('button', { class: 'btn quiet', type: 'button', onclick: close }, 'Keep this round'));
-  });
+  })._round = false;
 }
-async function startRound(btn, themeId, note) {
-  const r = await act(btn, 'new_round', { p_round: mem.state.round ? mem.state.round.id : null, p_theme: themeId }, note);
+function slipSheet(round, cell) {
+  sheet('Take back your bingo?', (body, close) => {
+    body.append(h('p', {}, 'That square is part of it. Clearing the square gives up your place in this round.'),
+      h('button', { class: 'btn', type: 'button', onclick: close }, 'Keep my bingo'),
+      h('button', { class: 'btn bad', type: 'button', onclick: () => { close(); if (mem.state.round.id === round && myMarks().includes(cell)) put(cell); } }, 'Take it back'));
+  })._round = false;
+}
+async function startRound(btn, themeId, note, from = null) {
+  const r = await act(btn, 'new_round', { p_round: from, p_theme: themeId }, note);
   if (r) { closeBingo(); go('card'); }
   return r;
 }
 function invite() {
-  const link = location.href;
+  const link = location.href.split('#')[0] + '#' + KEY;
   sheet('Invite family', body => {
     const q = window.qrcode(0, 'M'); q.addData(link); q.make();
     const n = q.getModuleCount(); let d = '';
@@ -439,6 +467,7 @@ function buildSayings(box) {
     text.value = '';
     toast(!r.added ? 'Already on the list.' : mem.state.round && shown().id === mem.state.round.theme ? `Added ${plural(r.added, 'saying')}. In play from the next round.` : `Added ${plural(r.added, 'saying')}.`);
   } }, 'Add to the list');
+  text.addEventListener('focus', () => { ui.theme = shown().id; });      // stays with this theme, even if somebody switches the game to another
   screen.themes = h('div'); screen.about = h('div'); screen.list = h('div');
   box.append(screen.themes, screen.about, h('div', { class: 'part' }, h('label', { for: 'add' }, 'Add sayings, one on each line'), text, note, h('div', { class: 'part' }, add)), screen.list);
 }
@@ -493,8 +522,9 @@ function sheet(heading, build) {
   build(box, close);
   if (!box.querySelector('.btn:last-child') || heading === 'Invite family' || heading === 'You') box.append(h('button', { class: 'btn quiet', type: 'button', onclick: close }, 'Close'));
   shade._close = close; $('sheets').append(shade); $('app').inert = true; head.focus({ preventScroll: true });
+  return shade;
 }
-function closeSheets() { for (const s of [...$('sheets').querySelectorAll('.shade')]) s._close(); }
+function closeSheets(which = () => true) { for (const s of [...$('sheets').querySelectorAll('.shade')]) if (which(s)) s._close(); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeBingo(); closeSheets(); } });
 
 let toastTimer = 0;
@@ -503,13 +533,16 @@ function toast(text) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').replaceChildren(), 4000);
 }
 
+const typing = () => { const el = document.activeElement; return !!el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && !!el.value && !el.closest('[hidden]'); };
+document.addEventListener('focusout', () => setTimeout(celebrate, 500));
+
 // Shows each bingo once on every phone. A bingo taken back (a square unmarked by
 // mistake) goes away again.
 function celebrate() {
   const s = mem.state; if (!s || !s.me || !s.round) return;
   const open = $('sheets').querySelector('.bingo');
   if (open) { if (!s.wins.some(w => w.id === open._win)) closeBingo(); return; }
-  if ($('sheets').querySelector('.shade')) return;       // in the middle of typing: it waits until they close that
+  if ($('sheets').querySelector('.shade') || typing()) return;       // in the middle of something: it waits until they are done
   const i = s.wins.findIndex(w => !mem.seen.includes(w.id)); if (i < 0) return;
   const w = s.wins[i], p = s.players.find(x => x.id === w.player); if (!p || !p.cells) return;
   mem.seen = [...mem.seen, w.id].slice(-200); keep();
@@ -527,7 +560,16 @@ function celebrate() {
 function closeBingo() { const b = $('sheets').querySelector('.bingo'); if (b) { b.remove(); if (!$('sheets').querySelector('.shade')) $('app').inert = false; } }
 
 // ── Start ────────────────────────────────────────────────────────────────
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); else clearTimeout(timer); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return clearTimeout(timer);
+  if (syncing && flight && Date.now() - flight.at > 2500) flight.stop.abort();      // asked before the phone was locked: that answer isn't coming
+  sync();
+});
+// An open keyboard covers the bottom of the page on iPhones. Sheets and messages sit above it.
+if (window.visualViewport) {
+  const v = window.visualViewport, lift = () => document.documentElement.style.setProperty('--kb', (v.scale > 1.01 ? 0 : Math.max(0, Math.round(window.innerHeight - v.height - v.offsetTop))) + 'px');
+  v.addEventListener('resize', lift); v.addEventListener('scroll', lift);
+}
 window.addEventListener('online', sync); window.addEventListener('pageshow', e => { if (e.persisted) sync(); });
 window.addEventListener('hashchange', () => location.reload());
 document.addEventListener('pointerdown', () => { ui.lastTouch = Date.now(); }, { passive: true });
