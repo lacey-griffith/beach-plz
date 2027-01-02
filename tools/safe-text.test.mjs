@@ -28,12 +28,12 @@ const ok = (c, m) => { if (c) good++; else fail(m); };
 //   made of the above:  a ? 'on' : '' / `<i>${escHtml(x)}</i>` / list.map(…).join('')
 //   a plain number:     x.length, Number(x), x + 1
 //   made here:          one of the names below, each looked at by hand
-const ESCAPES = /^(?:escHtml|escAttr|esc|linkAttr|does|picks|BeachSafe\.(?:esc|rich|color))\(/;
+const ESCAPES = /^(?:escHtml|escAttr|esc|linkAttr|does|picks|BeachSafe\.(?:esc|rich|linked|color)|said)\(/;
 // These build markup or short words out of parts that are escaped inside them,
 // or hold nothing anybody typed. Before adding a name, check that is true.
 const MADE_HERE = new Set(`
   starIconHtml ratingPillHtml ratingDetailHtml ideaStatusHtml starPillHtml dayWishHtml doneBtnHtml takeWithListHtml
-  renderEnrichmentHTML hoursHtml callHtml needHtml addressHtml lookHtml placeLinksHtml stIcon showLink pinHtml syncHtml sheetHtml todoHtml dayHtml taskHtml qSection groupHtml LOCK line PLACE
+  renderEnrichmentHTML hoursHtml phoneHtml needHtml addressHtml lookHtml placeLinksHtml stIcon showLink pinHtml syncHtml sheetHtml todoHtml dayHtml taskHtml qSection groupHtml LOCK line PLACE
   durLabel slotToTime ownerBg inkOn personColor colorOf checklistColColor mcColColor shade fmtDate fmtMin dayLabel
   box copyBtn go chip ray rays
 `.split(/\s+/).filter(Boolean));

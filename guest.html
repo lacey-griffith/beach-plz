@@ -91,6 +91,9 @@ const PROXY_BASE = 'https://beach-plz-proxy.lacey-griffith04.workers.dev';
 document.getElementById('hdrTitle').textContent = TRIP_NAME;
 document.getElementById('hdrSub').textContent   = [DATES, LOC].filter(Boolean).join(' · ');
 
+// What somebody wrote, with the web addresses in it as links.
+const said = v => (BeachSafe.linked || escHtml)(v);
+
 // Time helpers
 const H_START = 8;   // the planner's day starts at 8am (index.html)
 function slotToTime(s) {
@@ -154,7 +157,7 @@ function renderAll(record) {
     ci.doorCode  && { ico:'🔐', lbl:'Door code',    val: ci.doorCode,  copyable: true, code: true },
     ci.wifi      && { ico:'📶', lbl:'WiFi network', val: ci.wifi,      copyable: true },
     ci.wifiPw    && { ico:'🔑', lbl:'WiFi password',val: ci.wifiPw,    copyable: true, code: true },
-    ci.notes     && { ico:'📝', lbl:'Notes',        val: ci.notes,     copyable: false },
+    ci.notes     && { ico:'📝', lbl:'Notes',        val: ci.notes,     copyable: false, links: true },
   ].filter(Boolean);
 
   if (condoFields.length) {
@@ -164,7 +167,7 @@ function renderAll(record) {
         <div class="info-ico">${f.ico}</div>
         <div class="info-body">
           <div class="info-lbl">${f.lbl}</div>
-          <div class="info-val${f.code?' code':''}">${escHtml(f.val)}</div>
+          <div class="info-val${f.code?' code':''}">${f.links?said(f.val):escHtml(f.val)}</div>
           ${f.copyable ? `<button class="copy-btn" ${does('copyText', f.val)}>Copy</button>` : ''}
         </div>
       </div>`;

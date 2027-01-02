@@ -327,6 +327,30 @@
     return hit ? hit[0] : 'Social';
   }
 
+  // A phone number as somebody typed it, as what a Call button dials: "tel:+1808…",
+  // or '' when it can't be one, so there is never a button that dials nothing.
+  // Brackets, dots, dashes, words around it and an extension are all fine. With
+  // two numbers, the first. Without an area code it is one only in Hawaii, which
+  // has a single one.
+  function tel(typed, trip) {
+    let t = String(typed === undefined || typed === null ? '' : typed).normalize('NFKC').replace(/^\s*tel:/i, '');
+    // 808-555-POKE: letters that finish a number stand for its keys.
+    t = t.replace(/(\d{3}[\s.-]*)([A-Z]{4,7})\b/, (m, a, w) => a + w.replace(/[A-Z]/g, c => '22233344455566677778889999'['ABCDEFGHIJKLMNOPQRSTUVWXYZ'.indexOf(c)]));
+    const re = /(\+?)\s*(\(?\d[\d\s().\-\u2010-\u2015\u00b7]*\d)(?:\s*(?:,|;)?\s*(?:ext(?:ension|\.)?|x|#)\s*[.:]?\s*(\d{1,6})\b)?/gi;
+    for (const [, plus, body, ext] of t.matchAll(re)) {
+      let d = body.replace(/\D/g, '');
+      const us = x => /^[2-9]\d{2}[2-9]\d{6}$/.test(x);
+      if (!plus && /^011[1-9]\d{6,14}$/.test(d)) d = `+${d.slice(3)}`;
+      else if (plus && d[0] !== '1' && /^[2-9]\d{6,14}$/.test(d)) d = `+${d}`;
+      else if (d.length === 11 && d[0] === '1' && us(d.slice(1))) d = `+${d}`;
+      else if (!plus && us(d)) d = `+1${d}`;
+      else if (!plus && /^[2-9]\d{6}$/.test(d) && inHawaii(trip)) d = `+1808${d}`;
+      else continue;
+      return `tel:${d}${ext ? `,${ext}` : ''}`;
+    }
+    return '';
+  }
+
   const real = (v, max) => typeof v === 'number' && isFinite(v) && Math.abs(v) <= max;
 
   // { lat, lng } when it is certain, otherwise { why }.
@@ -379,5 +403,6 @@
 
   const api = { locate, areas, isleOf, metres, plain, street, houseNumber, inHawaii, links, menuFound, hoursLines, socialLink, socialName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  api.tel = tel;
   root.BeachPlaces = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

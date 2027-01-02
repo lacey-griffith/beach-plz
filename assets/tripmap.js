@@ -85,52 +85,58 @@
   const wide = () => !!(window.matchMedia && window.matchMedia(WIDE).matches);
 
   // ── What is on the map, and what is not ──────────────────────────────
-  function read() {
-    const trip = host.trip();
-    items = host.items().map(it => {
+  function places() {
+    const trip = host.trip(), ok = v => typeof v === 'number' && isFinite(v);
+    const all = host.items().map(it => {
       const at = P.locate(it, trip);
       return Object.assign({}, it, at, { pinned: at.lat !== undefined });
     });
     // A saved spot thousands of miles from everything else is a bad look-up.
-    const pins = items.filter(x => x.pinned);
+    const pins = all.filter(x => x.pinned);
     if (pins.length > 2) {
       const mid = k => pins.map(x => x[k]).sort((a, b) => a - b)[Math.floor(pins.length / 2)];
       const centre = { lat: mid('lat'), lng: mid('lng') };
       pins.forEach(x => { if (P.metres(centre, x) > 1500000) { x.pinned = false; x.why = 'unsure'; } });
     }
-    const ok = v => typeof v === 'number' && isFinite(v);
-    stays = host.stays().map(x => Object.assign({}, x, { stay: true, on: [], pinned: ok(x.lat) && ok(x.lng) }));
+    return { items: all, stays: host.stays().map(x => Object.assign({}, x, { stay: true, on: [], pinned: ok(x.lat) && ok(x.lng) })) };
+  }
+  function read() {
+    ({ items, stays } = places());
     if (placing && !stays.some(x => x.id === placing)) { placing = null; pos = 'half'; }
     if (day) readDay(); else number();
   }
 
   // ── One day ──────────────────────────────────────────────────────────
-  const marked = () => stays.filter(x => x.pinned);
-  function readDay() {
-    today = host.day(day);
-    ports = [];
-    if (!today) { day = route = null; trying = false; number(); return; }
-    every = items;
-    const byAct = new Map(every.map(x => [x.id, x]));
-    const seen = new Set();
-    today.stops.forEach(s => {
+  const marked = (all = stays) => all.filter(x => x.pinned);
+  // Gives each stop of a day its place on the map.
+  function pinStops(d, all, homes) {
+    const byAct = new Map(all.map(x => [x.id, x])), seen = new Set();
+    d.stops.forEach(s => {
       const it = byAct.get(s.act);
       s.key = `${s.act}@${s.ref}`;   // ref: its half hour, or its id when it has no time
       s.id = seen.has(s.act) ? s.key : s.act;   // the same place twice in a day
       seen.add(s.act);
       s.it = it;
       // Anything at the house is as private as the house.
-      s.spot = it && it.pinned ? { lat: it.lat, lng: it.lng, priv: !!it.atStay || marked().some(h => P.metres(h, it) < 150) } : null;
+      s.spot = it && it.pinned ? { lat: it.lat, lng: it.lng, priv: !!it.atStay || marked(homes).some(h => P.metres(h, it) < 150) } : null;
       // Nobody drives back to a stop that is done: it keeps its pin, ticked, and
       // the route passes it over like a stop with no pin.
       s.at = s.done ? null : s.spot;
     });
+  }
+  const dayFor = (d, homes) => ({ stops: d.stops, flights: d.flights, homes: marked(homes).map(h => ({ lat: h.lat, lng: h.lng, priv: true })), dayStart: d.dayStart, now: d.now });
+  function readDay() {
+    today = host.day(day);
+    ports = [];
+    if (!today) { day = route = null; trying = false; number(); return; }
+    every = items;
+    pinStops(today, every, stays);
     think();
     listDay();
     want();
   }
   function think() {
-    route = R.plan({ stops: today.stops, flights: today.flights, homes: marked().map(h => ({ lat: h.lat, lng: h.lng, priv: true })), dayStart: today.dayStart, now: today.now }, R.known());
+    route = R.plan(dayFor(today, stays), R.known());
     if (today.past) route.better = null;
     // With only rough times, the best order would change again as the roads came
     // in, so nothing is suggested before they do.
@@ -328,7 +334,9 @@
         for (let i = 0; i < g.length; i++) for (let j = left.length - 1; j >= 0; j--) if (P.metres(g[i], left[j]) < span / 7) g.push(...left.splice(j, 1));
         out.push(g);
       }
-      if (out.length > 1) out.filter(g => g.length > 1).forEach(g => clumps.push(g.sort((a, b) => a.n - b.n)));
+      // One that is ticked off is part of how far the day goes, and has no number
+      // to be named by.
+      if (out.length > 1) out.map(g => g.filter(x => !x.ticked)).filter(g => g.length > 1).forEach(g => clumps.push(g.sort((a, b) => a.n - b.n)));
     });
     clumps.sort((a, b) => b.length - a.length);
   }
@@ -1067,12 +1075,25 @@
   // What is wrong with getting there when this order would, if anything.
   function problem(s, v) {
     if (!v || s.still) return '';
-    if (v.wrong === 'shut') return `Closes at ${H.say(v.until)}, and you'd get there around ${near15(v.begin)}`;
-    if (v.wrong === 'maybe') return `Usually closes at ${H.say(v.until)}, and you'd get there around ${near15(v.begin)}`;
-    if (v.wrong === 'short') return `${s.maybe ? 'Usually closes' : 'Closes'} at ${H.say(v.until)}, so it would be a short stop`;
+    const there = v.own ? `it's planned for ${H.say(v.begin)}` : `you'd get there around ${near15(v.begin)}`, closes = s.maybe ? 'Usually closes' : 'Closes';
+    if (v.wrong === 'shut') return `Closes at ${H.say(v.until)}, and ${there}`;
+    if (v.wrong === 'maybe') return `Usually closes at ${H.say(v.until)}, and ${there}`;
+    if (v.wrong === 'early') return `${s.maybe ? 'Usually opens' : 'Opens'} at ${H.say(v.until)}, and ${v.own ? `it's planned for ${H.say(v.at)}` : `you'd get there around ${near15(v.arrive)}`}`;
+    if (v.wrong === 'short') return `${closes} at ${H.say(v.until)}, so it would be a short stop`;
     if (v.wrong === 'missed') return `You'd get there around ${near15(v.begin)}`;
-    if (v.wrong === 'late') return `You'd get there around ${near15(v.arrive)}`;
+    if (v.wrong === 'late') return `You'd get there around ${near15(v.arrive)}${v.until ? `, and it ${s.maybe ? 'usually ' : ''}closes at ${H.say(v.until)}` : ''}`;
     return '';
+  }
+  // The flight the day gets to too late, in two parts, or null.
+  function flightWords(flights, d) {
+    // (Just after an update a phone can hold an older dayroute.js, which has no `flights`.)
+    const x = d.past ? null : (flights || []).find(f => f.late > 10);
+    if (!x) return null;
+    const last = d.stops.find(s => s.key === x.stop), by = Math.floor(x.by / 15) * 15, gone = d.now !== null && d.now >= by;
+    // With a time of their own for being there, that is what the day is held to.
+    const own = typeof x.ready === 'number' && x.back <= x.at - 30;
+    return [own ? `This day gets you to the airport after ${H.say(x.ready)}` : `This day ${x.back > x.at - 30 ? 'misses' : 'is tight for'} your ${H.say(x.at)} flight`,
+      `You'd reach ${x.name} around ${near15(x.back)}${own ? `, for your ${H.say(x.at)} flight` : ''}${!gone && x.there >= by ? ', so drop a stop to make it.' : `. ${gone ? 'Head to the airport now.' : `Leave ${last ? last.name : 'your last stop'} by ${H.say(by)}, or drop a stop.`}`}`];
   }
   function stopRow(s, v) {
     const it = items.find(x => x.stop && x.stop.key === s.key);
@@ -1130,13 +1151,8 @@
     const out = els.body, stops = inOrder(), better = route.better, visits = trying ? better.visits : route.visits;
     const tip = (says, more, cls) => { const t = el('div', `tmap-tip${cls ? ` ${cls}` : ''}`); t.append(el('b', '', says)); if (more) t.append(el('span', '', more)); out.append(t); return t; };
     // A day that gets to the airport too late says so before anything else.
-    // (Just after an update a phone can hold an older dayroute.js, which has no `flights`.)
-    const close = today.past ? null : ((trying ? better : route).flights || []).find(f => f.late > 10);
-    if (close) {
-      const last = today.stops.find(s => s.key === close.stop), by = Math.floor(close.by / 15) * 15, gone = today.now !== null && today.now >= by;
-      tip(close.back > close.at - 30 ? `This day misses your ${H.say(close.at)} flight` : `This day is tight for your ${H.say(close.at)} flight`,
-        `You'd reach ${close.name} around ${near15(close.back)}. ${gone ? 'Head to the airport now.' : `Leave ${last ? last.name : 'your last stop'} by ${H.say(by)}, or drop a stop.`}`, 'tmap-late');
-    }
+    const close = flightWords((trying ? better : route).flights, today);
+    if (close) tip(close[0], close[1], 'tmap-late');
     const off = today.past ? [] : stops.filter(s => !s.spot && !s.done && !s.past);
     // One the route can't count is said out loud: the day is longer than it looks.
     if (off.length) tip(`${and(off.map(s => s.name))} ${off.length === 1 ? "isn't" : "aren't"} counted`, `No pin yet. Add ${off.length === 1 ? 'its address' : 'their addresses'} to put ${off.length === 1 ? 'it' : 'them'} on the route.`, 'tmap-nopin');
@@ -1185,9 +1201,12 @@
     });
     fly(Infinity);
 
-    const left = stops.filter(s => !s.done && !s.past && s.it), go = left.slice(0, 4);
+    const left = stops.filter(s => !s.done && !s.past && s.it);
+    // Google is only handed what it can find: a stop with no address and no pin
+    // would be searched for by its name, and end up anywhere.
+    const findable = left.filter(s => s.spot || s.it.addr), go = findable.slice(0, 4);
     if (go.length > 1) {
-      const a = el('a', 'tmap-drive', left.length > go.length ? `Next ${go.length} stops in Google Maps` : 'This route in Google Maps');
+      const a = el('a', 'tmap-drive', findable.length > go.length ? `Next ${go.length} stops in Google Maps` : 'This route in Google Maps');
       a.href = host.driveThrough(go.map(s => s.act));
       a.target = '_blank';
       a.rel = 'noopener';
@@ -1301,6 +1320,12 @@
       b.addEventListener('click', () => { close({ keepFocus: true }); host.openEvent(it.act || it.id, o); });
       acts.appendChild(b);
     }
+    if (/^tel:\+\d/.test(it.tel || '')) {
+      const a = el('a', '', 'Call');
+      a.href = it.tel;
+      a.setAttribute('aria-label', `Call ${it.name}`);
+      acts.appendChild(a);
+    }
     // The place's own pages, each named for where it goes.
     [[it.url, 'Website'], [it.menuUrl, 'Menu'], [it.socialUrl, it.socialUrl && P.socialName(it.socialUrl)]].forEach(([to, says]) => {
       if (!/^https?:\/\//i.test(to || '')) return;
@@ -1332,7 +1357,11 @@
     line.append(...facts);
     out.push(line);
     if (it.starredBy) out.push(el('p', 'tmap-starred', it.starredBy));
-    if (it.note) out.push(el('p', 'tmap-info', it.note));
+    if (it.note) {
+      const p = el('p', 'tmap-info', it.note);
+      if (window.BeachSafe && BeachSafe.linked) p.innerHTML = BeachSafe.linked(it.note);
+      out.push(p);
+    }
     return out;
   }
 
@@ -1475,11 +1504,12 @@
       b.dataset.act = `at-${t.slot}`;
       b.disabled = !t.free;
       if (!t.free) b.setAttribute('aria-label', `${t.label}, not free`);
+      else if (t.shut) { b.className = 'shut'; b.setAttribute('aria-label', `${t.label}, closed then`); }   // a tap says why
       b.addEventListener('click', () => addAt(it.id, adding.day, t.slot));
       grid.appendChild(b);
     });
     box.appendChild(grid);
-    box.appendChild(el('p', 'tmap-hint', "Crossed-out times don't fit."));
+    box.appendChild(el('p', 'tmap-hint', plan.times.some(t => t.free && t.shut) ? `${plan.hours.says}. Crossed-out times are closed or don't fit.` : "Crossed-out times don't fit."));
     return box;
   }
   function addAt(id, day, slot) {
@@ -1674,5 +1704,28 @@
     draw();
   }
 
-  window.BeachMap = { setup(h) { host = h; }, open, close, refresh, isOpen };
+  // ── The same warnings, on the day page ───────────────────────────────
+  // What would go wrong with a day in its own order, without opening the map and
+  // without touching one that is open: { flight: [what, more] or null, stops: Map
+  // of ref to words, from, today }. `sure` is false while the phone doesn't have
+  // the roads; learn() asks for them, and sends what the map sends: places
+  // anyone can visit, and never where they are staying.
+  function warnings(id) {
+    const d = host && host.day(id);
+    if (!d || d.past) return null;
+    const all = places();
+    pinStops(d, all.items, all.stays);
+    const r = R.plan(Object.assign(dayFor(d, all.stays), { asIs: true }), R.known()), parts = r.parts.map(ends), stops = new Map();
+    d.stops.filter(s => !s.still).forEach(s => {
+      const says = s.open && !s.open.length ? s.hours.says : problem(s, r.visits.get(s.key));
+      if (says) stops.set(String(s.ref), says);
+    });
+    return {
+      flight: flightWords(r.flights, d), stops, today: d.now !== null, from: near15(r.parts.length ? r.parts[0].from : 540),
+      sure: parts.every(x => R.knows(x)),
+      async learn(still) { let all = true; for (const x of parts) all = await R.learn(x, still) && all; return all; },
+    };
+  }
+
+  window.BeachMap = { setup(h) { host = h; }, open, close, refresh, isOpen, warnings };
 })();

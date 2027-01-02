@@ -90,6 +90,29 @@ title('Nature near a day');
   same(await p.broke(), [], 'nothing broke');
   await p.close();
 }
+title('One that has closed for the day');
+{
+  server.put(T, made());
+  const p = await phone({ server, now: '2027-01-02T18:30:00-10:00', other });
+  await p.open('index.html', 1200);
+  await p.run("BeachMap.open('sat2')"); await p.until("document.querySelector('.tmap-wild')&&!document.querySelector('.tmap-wild').hidden", 8000);
+  const ask = async () => { await p.run("document.querySelector('.tmap-wild').getAttribute('aria-pressed')==='true'||document.querySelector('.tmap-wild').click()"); await sleep(700); await p.run("(document.querySelector('[data-row=nat-rainbow-falls]')||{click(){}}).click()"); await sleep(700); await p.run("document.querySelector('[data-act=add-wild]').click()"); await sleep(500); };
+  const before = await p.run(plans);
+  await ask();
+  const says = await p.run(text('#closedBox'));
+  ok(/Rainbow Falls closed at 5:30/.test(says) && !/still in your ideas/.test(says), `it says so first (${says})`);
+  await shot(p, '7-closed');
+  await p.run("[...document.querySelectorAll('#closedBox button')].find(b=>/Don't add/.test(b.textContent)).click()"); await sleep(500);
+  same(await p.run(plans), before, "Don't add it leaves no trace of it");
+  ok(await p.run("!!document.querySelector('[data-act=add-wild]')"), 'and its card is still there');
+  await p.run("document.querySelector('[data-act=add-wild]').click()"); await sleep(500);
+  await p.run("[...document.querySelectorAll('#closedBox button')].find(b=>/Add it anyway/.test(b.textContent)).click()"); await sleep(3500);
+  const on = server.get(T);
+  ok(on.customActs.filter(a => a.id === 'nat-rainbow-falls').length === 1 && Object.values(on.anytime).filter(e => e.actId === 'nat-rainbow-falls' && e.day === 'sat2').length === 1, 'Add it anyway adds it, once, and saves it');
+  ok(/Sat, Jan 2/.test(await p.run(text('.tmap-card .tmap-when'))), 'and its card is now a stop');
+  same(await p.broke(), [], 'nothing broke');
+  await p.close();
+}
 title('Where there is nothing to offer');
 {
   server.put(T, made({ anytime: {} }));
