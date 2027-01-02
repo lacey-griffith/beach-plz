@@ -47,6 +47,8 @@ jobs:
       - run: node tools/know.test.mjs
       # Call buttons dial what was typed, and outside links open in a new tab.
       - run: node tools/links.test.mjs
+      # The outdoor places the map can offer.
+      - run: node tools/nature.test.mjs
 
   pages:
     name: Page assets
@@ -96,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [text, saves, offline, map, warnings, flights, closed]
+        test: [text, saves, offline, map, warnings, flights, closed, nature]
     steps:
       - uses: actions/checkout@v4
       # 22 for its built-in WebSocket. The browser is the Chrome that is

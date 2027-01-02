@@ -96,6 +96,7 @@
 <script src="assets/hours.js"></script>
 <script src="assets/know.js"></script>
 <script src="assets/dayroute.js"></script>
+<script src="assets/nature.js"></script>
 <script src="assets/tripmap.js"></script>
 <link rel="stylesheet" href="assets/tripmap.css">
 <script src="assets/calviews.js"></script>
@@ -3926,14 +3927,15 @@ function broughtBack(actId, dayId) {
 // Everything that puts a stop on a day, or gives it a time, asks here first. False
 // means it can't go there: nothing has changed, and a window says why. When the
 // hours aren't certain that window can also let it through, and wrong hours can
-// be put right in it. `again(anyway)` does what was asked once more.
-function canPlan(actId, dayId, slot, moving, again) {
+// be put right in it. `again(anyway)` does what was asked once more. `offered` is
+// one that isn't the trip's yet, so there is no idea to fall back on.
+function canPlan(actId, dayId, slot, moving, again, offered = false) {
   const no = closedFor(actId, dayId, slot);
-  if (no) showClosed(no, actId, dayId, slot, moving, again);
+  if (no) showClosed(no, actId, dayId, slot, moving, again, offered);
   return !no;
 }
 const listed = a => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
-function closedWords(no, actId, dayId, slot, moving) {
+function closedWords(no, actId, dayId, slot, moving, offered) {
   const a = getAct(actId), i = DAYS.findIndex(d => d.id === dayId), day = `${DAYS[i].name}, ${DAYS[i].date}`, h = openOn(a, a.name, dayId);
   const hours = BeachHours.ranges(h), sure = no.sure, out = [];
   if (no.what === 'over') out.push(`${a.name} closed at ${BeachHours.say(Math.max(...h.open.map(x => x[1])))} today. If you've been already, you can still add it.`);
@@ -3946,13 +3948,13 @@ function closedWords(no, actId, dayId, slot, moving) {
   }
   if (!sure && no.what !== 'over') out.push(h.holiday && h.open.length ? `${h.holiday} may be different, so call first.` : "Its hours aren't certain, so call first.");
   return { title: no.what === 'over' ? 'Closed for today' : `${sure ? 'Closed' : 'Probably closed'} ${no.what === 'time' ? `at ${slotToTime(slot)}` : `on ${DAYS[i].name}`}`,
-    says: out, after: sure ? (moving ? 'Nothing was moved.' : "It wasn't added. It's still in your ideas.") : moving ? "It hasn't moved yet." : "It isn't added yet.",
+    says: out, after: sure ? (moving ? 'Nothing was moved.' : offered ? "It wasn't added." : "It wasn't added. It's still in your ideas.") : moving ? "It hasn't moved yet." : "It isn't added yet.",
     from: h.from === 'typed' ? 'Hours filled in by the crew.' : h.from === 'known' && sure ? 'Hours from its website.' : '' };
 }
 function closeClosed() { document.getElementById('closedBox')?.remove(); }
-function showClosed(no, actId, dayId, slot, moving, again) {
+function showClosed(no, actId, dayId, slot, moving, again, offered) {
   closeClosed();
-  const w = closedWords(no, actId, dayId, slot, moving), a = getAct(actId), iso = dayIso(DAYS.findIndex(d => d.id === dayId));
+  const w = closedWords(no, actId, dayId, slot, moving, offered), a = getAct(actId), iso = dayIso(DAYS.findIndex(d => d.id === dayId));
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; };
   const button = (text, fn, cls) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
   const back = document.activeElement, shut = () => { closeClosed(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
@@ -3977,8 +3979,9 @@ function showClosed(no, actId, dayId, slot, moving, again) {
     acts.append(button(moving ? 'Move it anyway' : 'Add it anyway', () => redo(true)));
   }
   card.append(head, says, acts);
-  // A place that is refused for hours that are wrong has to have a way in.
-  if (iso && no.what !== 'over') card.append(button('These hours are wrong', e => {
+  // A place that is refused for hours that are wrong has to have a way in. One that
+  // is only offered has: saved to ideas, its hours can be changed there.
+  if (iso && !offered && no.what !== 'over') card.append(button('These hours are wrong', e => {
     const row = el('div', 'closed-hours'), pick = text => { const l = el('label', '', text), i = el('input'); i.type = 'time'; i.required = true; l.append(i); row.append(l); return i; };
     const from = pick('Opens'), to = pick('Closes');
     e.currentTarget.replaceWith(el('p', '', `When is it open on ${DAYS.find(d => d.id === dayId).name}? Everyone on the trip will see this.`), row, button('Save hours', () => {
@@ -6562,6 +6565,7 @@ BeachMap.setup({
     const now = state.placed[dayId][slot];
     return !taken && !!now && now.isStart && now.actId === actId;
   },
+  addPlace: addOutdoorPlace,
   trip: () => ({ actsKey: tripActsKey(_activeTrip), location: _activeTrip.location }),
   flights: () => (_fullRecord && Array.isArray(_fullRecord.flights) ? _fullRecord.flights : []).filter(f => f && f.date).length,
   directions: it => it.stay
@@ -6586,6 +6590,26 @@ BeachMap.setup({
     openDetailModal(stop.dayId, stop.slot, entry, getAct(actId));
   },
 });
+// An outdoor place the map offered (assets/nature.js) becomes one of the trip's
+// own ideas, and goes on a day when there is one. Its id is the place's own, so
+// two people adding it at once add it once. True only when it is where it should be.
+function addOutdoorPlace(act, dayId, anyway = false) {
+  if (lookOnly()) { toast('You can look at this trip, not change it.', 'w', 4000); return false; }
+  const had = !!getAct(act.id);
+  if (!had) state.customActs.push({ ...act, createdBy: ui.currentWho });
+  if (dayId) {
+    // If it is closed then, this is asked again from that window, with the place in hand:
+    // until it is added, it isn't among the trip's own to be looked up.
+    const ok = anyway || canPlan(act.id, dayId, null, false, sure => addOutdoorPlace(act, dayId, sure), !had);
+    if (ok && addAnytime(dayId, act.id, null, true)) return true;   // it has said so, and saved
+    if (!had) state.customActs = state.customActs.filter(a => a.id !== act.id);
+    return false;
+  }
+  renderAll();
+  saveBin();
+  toast(`${act.name} is in your ideas`, 's', 4000);
+  return true;
+}
 // Where the family is staying is never sent to be looked up.
 function isStayAddress(addr) {
   const line = BeachPlaces.street(addr);

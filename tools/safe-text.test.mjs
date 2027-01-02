@@ -49,7 +49,7 @@ const WORDS = {
   'party.html': 'minDate title doneCt v.left countTxt pct done total status tight mustLeft todayOpen rows cls q.id q.pre body answered total h',
   'lacey_map.html': 'r.icon r.lbl bg emoji s.emoji s.name s.sub dist',
   'nicole_map.html': 'r.icon r.lbl bg emoji s.emoji s.name s.sub dist',
-  'assets/tripmap.js': 'HOUSE PLANE kind mix',
+  'assets/tripmap.js': 'HOUSE PLANE WILD_ONE kind mix',
 };
 // Whole expressions that are right as they stand.
 const AS_IS = new Set([
