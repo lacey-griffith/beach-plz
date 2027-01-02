@@ -63,6 +63,9 @@ jobs:
           node-version: '20'
       # Local ideas for a new trip, with both look-ups stood in for.
       - run: node tools/localideas.test.mjs
+      # Which island an idea is on, where its pin goes, and what a search finds.
+      - run: node tools/ideafind.test.mjs
+      - run: node tools/places.test.mjs
 
   themes:
     name: Themes can be read

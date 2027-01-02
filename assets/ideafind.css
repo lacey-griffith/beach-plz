@@ -1,0 +1,33 @@
+/* assets/ideafind.css: the search box and the island buttons over a list of ideas. */
+.idea-find { margin: 0 0 10px; }
+.if-box { position: relative; display: flex; align-items: center; }
+.if-box svg { position: absolute; left: 13px; width: 20px; height: 20px; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; pointer-events: none; }
+/* 16px, or an iPhone zooms the page in when the box is tapped. */
+.if-q { -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: 44px; margin: 0; padding: 0 46px 0 41px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--white); color: var(--text); font-family: inherit; font-size: 16px; font-weight: 600; }
+.if-q::placeholder { color: var(--muted); opacity: 1; }
+.if-q::-webkit-search-cancel-button, .if-q::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+.if-x { position: absolute; right: 0; top: 0; width: 44px; height: 44px; border: 0; background: none; color: var(--muted); font-size: 15px; font-weight: 800; cursor: pointer; }
+.idea-find[hidden], .if-x[hidden], .if-areas[hidden] { display: none; }
+.if-areas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.if-area { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 10px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--white); color: var(--ocean-d); font-family: inherit; font-size: 14px; font-weight: 800; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.if-area b { font-weight: 600; }
+.if-area i { display: none; font-style: normal; font-size: 12px; }
+.if-area[aria-pressed="true"] { background: var(--ocean); border-color: var(--ocean); color: #fff; }
+.if-area[aria-pressed="true"] i { display: inline; }
+.if-q:focus-visible, .if-x:focus-visible, .if-area:focus-visible { outline: 3px solid var(--ocean-d); outline-offset: 2px; }
+/* Read out by a screen reader. The buttons show the same numbers. */
+.if-says { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ac.if-none { cursor: default; }
+.if-none .ideas-below-more { margin-top: 10px; }
+
+/* On the page itself it lies on the artwork, so it gets a card like its neighbours. */
+.ideas-below .idea-find { padding: 8px; border-radius: 18px; background: var(--btn-white); box-shadow: var(--bar-shadow); }
+
+/* In the narrow list on a computer. */
+.sidebar .if-q { height: 38px; font-size: 14px; }
+.sidebar .if-x { height: 38px; }
+.sidebar .if-area { min-height: 32px; padding: 0 9px; font-size: 12px; border-radius: 12px; }
+
+/* The + sheet is as tall as its list. With two results it would sink behind the
+   keyboard, search box and all, so it stays tall while something is being found. */
+.sheet.finding, .sheet:focus-within:has(.if-q:focus) { min-height: 82vh; }

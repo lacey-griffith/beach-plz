@@ -203,9 +203,33 @@
   // Somebody on the trip found this one's menu online out of date, so the look-up
   // doesn't bring it back. A menu typed on the place still counts.
   const OLD_MENU = item => /^lanikai brewing\b/.test(plain(item.name)) && /\bvolcano\b/.test(plain(`${item.name} ${item.addr || ''}`));
-  // The same for a place whose listing is its social page and nothing else.
+  // The same for a place's social page, its Instagram where it has one. Each is the
+  // one the place's own website gives, read on Dec 31, 2026, or for a place with no
+  // website, the one on its listing. A place whose website names none is left out.
   const SOCIALS = [
+    // Oahu
     ['https://www.instagram.com/hawaiistarbakery/', ['Hawaii Star Bakery']],
+    ['https://www.instagram.com/maukawarriorsluau/', ['Mauka Luau', 'Mauka Warriors Luau']],
+    ['https://www.instagram.com/waikikibrewco/', ['Waikiki Brewing Company']],
+    ['https://www.instagram.com/beach604house/', ['The Beach House on 604', 'The Beach House by 604']],
+    ['https://www.facebook.com/byodointemple/', ['Byodo-In Temple']],
+    ['https://www.instagram.com/lilihabakery/', ['Liliha Bakery', 'Liliha Bakery, Waikiki']],
+    ['https://www.instagram.com/kailua_crystals/', ['Kailua Crystals']],
+    ['https://www.instagram.com/laakeahealing/', ['Laʻakea Healing & Apothecary', 'Laʻakea Healing']],
+    ['https://www.instagram.com/kalapawai_hawaii/', ['Kalapawai Cafe & Deli', 'Kalapawai Cafe']],
+    ['https://www.instagram.com/BE.kakou/', ['BE.'], '1077 manawai st'],
+    ['https://www.instagram.com/catcafemoffwaikiki/', ['Cat Café MOFF']],
+    ['https://www.instagram.com/polynesianculturalctr/', ['Polynesian Cultural Center']],
+    // Big Island
+    ['https://www.instagram.com/theboochbar/', ['The Booch Bar']],
+    ['https://www.instagram.com/ks_drive_in/', ["K's Drive-In"]],
+    ['https://www.instagram.com/perfectharmonyhawaii/', ['Perfect Harmony Boutique & Tea Room', 'Perfect Harmony']],
+    ['https://www.instagram.com/hilopizzacompany/', ['Hilo Pizza Company']],
+    ['https://www.instagram.com/cococantinahawaii/', ['Coco Cantina']],
+    ['https://www.instagram.com/hiloburgerjoint/', ['Hilo Burger Joint']],
+    ['https://www.instagram.com/momshilo808/', ['Moms Hilo']],
+    ['https://www.instagram.com/wildheartisthawaii/', ['Wild HeArtist']],
+    ['https://www.facebook.com/p/Wailoa-Grill-61555631354374/', ['Wailoa Grill']],
   ];
 
   const ISLANDS = [
@@ -213,6 +237,8 @@
     { name: 'Big Island', s: 18.85, n: 20.3, w: -156.15, e: -154.75 },
     { name: 'Maui', s: 20.5, n: 21.05, w: -156.75, e: -155.95 },
     { name: 'Kauai', s: 21.8, n: 22.3, w: -159.85, e: -159.25 },
+    { name: 'Molokai', s: 21.03, n: 21.23, w: -157.33, e: -156.7 },
+    { name: 'Lanai', s: 20.72, n: 20.94, w: -157.08, e: -156.79 },
   ];
 
   // "Makapuʻu Lookout" and "Makapuu lookout" are one place, however the ʻokina

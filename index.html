@@ -93,6 +93,7 @@
 <script src="assets/refresh.js"></script>
 <link rel="stylesheet" href="assets/refresh.css">
 <script src="assets/places.js"></script>
+<script src="assets/ideafind.js"></script>
 <script src="assets/hours.js"></script>
 <script src="assets/know.js"></script>
 <script src="assets/dayroute.js"></script>
@@ -1114,6 +1115,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 </style>
 <link rel="stylesheet" href="assets/phone.css">
 <link rel="stylesheet" href="assets/calviews.css">
+<link rel="stylesheet" href="assets/ideafind.css">
 </head>
 <body>
 
@@ -1452,6 +1454,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
         <div class="ftab" data-f="custom">Custom</div>
         <div class="ftab" data-f="hidden" title="Removed activities">Hidden</div>
       </div>
+      <div class="idea-find" id="sideFind" data-find></div>
       <div class="local-strip" data-local hidden></div>
       <div id="acList"></div>
     </div>
@@ -1481,6 +1484,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
       <button type="button" id="ideasTabAll" aria-pressed="true" data-tap="showStarredIdeas" data-args="[false]">All</button>
       <button type="button" id="ideasTabStarred" aria-pressed="false" data-tap="showStarredIdeas" data-args="[true]">Starred</button>
     </div>
+    <div class="idea-find" id="ideasBelowFind" data-find></div>
     <div class="local-strip" data-local hidden></div>
     <div id="ideasBelowList"></div>
     <button type="button" class="ideas-below-more" id="ideasBelowMore" hidden></button>
@@ -1547,6 +1551,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   </div>
   <div class="sheet-body">
     <button class="add-btn" data-tap="addOwn">＋ Add custom activity</button>
+    <div class="idea-find" id="sheetFind" data-find></div>
     <div id="sheetAcList"></div>
   </div>
 </div>
@@ -3159,7 +3164,9 @@ function loadFailed() {
 let _refreshPending = false;
 function isTypingInBoard() {
   const ae = document.activeElement;
-  if (!ae) return false;
+  // The box that searches the ideas is never redrawn and saves nothing, so what
+  // the others change still comes in while it is open.
+  if (!ae || ae.classList.contains('if-q')) return false;
   return ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable === true;
 }
 function refreshFromRemote() {
@@ -3546,13 +3553,19 @@ function starredFirst(acts) {
   return acts.map((a, i) => ({ a, i, n: starRank(a) })).sort((x, y) => y.n - x.n || x.i - y.i).map(x => x.a);
 }
 function showStarredIdeas(on) { ui.starredOnly = on; renderIdeasBelow(); }
+// What is being looked for (assets/ideafind.js) narrows both tabs, so each says
+// what a tap on it will show.
+const ideaName = a => { const kept = shelvedFor(a.id); return kept ? getEffective(kept, a).name : a.name; };   // moved back from a day, it may have another name
+const ideaFind = acts => BeachFind.narrow(acts, ideaName);
+const syncFind = (id, acts) => BeachFind.sync(document.getElementById(id), acts, ideaName);
 function syncIdeasTabs() {
-  const acts = allActs(), all = document.getElementById('ideasTabAll'), starred = document.getElementById('ideasTabStarred');
+  const every = allActs(), acts = ideaFind(every), all = document.getElementById('ideasTabAll'), starred = document.getElementById('ideasTabStarred');
   if (!all || !starred) return;
   all.textContent = `All ${acts.length}`;
   starred.textContent = `Starred ${acts.filter(a => starredBy(a.id).length).length}`;
   all.setAttribute('aria-pressed', String(!ui.starredOnly));
   starred.setAttribute('aria-pressed', String(!!ui.starredOnly));
+  syncFind('ideasBelowFind', ui.starredOnly ? every.filter(a => starredBy(a.id).length) : every);
 }
 
 function buildActCard(a, forSheet = false, opts = {}) {
@@ -3628,16 +3641,18 @@ function renderIdeasBelow() {
   const list = document.getElementById('ideasBelowList');
   if (!list) return;
   const acts = allActs();
+  BeachFind.look(acts.concat(hiddenActs()), _activeTrip);
   const rank = a => (daysWithAct(a.id).length ? 2 : a.isCustom ? 0 : 1);
   const ordered = acts.map((a, i) => ({ a, i, r: rank(a) })).sort((x, y) => starRank(y.a) - starRank(x.a) || x.r - y.r || x.i - y.i).map(x => x.a);
-  const starred = ordered.filter(a => starredBy(a.id).length);
-  const shown = ui.starredOnly ? starred : ui.ideasBelowAll ? ordered : ordered.slice(0, IDEAS_BELOW_SHORT);
+  const pool = ui.starredOnly ? ordered.filter(a => starredBy(a.id).length) : ordered, finding = BeachFind.on();
+  const shown = finding ? ideaFind(pool) : ui.starredOnly || ui.ideasBelowAll ? pool : pool.slice(0, IDEAS_BELOW_SHORT);
   list.innerHTML = '';
   if (!ordered.length) list.innerHTML = '<div style="padding:14px 4px;color:var(--muted);font-size:13px">No ideas yet. Tap + to add one.</div>';
+  else if (!shown.length && finding) list.appendChild(BeachFind.nothing(ui.starredOnly ? { says: 'starred', all: () => { ui.starredOnly = false; } } : null));
   else if (!shown.length) list.innerHTML = '<div class="ac" style="cursor:default"><div class="ac-left">Nothing is starred yet. Tap the star on any idea, and everyone on the trip will see it here.</div></div>';
   shown.forEach(a => list.appendChild(buildActCard(a, true, { touchDrag: false })));
   const more = document.getElementById('ideasBelowMore');
-  more.hidden = !!ui.starredOnly || ordered.length <= IDEAS_BELOW_SHORT;
+  more.hidden = finding || !!ui.starredOnly || ordered.length <= IDEAS_BELOW_SHORT;
   more.textContent = ui.ideasBelowAll ? 'Show fewer' : `Show all ${ordered.length} ideas`;
   more.setAttribute('aria-expanded', String(!!ui.ideasBelowAll));
   more.onclick = () => { ui.ideasBelowAll = !ui.ideasBelowAll; renderIdeasBelow(); };
@@ -3650,14 +3665,19 @@ function syncIdeasDay() {
   if (el) el.textContent = d ? `＋ adds to ${d.name}` : '';
 }
 
+const hiddenActs = () => baseActsForTrip().filter(a => state.hiddenBase.includes(a.id));
+// The + sheet, and the side list on a computer with its own tabs. The tabs are not
+// on a phone, so there the sheet always holds every idea.
 function renderSidebar() {
   renderIdeasBelow();
   renderLocalStrip();
   const list = document.getElementById('acList');
   const sheetList = document.getElementById('sheetAcList');
+  document.getElementById('sheet').classList.toggle('finding', BeachFind.on());
   if (ui.curFilter === 'hidden') {
-    const hidden = baseActsForTrip().filter(a => state.hiddenBase.includes(a.id));
-    const empty = '<div style="text-align:center;padding:20px;color:var(--muted);font-size:11px">Nothing hidden — removed activities show up here</div>';
+    const every = hiddenActs(), hidden = ideaFind(every);
+    ['sideFind', 'sheetFind'].forEach(id => syncFind(id, every));
+    const empty = every.length ? '<div style="text-align:center;padding:20px;color:var(--muted);font-size:11px">Nothing hidden matches</div>' : '<div style="text-align:center;padding:20px;color:var(--muted);font-size:11px">Nothing hidden — removed activities show up here</div>';
     const build = a => {
       const div = document.createElement('div');
       div.className = 'ac';
@@ -3672,18 +3692,22 @@ function renderSidebar() {
     if (sheetList) { sheetList.innerHTML = ''; hidden.length ? hidden.forEach(a => sheetList.appendChild(build(a))) : sheetList.innerHTML = empty; }
     return;
   }
-  const acts = starredFirst(ui.curFilter === 'all' ? allActs()
+  const pool = starredFirst(ui.curFilter === 'all' ? allActs()
     : ui.curFilter === 'starred' ? allActs().filter(a => starredBy(a.id).length)
     : ui.curFilter === 'custom' ? state.customActs
     : allActs().filter(a => a.type === ui.curFilter));
+  const acts = ideaFind(pool);
+  ['sideFind', 'sheetFind'].forEach(id => syncFind(id, pool));
+  const part = ui.curFilter === 'all' ? null : { says: ui.curFilter, all: () => showTab('all') };
   const empty = '<div style="text-align:center;padding:20px;color:var(--muted);font-size:11px">No activities here</div>';
-  if (list) { list.innerHTML = ''; acts.length ? acts.forEach(a => list.appendChild(buildActCard(a))) : list.innerHTML = empty; }
+  const none = el => { if (BeachFind.on()) el.replaceChildren(BeachFind.nothing(part)); else el.innerHTML = empty; };
+  if (list) { list.innerHTML = ''; acts.length ? acts.forEach(a => list.appendChild(buildActCard(a))) : none(list); }
   if (sheetList) {
     sheetList.innerHTML = '';
-    acts.length ? acts.forEach(a => sheetList.appendChild(buildActCard(a, true))) : sheetList.innerHTML = empty;
+    acts.length ? acts.forEach(a => sheetList.appendChild(buildActCard(a, true))) : none(sheetList);
     // The Hidden tab is only on the computer layout, so on a phone the hidden
     // ideas wait at the end of the list.
-    const hidden = baseActsForTrip().filter(a => state.hiddenBase.includes(a.id));
+    const hidden = ideaFind(hiddenActs());
     if (hidden.length) {
       const box = document.createElement('details');
       box.className = 'hidden-ideas';
@@ -6440,19 +6464,24 @@ function openSheet() {
   renderSidebar();
 }
 function closeSheet() {
+  // What was searched for in the sheet was for that one visit. The island stays.
+  if (document.getElementById('sheet').classList.contains('on') && BeachFind.typed()) BeachFind.set({ q: '' });
   document.getElementById('sheetOverlay').classList.remove('on');
   document.getElementById('sheet').classList.remove('on');
 }
 
 // ── FILTER TABS ───────────────────────────────────────────────────
+function showTab(f) {
+  document.querySelectorAll('#ftabs .ftab').forEach(t => t.classList.toggle('on', t.dataset.f === f));
+  ui.curFilter = f;
+}
 document.getElementById('ftabs').addEventListener('click', e => {
   const tab = e.target.closest('.ftab');
   if (!tab) return;
-  document.querySelectorAll('#ftabs .ftab').forEach(t => t.classList.remove('on'));
-  tab.classList.add('on');
-  ui.curFilter = tab.dataset.f;
+  showTab(tab.dataset.f);
   renderSidebar();
 });
+BeachFind.start(() => renderSidebar());
 
 // ── CUSTOM ACTIVITY ───────────────────────────────────────────────
 function openModal() { document.getElementById('modal').style.display = 'flex'; setTimeout(() => document.getElementById('mName').focus(), 60); }
