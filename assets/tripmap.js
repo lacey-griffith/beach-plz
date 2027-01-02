@@ -318,7 +318,9 @@
         for (let i = 0; i < g.length; i++) for (let j = left.length - 1; j >= 0; j--) if (P.metres(g[i], left[j]) < span / 7) g.push(...left.splice(j, 1));
         out.push(g);
       }
-      if (out.length > 1) out.filter(g => g.length > 1).forEach(g => clumps.push(g.sort((a, b) => a.n - b.n)));
+      // One that is ticked off is part of how far the day goes, and has no number
+      // to be named by.
+      if (out.length > 1) out.map(g => g.filter(x => !x.ticked)).filter(g => g.length > 1).forEach(g => clumps.push(g.sort((a, b) => a.n - b.n)));
     });
     clumps.sort((a, b) => b.length - a.length);
   }
@@ -1075,9 +1077,12 @@
     });
     fly(Infinity);
 
-    const left = stops.filter(s => !s.done && !s.past && s.it), go = left.slice(0, 4);
+    const left = stops.filter(s => !s.done && !s.past && s.it);
+    // Google is only handed what it can find: a stop with no address and no pin
+    // would be searched for by its name, and end up anywhere.
+    const findable = left.filter(s => s.spot || s.it.addr), go = findable.slice(0, 4);
     if (go.length > 1) {
-      const a = el('a', 'tmap-drive', left.length > go.length ? `Next ${go.length} stops in Google Maps` : 'This route in Google Maps');
+      const a = el('a', 'tmap-drive', findable.length > go.length ? `Next ${go.length} stops in Google Maps` : 'This route in Google Maps');
       a.href = host.driveThrough(go.map(s => s.act));
       a.target = '_blank';
       a.rel = 'noopener';

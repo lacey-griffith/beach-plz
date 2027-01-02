@@ -71,8 +71,7 @@
   // Plan brings back today. Before or after the trip there is no today, so it
   // leaves the day being looked at alone.
   function showToday() {
-    var now = new Date(), two = function (n) { return String(n).padStart(2, '0'); };
-    var iso = now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate());
+    var iso = BeachHours.nowAt(_activeTrip).iso;   // the date where the trip is
     var i = DAYS.findIndex(function (d, n) { return dayIso(n) === iso; });
     if (i !== -1 && ui.curDay !== DAYS[i].id) { ui.curDay = DAYS[i].id; renderAll(); }
     if (row) setFold('');
