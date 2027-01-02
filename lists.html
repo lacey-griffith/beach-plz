@@ -1048,6 +1048,8 @@ function renderPersonalItems() {
   const el = document.getElementById('personalItems');
   const items = PERSONAL_LISTS[CURRENT_PERSON] || [];
   if (!items.length) {
+    // Not here yet is not the same as nothing on it.
+    if (_privateState === 'loading') { el.innerHTML = '<div class="personal-empty">Loading…</div>'; return; }
     el.innerHTML = `<div class="personal-empty">No items yet — add what ${escHtml(personName(CURRENT_PERSON))} needs below.</div>`;
     return;
   }
@@ -1228,6 +1230,7 @@ let _privateLoadedFor = null;
 let _privateBase = {};     // the private file as the server last had it, to tell what changed here
 let _privateSaving = null; // promise while a save is running
 let _privateWanted = false;
+let _privateGen = 0;       // counts our completed saves
 let _privateDirty = false; // a change here has not reached the server yet
 const PRIVATE_KEYS = ['items', 'souvenirs', 'packing'];
 function privateNow() {
@@ -1340,6 +1343,7 @@ async function loadPrivateListInner() {
   if (!tokenFor(TRIP_DATA_PATH) && flightMe() !== CURRENT_PERSON) {
     PRIVATE_ITEMS = []; SOUVENIR_ITEMS = []; _privateState = 'signin'; return;
   }
+  const gen = _privateGen;
   try {
     const r = await fetch(`${PROXY_BASE}/data/${path}`, { headers: typeof authHeaders === 'function' ? authHeaders() : {} });
     if (r.status === 404) {
@@ -1361,6 +1365,8 @@ async function loadPrivateListInner() {
     }
     const body = await r.json();
     const record = body && body.record;
+    // Something was ticked on the kept copy and saved meanwhile: this is from before it.
+    if (gen !== _privateGen && _privateLoadedFor === CURRENT_PERSON) return;
     BeachKept.keep(path, record);
     _privateKept = false;
     _privateBase = BeachMerge.clone(pickPrivate(record));
@@ -1459,6 +1465,7 @@ async function savePrivateOnce(path) {
         const changedOnScreen = !BeachMerge.deepEqual(next, now);
         _privateBase = BeachMerge.clone(saved);
         _privateKept = false;
+        _privateGen++;
         BeachKept.keep(path, merged);
         if (changedOnScreen) {
           showPrivate(next);
@@ -2158,7 +2165,12 @@ async function pollRefresh() {
   PEOPLE = crewToPeople(ACTIVE_TRIP && ACTIVE_TRIP.crew);
   const kept = showKept();
   renderTripHeader(); // paint from the manifest first, so it still shows offline
-  if (kept) { renderPersonalSub(); renderPersonalItems(); renderMasterChecklist(); renderFlights(); }
+  if (kept) {
+    const own = privatePathFor(CURRENT_PERSON);
+    if (own) showKeptPrivate(own);
+    renderPersonalSub(); renderPersonalItems(); renderMasterChecklist(); renderFlights();
+    if (_privateState === 'ok') { renderPrivateList(); renderSouvenirList(); }
+  }
   await loadTripData();
   renderTripHeader();
   // After loadTripData, because the private file's name depends on who you are.

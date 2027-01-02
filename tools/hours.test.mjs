@@ -78,6 +78,17 @@ check('open or closed right now, where the trip is', () => {
   assert.equal(st({ open: null }, '12:00'), null);
   const late = new Date('2027-01-02T09:30:00Z');
   assert.deepEqual(H.nowAt(TRIP, late), { iso: '2027-01-01', min: 1410 });
+  // Somewhere else: the phone's own clock until the zone is known, and then that one.
+  const kept = {}, away = { id: 'x', location: 'Port Aransas, TX' };
+  globalThis.localStorage = { getItem: k => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; } };
+  assert.equal(H.zoneOf(TRIP), 'Pacific/Honolulu'); assert.equal(H.zoneOf(away), '');
+  const own = new Date(late.getTime() - late.getTimezoneOffset() * 60000);
+  assert.deepEqual(H.nowAt(away, late), { iso: own.toISOString().slice(0, 10), min: own.getUTCHours() * 60 + own.getUTCMinutes() });
+  assert.equal(H.keepZone(away, 'Not/AZone'), false); assert.equal(H.zoneOf(away), '');
+  assert.equal(H.keepZone(away, 'America/Chicago'), true);
+  assert.deepEqual(H.nowAt(away, late), { iso: '2027-01-02', min: 210 });
+  assert.deepEqual(H.nowAt(away, new Date('2027-07-02T05:00:00Z')), { iso: '2027-07-02', min: 0 });   // summer time, and midnight is 0
+  assert.equal(H.zoneOf({ ...away, location: 'Paris' }), '');   // moved somewhere else: looked up again
 });
 check('today and Saturday: what was missing is in the list', () => {
   const w = (place, d) => H.words(on(place, d));

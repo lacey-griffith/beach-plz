@@ -1964,7 +1964,7 @@ function defaultDayId() {
   if (!Array.isArray(DAYS) || !DAYS.length) return null;
   const start = _activeTrip.startDate ? new Date(_activeTrip.startDate + 'T12:00:00') : null;
   if (start) {
-    const today = new Date(); today.setHours(12, 0, 0, 0);
+    const today = new Date(BeachHours.nowAt(_activeTrip).iso + 'T12:00:00');   // the date where the trip is
     const i = Math.round((today - start) / 864e5);
     if (i >= 0 && i < DAYS.length) return DAYS[i].id;
   }
@@ -6331,7 +6331,7 @@ function lockOf(entry, meal) {
 function mapDay(dayId) {
   const i = DAYS.findIndex(d => d.id === dayId), slots = state.placed[dayId];
   if (i < 0 || !slots) return null;
-  const when = BeachViews.when(i), n = new Date(), now = n.getHours() * 60 + n.getMinutes();
+  const when = BeachViews.when(i), now = BeachHours.nowAt(_activeTrip).min;   // the clock where the trip is
   return {
     id: dayId, name: DAYS[i].name, past: when === 'past', dayStart: H_START * 60, holiday: dayIso(i) ? BeachHours.holiday(dayIso(i)) : '',
     // To the quarter hour, so a map left open is not redrawn every minute.
@@ -7307,6 +7307,21 @@ async function loadWeather() {
   renderDayTabs();   // the phone reads the tabs, not the desktop grid
 }
 
+// Which time zone the trip is in, so that "today" and the time are the trip's own
+// (BeachHours.nowAt). Hawaii is known already. For anywhere else the forecast
+// server says, from one of the trip's pinned places: to a tenth of a degree, about
+// 7 miles, and never where they are staying. Asked once, then kept on the phone.
+async function learnZone() {
+  if (!BeachHours.zoneOf || BeachHours.zoneOf(_activeTrip)) return;   // known, or an older hours.js, just after an update
+  const at = mapItems().filter(x => !x.atStay).map(x => BeachPlaces.locate(x, _activeTrip)).filter(x => x.lat !== undefined);
+  if (!at.length) return;
+  const mid = k => at.map(x => x[k]).sort((a, b) => a - b)[Math.floor(at.length / 2)].toFixed(1);
+  const d = await fetchJsonWithin(`${WX_BASE}/forecast?latitude=${mid('lat')}&longitude=${mid('lng')}&daily=weather_code&forecast_days=1&timezone=auto`, 9000);
+  if (!d || !d.timezone || !BeachHours.keepZone(_activeTrip, d.timezone)) return;
+  renderAll();
+  BeachMap.refresh();
+}
+
 // ── RESIZE HANDLER ────────────────────────────────────────────────
 let resizeTimer;
 window.addEventListener('resize', () => {
@@ -7831,7 +7846,7 @@ startCountdown();
 startClocks();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }
 loadBin()
-  .then(() => { BeachRefresh.loaded(!!_snap); if (window.BeachTour) BeachTour.loaded(!!_snap); startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
+  .then(() => { BeachRefresh.loaded(!!_snap); if (window.BeachTour) BeachTour.loaded(!!_snap); startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); learnZone(); })
   .catch(() => { setSyncState('err'); renderAll(); });
 </script>
 <script src="assets/phone.js"></script>

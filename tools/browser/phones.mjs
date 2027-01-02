@@ -33,8 +33,8 @@ async function playwright() {
   const pw = createRequire(path.join(process.env.PW, 'x.js'))('playwright');
   const browser = await pw[process.env.ENGINE || 'chromium'].launch();
   return {
-    async phone(answer, size, real) {
-      const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, isMobile: true, timezoneId: 'Pacific/Honolulu', serviceWorkers: real ? 'allow' : 'block' });
+    async phone(answer, size, real, zone) {
+      const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, isMobile: true, timezoneId: zone, serviceWorkers: real ? 'allow' : 'block' });
       if (!real) await ctx.route('**/*', async r => {
         const q = r.request(), headers = q.headers();
         if (process.env.ENGINE === 'webkit') delete headers['if-none-match'];   // it cannot be handed a 304 here
@@ -74,7 +74,7 @@ async function chrome() {
   };
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => { const id = ++n; waiting.set(id, [resolve, reject]); ws.send(JSON.stringify({ id, method, params, sessionId })); });
   return {
-    async phone(answer, size, real) {
+    async phone(answer, size, real, zone) {
       const { browserContextId } = await send('Target.createBrowserContext');
       const open = async init => {
         const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -100,7 +100,7 @@ async function chrome() {
         }
         await cdp('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 2, mobile: true });
         await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
-        await cdp('Emulation.setTimezoneOverride', { timezoneId: 'Pacific/Honolulu' });
+        await cdp('Emulation.setTimezoneOverride', { timezoneId: zone });
         if (init) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: init });
         const run = async f => {
           const r = await cdp('Runtime.evaluate', { expression: f, awaitPromise: true, returnByValue: true, userGesture: true });
@@ -191,7 +191,8 @@ export class Server {
 // `site` is a folder to serve instead of this one: an older version of the app.
 // `real` is the address of a real web server on this machine (see Site), for
 // what only happens with one: a page opened with no signal at all.
-export async function phone({ server, who = 'ann', store = {}, site = process.env.SITE_DIR || ROOT, now = null, width = 390, height = 844, other = null, real = null } = {}) {
+// `zone` is the time zone the phone is set to.
+export async function phone({ server, who = 'ann', store = {}, site = process.env.SITE_DIR || ROOT, now = null, width = 390, height = 844, other = null, real = null, zone = 'Pacific/Honolulu' } = {}) {
   const b = await browser(), p = { offline: false, out: [], asked: [], site };
   const box = await b.phone(async q => {
     p.asked.push(`${q.method} ${q.url}`);
@@ -204,7 +205,7 @@ export async function phone({ server, who = 'ann', store = {}, site = process.en
     if (q.url.startsWith(PROXY)) return server ? server.answer(q) : null;
     p.out.push(q.url);
     return other ? other(q) : null;
-  }, { width, height }, !!real);
+  }, { width, height }, !!real, zone);
   const first = { ...signedIn(who), ...store };
   const clock = now ? `(()=>{const R=Date,by=${Date.parse(now)}-R.now();class D extends R{constructor(...a){if(a.length)super(...a);else super(R.now()+by);}static now(){return R.now()+by;}}window.Date=D;})();` : '';
   // sw.js is fetched by the browser itself, past the answers given here, so it is left out unless there is a real web server.
@@ -221,7 +222,8 @@ export async function phone({ server, who = 'ann', store = {}, site = process.en
   p.shot = f => p.page.shot(f);
   p.until = async (f, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await p.run(f).catch(() => null); if (v) return v; if (Date.now() > end) return null; await sleep(60); } };
   // Everything the app itself got wrong. What the pretend network refused is not its doing.
-  p.broke = async () => [...p.page.said.filter(t => !/Failed to load resource|ERR_|net::|Load failed|access control checks|due to access control|Not allowed to request resource/.test(t)), ...(await p.run('window.__broke||[]').catch(() => []))];
+  // (Safari's engine gives a refused one as an error that is only its address.)
+  p.broke = async () => [...p.page.said.filter(t => !/^error: \/+127\.0\.0\.1:\d+\/\S+$|Failed to load resource|ERR_|net::|Load failed|access control checks|due to access control|Not allowed to request resource/.test(t)), ...(await p.run('window.__broke||[]').catch(() => []))];
   p.close = () => box.close();
   return p;
 }
@@ -230,16 +232,17 @@ export async function phone({ server, who = 'ann', store = {}, site = process.en
 // `down`: nobody answers. `slow`: an answer that never comes. `published` is
 // when these files were put there, as GitHub Pages says it.
 export class Site {
-  constructor(dir = process.env.SITE_DIR || ROOT) { this.dir = dir; this.down = false; this.slow = false; this.published = 'Wed, 30 Dec 2026 20:00:00 GMT'; this.asked = []; this.edit = null; }
+  constructor(dir = process.env.SITE_DIR || ROOT) { this.dir = dir; this.down = false; this.slow = false; this.published = 'Wed, 30 Dec 2026 20:00:00 GMT'; this.asked = []; this.edit = null; this.keep = () => 0; this.stuck = () => false; this.behind = () => null; }
   async start() {
     this.http = http.createServer((q, r) => {
       const file = decodeURIComponent(new URL(q.url, 'http://x').pathname.replace('/beach-plz/', '')) || 'index.html'; this.asked.push(`${q.method} ${file}`);
       if (this.down) { q.socket.destroy(); return; }
-      if (this.slow) return;
+      if (this.slow || this.stuck(file)) return;
       const f = path.join(this.dir, file);
       if (!fs.existsSync(f) || file.includes('..')) { r.writeHead(404); r.end(); return; }
-      let body = fs.readFileSync(f); if (this.edit) body = this.edit(file, body);
-      r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] || 'text/plain', 'last-modified': this.published, 'cache-control': 'max-age=0', connection: 'close' }); r.end(q.method === 'HEAD' ? '' : body);
+      let body = fs.readFileSync(f), when = this.published; const was = q.url.includes('?at=') ? null : this.behind(file);
+      if (was) { body = was.edit(file, body); when = was.published; } else if (this.edit) body = this.edit(file, body);
+      r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] || 'text/plain', 'last-modified': when, 'cache-control': `max-age=${this.keep(file)}`, connection: 'close' }); r.end(q.method === 'HEAD' ? '' : body);
     });
     await new Promise(ok => this.http.listen(0, '127.0.0.1', ok));
     this.url = `http://127.0.0.1:${this.http.address().port}/beach-plz/`;
