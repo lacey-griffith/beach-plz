@@ -14,13 +14,12 @@
 @media screen and (max-width: 767px) {
   .cc-act { grid-column: 5; grid-row: 2; margin-right: -7px; }
   .cc-any .cc-act { grid-column: 4; }
-  .cv-chip.aside { border-style: dashed; opacity: .8; }
+  .cv-chip.aside { border-style: dashed; }
   .cv-plan.aside .cv-name { color: var(--muted); }
   .cv-plan.aside .cv-dot { border-style: dashed; }
 }
 /* The wide calendar. */
 .pa.backup, .pa.skip { border: 2px dashed; border-left-width: 4px; box-shadow: none; }
-.pa.skip, .any-stop.skip { opacity: .6; }
 .any-stop.backup, .any-stop.skip { border-style: dashed; border-width: 1.5px 1.5px 1.5px 4px; }
 .pa.backup .pa-name::before, .any-stop.backup span::before { content: 'Backup: '; }
 .pa.skip .pa-name::before, .any-stop.skip span::before { content: 'Skipped: '; }
