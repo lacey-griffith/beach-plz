@@ -5,7 +5,7 @@
 // every phone would send the family's own list to a stranger each time, and a
 // look-up that misses a house number quietly answers with a different building
 // on the same road. So the public places a trip to Hawaii is likely to use are
-// listed here, checked by hand against OpenStreetMap on Dec 28 to 31, 2026,
+// listed here, checked by hand against OpenStreetMap on Dec 28, 2026 to Jan 1, 2027,
 // and a place that is not certain gets no pin: it is listed under the map instead.
 //
 // This file is public. Public places only: never where anyone is staying.
@@ -71,6 +71,8 @@
     { names: ['plantoem', 'plantoem cafe'], streets: ['3457 waialae ave', '3457 waialae ave unit 203'], lat: 21.2840680, lng: -157.8018760 },
     { names: ['toe beans and dreams', 'toe beans and dreams adoption cafe'], streets: ['98-199 kamehameha hwy', '98-199 kamehameha hwy e8'], lat: 21.3808100, lng: -157.9436400 },
     { names: ['hawaii cat cafe'], streets: ['415 kapahulu ave'], lat: 21.2743500, lng: -157.8159000 },
+    { names: ['mermaid cave', 'mermaid caves', 'mermaids cave', 'mermaids caves'], streets: ['89-435 keaulana ave'], lat: 21.3736960, lng: -158.1413300 },   // on the shore in Nanakuli, a short walk from the road
+    { names: ['kekaulike market', 'kekaulike market chinatown'], streets: ['1039 kekaulike st'], lat: 21.3126460, lng: -157.8636990 },   // its block, Kekaulike Mall; OSM has no house number
     { names: ['cat cafe moff'], lat: 21.2783500, lng: -157.8266000 },   // inside International Market Place, which has other places too
     // Big Island
     { names: ['richardson ocean park', 'richardson beach park'], lat: 19.7355970, lng: -155.0133900 },
