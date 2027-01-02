@@ -1,0 +1,45 @@
+/* assets/changes.css: what a stop is on its day (a backup, skipped), and the list
+   of who changed what (assets/changes.js). Colours come from the theme. */
+
+/* ── A backup, or a skipped stop ── */
+.cc-card.backup, .cc-card.skip { border: 2px dashed var(--line); box-shadow: none; }
+.cc-card.skip .cc-time .h, .cc-card.skip .cc-body .nm { color: var(--muted); }
+.cc-card.skip .cc-rail, .cc-card.skip .cc-who { opacity: .55; }
+.cc-card.backup .cc-done i, .cc-card.skip .cc-done i { border-style: dashed; }
+.st-tag { margin-right: 3px; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--ocean-d); font-weight: 800; white-space: nowrap; }
+.cc-act { justify-self: end; align-self: center; position: relative; padding: 4px 11px; border: 1.5px solid var(--line); border-radius: 999px; background: none; color: var(--ocean-d); font: inherit; font-size: 13px; font-weight: 800; line-height: 1.2; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cc-act::before { content: ''; position: absolute; inset: -9px -8px; }   /* a thumb's worth */
+.cc-act:active { background: var(--chip); }
+.cc-act:focus-visible, .ch-open:focus-visible, .st-pick button:focus-visible, #changesList button:focus-visible { outline: 2px solid var(--ocean-d); outline-offset: 2px; }
+@media screen and (max-width: 767px) {
+  .cc-act { grid-column: 5; grid-row: 2; margin-right: -7px; }
+  .cc-any .cc-act { grid-column: 4; }
+  .cv-chip.aside { border-style: dashed; opacity: .8; }
+  .cv-plan.aside .cv-name { color: var(--muted); }
+  .cv-plan.aside .cv-dot { border-style: dashed; }
+}
+/* The wide calendar. */
+.pa.backup, .pa.skip { border: 2px dashed; border-left-width: 4px; box-shadow: none; }
+.pa.skip, .any-stop.skip { opacity: .6; }
+.any-stop.backup, .any-stop.skip { border-style: dashed; border-width: 1.5px 1.5px 1.5px 4px; }
+.pa.backup .pa-name::before, .any-stop.backup span::before { content: 'Backup: '; }
+.pa.skip .pa-name::before, .any-stop.skip span::before { content: 'Skipped: '; }
+
+/* In a stop's details: one of four. */
+.st-pick { display: flex; gap: 3px; margin: 12px 0 0; padding: 4px; border: 1.5px solid var(--tan-d); border-radius: 16px; background: var(--white); }
+.st-pick button { flex: 1 1 auto; min-height: 44px; padding: 0 6px; border: 0; border-radius: 12px; background: none; color: var(--ocean-d); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.st-pick button[aria-pressed="true"] { background: var(--teal); color: #fff; }
+.st-says { margin: 6px 4px 10px; }
+.st-pick + .dm-actions { margin-top: 12px; }
+
+/* ── Recent changes ── */
+.ch-open { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0 0 7px; padding: 8px 14px; border: 0; border-radius: 14px; background: var(--surface-strong); color: var(--text); font: inherit; font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ch-open > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ch-open::after { content: '›'; flex: none; color: var(--ocean-d); font-size: 22px; font-weight: 800; line-height: 1; }
+#changesList { margin: 6px -4px 0; padding: 0 4px; list-style: none; overflow-y: auto; min-height: 0; }
+#changesList li { display: flex; align-items: center; gap: 11px; min-height: 58px; padding: 8px 0; border-bottom: 1px solid var(--border); color: var(--text); font-size: 15px; line-height: 1.3; }
+#changesList li:last-child { border-bottom: 0; }
+#changesList li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#changesList small, .ch-open small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+#changesList button { flex: none; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--btn-white); color: var(--ocean-d); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.ch-dot { flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; font-size: 14px; font-style: normal; font-weight: 800; }

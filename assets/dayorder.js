@@ -113,9 +113,21 @@
   const needsTime = actId => NEEDS.test(String(actId || '')) && !/^custom-/.test(String(actId || ''));
   const keepsTime = (actId, words) => needsTime(actId) || BOOKED.test(String(words || '').replace(NOT_BOOKED, ' '));
 
+  // What a stop is on its day: one answer, from the marks saved on it.
+  //   'done'    it happened
+  //   'skip'    it isn't happening: it stays on the day and off the route
+  //   'backup'  it might: on the day, and nothing is worked out with it
+  //   'plan'    none of these
+  // They are kept apart so that taking one off brings back what was under it: a
+  // backup that is skipped after all is a backup again. Two people can also set
+  // two at once, and then the first of these it is, counts.
+  function status(e) {
+    return !e ? 'plan' : e.done === true ? 'done' : e.skip === true ? 'skip' : e.backup === true ? 'backup' : 'plan';
+  }
+
   const newId = () => 'st-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
-  const api = { loose, line, settle, nextIndex, copies, needsTime, keepsTime, minutes, newId, ID, NOON };
+  const api = { loose, line, settle, nextIndex, copies, needsTime, keepsTime, minutes, status, newId, ID, NOON };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BeachOrder = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -75,7 +75,7 @@
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const still = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-  function whenLine(o) { return `${o.day}, ${o.date}${o.time ? ` at ${o.time}` : ''}${o.done ? ' · Done' : ''}`; }
+  function whenLine(o) { return `${o.day}, ${o.date}${o.time ? ` at ${o.time}` : ''}${o.done ? ' · Done' : o.tag ? ` · ${o.tag}` : ''}`; }
 
   // Beside the map, not over it (the same rule is in tripmap.css).
   const WIDE = '(min-width: 768px), (orientation: landscape) and (max-height: 500px)';
@@ -119,8 +119,9 @@
       // Anything at the house is as private as the house.
       s.spot = it && it.pinned ? { lat: it.lat, lng: it.lng, priv: !!it.atStay || marked().some(h => P.metres(h, it) < 150) } : null;
       // Nobody drives back to a stop that is done: it keeps its pin, ticked, and
-      // the route passes it over like a stop with no pin.
-      s.at = s.done ? null : s.spot;
+      // the route passes it over like a stop with no pin. So it does one that is
+      // `off` it, a backup or skipped.
+      s.at = s.done || s.off ? null : s.spot;
     });
     think();
     listDay();
@@ -155,8 +156,8 @@
       on: s.it.on.filter(o => o.dayId === day && o.slot === s.ref),
     }));
     const pins = items.slice();
-    const ticked = inOrder().filter(s => s.done && s.spot).map((s, i) => Object.assign({}, s.it, {
-      id: s.id, act: s.act, n: 500 + i, tag: '✓', ticked: true, stop: s,
+    const ticked = inOrder().filter(s => (s.done || s.off) && s.spot).map((s, i) => Object.assign({}, s.it, {
+      id: s.id, act: s.act, n: 500 + i, tag: s.done ? '✓' : s.off === 'Skipped' ? '–' : '?', ticked: true, stop: s,
       on: s.it.on.filter(o => o.dayId === day && o.slot === s.ref),
     }));
     items = items.concat(ticked);
@@ -503,13 +504,13 @@
   function pinHtml(it) {
     if (it.stay) return `<span class="tpin stay">${HOUSE}</span>`;
     if (it.port) return `<span class="tpin port">${PLANE}</span>`;
-    const kind = isPlanned(it) ? `planned${it.on.every(o => o.done) ? ' done' : ''}` : 'idea';
+    const kind = isPlanned(it) ? `planned${it.on.every(o => o.done || o.tag) ? ' done' : ''}` : 'idea';
     return `<span class="tpin ${kind}"><i>${escHtml(it.tag || it.n)}</i></span>`;
   }
   function pinLabel(it) {
     if (it.stay) return `${it.name}. Where you're staying${startsAt(it) ? ', and where the day starts' : ''}`;
     if (it.port) return `${it.name}. ${portName(it)}. ${it.says.join('. ')}`;
-    if (it.ticked) return `${it.name}. Done, so the route passes it`;
+    if (it.ticked) return `${it.name}. ${it.stop.done ? 'Done' : it.stop.off}, so the route passes it`;
     if (it.tag) return `${it.name}. Idea near this day's stops`;
     return `${it.n}. ${it.name}. ${isPlanned(it) ? `Planned, ${it.on.map(whenLine).join('; ')}` : 'Idea, not on a day yet'}`;
   }
@@ -773,7 +774,7 @@
       m.setAttribute('aria-hidden', 'true');
       return m;
     }
-    const m = el('i', `tmap-mark ${it.pinned ? (isPlanned(it) ? 'planned' : 'idea') : 'off'}${isPlanned(it) && it.on.every(o => o.done) ? ' done' : ''}`);
+    const m = el('i', `tmap-mark ${it.pinned ? (isPlanned(it) ? 'planned' : 'idea') : 'off'}${isPlanned(it) && it.on.every(o => o.done || o.tag) ? ' done' : ''}`);
     m.appendChild(el('span', '', it.pinned ? String(it.tag || it.n) : ''));
     m.setAttribute('aria-hidden', 'true');
     return m;
@@ -834,7 +835,7 @@
     if (spot) title.append(mark(spot), el('span', '', stays.length > 1 ? `Mark ${spot.name}` : "Mark where you're staying"));
     else if (it) title.append(mark(it), el('span', '', it.name));
     else if (day && !crowd) {
-      const n = today.stops.length, min = trying ? route.better.min : route.min;
+      const n = today.stops.filter(s => !s.off).length, min = trying ? route.better.min : route.min;
       title.append(el('span', '', `${today.name}, ${plural(n, 'stop', 'stops')}`));
       if (min >= 1) title.append(el('small', '', `About ${lasts(min)} driving`));
       title.classList.add('tmap-day');
@@ -955,7 +956,7 @@
   function stopRow(s, v) {
     const it = items.find(x => x.stop && x.stop.key === s.key);
     const box = el('div', 'tmap-stoprow'), b = el(it ? 'button' : 'div', 'tmap-row'), words = el('span', 'tmap-words');
-    const ahead = !s.done && !s.past, shut = ahead && !!s.open && !s.open.length;
+    const ahead = !s.done && !s.past && !s.off, shut = ahead && !!s.open && !s.open.length;
     const line = el('span', '', s.slot === null ? `About ${s.takes}` : `${host.clock(s.slot)}, ${s.takes}`);
     if (ahead && !shut) line.append(` · ${s.hours.says}`);
     words.append(el('b', '', s.name), line);
@@ -964,11 +965,11 @@
     if (bad && !shut) words.append(el('span', 'tmap-warn', bad));
     const kept = ahead && it ? lockWords(s) : '', was = s.was ? `Was stop ${s.was}` : '';
     if (kept || was) words.append(el('span', 'tmap-kept', [was, kept].filter(Boolean).join(' · ')));
-    if (!it) words.append(el('span', 'tmap-why', 'No pin, so the route skips it'));
+    if (!it && !s.off) words.append(el('span', 'tmap-why', 'No pin, so the route skips it'));
     b.append(mark(it || { on: [] }), words);
     if (it) { b.dataset.row = it.id; b.addEventListener('click', () => goTo(it.id)); }
     box.append(b);
-    if (s.done) box.append(el('span', 'tmap-tag', 'Done'));
+    if (s.done || s.off) box.append(el('span', 'tmap-tag', s.done ? 'Done' : s.off));
     else if (it && ahead) {
       // A time is a lock of its own, so that one only says so.
       const fixed = s.slot !== null, k = el(fixed ? 'span' : 'button', 'tmap-x small tmap-keep');
@@ -1015,7 +1016,7 @@
       tip(close.back > close.at - 30 ? `This day misses your ${H.say(close.at)} flight` : `This day is tight for your ${H.say(close.at)} flight`,
         `You'd reach ${close.name} around ${near15(close.back)}. ${gone ? 'Head to the airport now.' : `Leave ${last ? last.name : 'your last stop'} by ${H.say(by)}, or drop a stop.`}`, 'tmap-late');
     }
-    const off = today.past ? [] : stops.filter(s => !s.spot && !s.done && !s.past);
+    const off = today.past ? [] : stops.filter(s => !s.spot && !s.done && !s.past && !s.off);
     // One the route can't count is said out loud: the day is longer than it looks.
     if (off.length) tip(`${and(off.map(s => s.name))} ${off.length === 1 ? "isn't" : "aren't"} counted`, `No pin yet. Add ${off.length === 1 ? 'its address' : 'their addresses'} to put ${off.length === 1 ? 'it' : 'them'} on the route.`, 'tmap-nopin');
     if (better) {
@@ -1029,7 +1030,7 @@
       t.append(acts);
     }
     // On a holiday the usual hours can't be trusted, so the day says so.
-    if (today.holiday && !today.past && stops.some(s => !s.done && !s.past && (s.maybe || (!s.open && s.hours.from !== 'outdoors')))) {
+    if (today.holiday && !today.past && stops.some(s => !s.done && !s.past && !s.off && (s.maybe || (!s.open && s.hours.from !== 'outdoors')))) {
       tip(`${today.name} is ${today.holiday}`, 'Places may be closed or open fewer hours, so call before you go.', 'tmap-holiday');
     }
     if (!stops.length && !today.flights.length) out.append(el('p', 'tmap-empty', `Nothing on ${today.name} yet.`));
@@ -1063,7 +1064,7 @@
     });
     fly(Infinity);
 
-    const left = stops.filter(s => !s.done && !s.past && s.it), go = left.slice(0, 4);
+    const left = stops.filter(s => !s.done && !s.past && !s.off && s.it), go = left.slice(0, 4);
     if (go.length > 1) {
       const a = el('a', 'tmap-drive', left.length > go.length ? `Next ${go.length} stops in Google Maps` : 'This route in Google Maps');
       a.href = host.driveThrough(go.map(s => s.act));
@@ -1173,7 +1174,7 @@
       acts.appendChild(b);
     }
     if (isPlanned(it)) {
-      const o = it.on.find(v => !v.done) || it.on[0];
+      const o = it.on.find(v => !v.done && !v.tag) || it.on.find(v => !v.done) || it.on[0];
       const b = el('button', '', `Open on ${o.day}`);
       b.dataset.act = 'open';
       b.addEventListener('click', () => { close({ keepFocus: true }); host.openEvent(it.act || it.id, o); });

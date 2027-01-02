@@ -66,6 +66,7 @@
 <script src="assets/merge3.js"></script>
 <script src="assets/dayorder.js"></script>
 <script src="assets/stops.js"></script>
+<script src="assets/changes.js"></script>
 <script src="assets/pending.js"></script>
 <script src="assets/tripkeys.js"></script>
 <script src="assets/accounts-config.js"></script>
@@ -1114,6 +1115,8 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 </style>
 <link rel="stylesheet" href="assets/phone.css">
 <link rel="stylesheet" href="assets/calviews.css">
+<link rel="stylesheet" href="assets/changes.css">
+<link rel="stylesheet" href="assets/changes.css">
 </head>
 <body>
 
@@ -1443,6 +1446,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <div class="sidebar-inner">
       <div class="who-bar" style="margin-bottom:8px;border-bottom:none;padding:0;background:transparent">
         <button class="filter-toggle-btn" data-tap="openFilterPopover" data-event>Show: <span id="dFilterLbl">Everyone</span></button>
+        <button class="filter-toggle-btn" data-tap="openChanges">Recent changes</button>
       </div>
       <button class="add-btn" data-tap="openModal">＋ Add custom activity</button>
       <div class="ideas-side-hdr"><h2>Activities</h2><button type="button" class="map-btn" data-tap="openMap" aria-label="Open the map of ideas and plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button></div>
@@ -1577,6 +1581,17 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <p class="times-help">Ticked plans keep theirs. The rest stay on their day, in the same order.</p>
     <div id="timesList"></div>
     <div class="times-foot"><button type="button" class="dm-btn maps" id="timesGo" data-tap="dropTimes"></button></div>
+  </div>
+</div>
+
+<!-- WHO CHANGED WHAT -->
+<div class="modal-overlay" id="changesModal" style="display:none" data-tap-self="closeChanges">
+  <div class="sea-glass-modal times-card" role="dialog" aria-labelledby="changesTitle">
+    <div class="dm-hdr">
+      <div class="dm-title"><h3 id="changesTitle">Recent changes</h3></div>
+      <button type="button" class="dm-close" data-tap="closeChanges" aria-label="Close">✕</button>
+    </div>
+    <ul id="changesList"></ul>
   </div>
 </div>
 
@@ -2111,6 +2126,8 @@ let state = {
   // near + of: towns given in answer to "which town?", and for which destination }
   localIdeas: null,
   takeWith: {}, // { [dayId]: [{id, text, done}] } — what to grab before heading out that day
+  // Who changed what on the days, newest first when it is shown (assets/changes.js).
+  changes: {},
 };
 let ui = {
   curDay: null,   // set from defaultDayId() once DAYS is known
@@ -2300,6 +2317,7 @@ function getMealActivity(dayId, slotKey) {
     // Somebody has said what this one is (a meal, or not a meal at all), so
     // the time-of-day guess no longer applies to it.
     if (entry.meal) return;
+    if (isAside(entry)) return;   // a backup or a skipped one isn't dinner until somebody says so
     const act = getAct(entry.actId);
     if (!act || act.type !== 'food') return;
     const slot = Number(slotKeyStr);
@@ -2325,7 +2343,7 @@ function eventMeal(dayId, slot, entry) {
 }
 // Every event on a day that counts as the given meal, in the day's order.
 function mealEventsFor(dayId, mealKey) {
-  return dayStops(dayId).filter(x => eventMeal(dayId, x.at, x.entry) === mealKey);
+  return dayStops(dayId).filter(x => BeachOrder.status(x.entry) !== 'skip' && eventMeal(dayId, x.at, x.entry) === mealKey);
 }
 function setEventMeal(dayId, slot, mealKey) {
   const at = detailStop(dayId, slot);
@@ -2359,7 +2377,14 @@ function directionsUrl(entry, act) {
 // Marked off as the day goes. Saved on the event itself, so everyone sees it
 // and it travels with the event when its time changes.
 function isEventDone(entry) { return !!(entry && entry.done === true); }
-function setEventDone(dayId, slot, on, reopen = false) {
+function setEventDone(dayId, slot, on) { setStatus(dayId, slot, on ? 'done' : 'undone'); }
+// Plan, backup, done or skipped: one of them at a time (BeachOrder.status). Nothing
+// is worked out with a backup or a skipped stop: no drive, no time, no warning.
+//   'undone' and 'unskip' take that one mark off, so a backup is a backup again.
+const isAside = entry => ['skip', 'backup'].includes(BeachOrder.status(entry));
+const STATUS_TAG = { skip: 'Skipped', backup: 'Backup' };
+const STATUS_SAYS = { backup: 'Shows on the day. Not counted in the drive, the times or the warnings.', skip: 'Stays on the day, off the route.' };
+function setStatus(dayId, slot, to, reopen = false) {
   if (reopen) {   // from the details window, which may have been open a while
     const at = detailStop(dayId, slot);
     if (!at) return;
@@ -2368,14 +2393,27 @@ function setEventDone(dayId, slot, on, reopen = false) {
   const entry = entryAt(dayId, slot);
   const act = entry && getAct(entry.actId);
   if (!act) return;
-  changeStop(dayId, slot, { done: !!on });
+  const off = entry.done === undefined ? undefined : false;
+  const set = { done: { done: true, skip: undefined }, undone: { done: false }, skip: { skip: true, done: off }, unskip: { skip: undefined },
+    backup: { backup: true, skip: undefined, done: off }, plan: { backup: undefined, skip: undefined, done: off } }[to];
+  // With an id a stop can be told from another of its kind (assets/changes.js).
+  changeStop(dayId, slot, isTimed(slot) && !entry.sid ? { ...set, sid: BeachOrder.newId() } : set);
   renderCalendar();
+  if (isDesktop()) renderMeals();
+  BeachMap.refresh();
   saveBin();
   if (reopen) openDetailModal(dayId, slot, entryAt(dayId, slot), act);
 }
 function doneBtnHtml(cls, entry, name) {
   const on = isEventDone(entry);
   return `<button type="button" class="${cls}" aria-pressed="${on}" aria-label="${escAttr(on ? `${name} is done. Tap to undo.` : `Mark ${name} done`)}"><i aria-hidden="true">✓</i></button>`;
+}
+// The one thing left to say about a stop on its card: Skip on the day itself, or
+// the way back from skipped or backup. Everything else is in its details.
+function statusBtnHtml(dayId, at, entry, name, when) {
+  const is = BeachOrder.status(entry), [to, says, label] = is === 'skip' ? ['unskip', 'Put back', `Put ${name} back in the plan`]
+    : is === 'backup' ? ['plan', 'Use it', `Make ${name} part of the plan`] : is === 'plan' && when === 'today' ? ['skip', 'Skip', `Skip ${name}`] : [];
+  return !to || when === 'past' ? '' : `<button type="button" class="cc-act" data-to="${escAttr(to)}" aria-label="${escAttr(label)}">${escHtml(says)}</button>`;
 }
 function setEventDriving(dayId, slot, on) {
   const at = detailStop(dayId, slot);
@@ -2479,7 +2517,7 @@ function isMidTask() {
   if (document.getElementById('sheetOverlay')?.classList.contains('on')) return true;
   if (document.querySelector('.jelly-overlay')) return true;
   if (window.BeachTour && BeachTour.isOpen()) return true;
-  return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal', 'mapView', 'timesModal']
+  return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal', 'mapView', 'timesModal', 'changesModal']
     .some(id => { const el = document.getElementById(id); return !!el && el.style.display !== 'none'; });
 }
 
@@ -2592,14 +2630,14 @@ let _unsaved = false;      // a change has not reached the server yet
 let _writeGen = 0;         // counts our completed writes; a read begun before one is stale
 let _renderPending = false;
 
-const PLANNER_KEYS = ['trip', 'placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas', 'flightsDone', 'openHours'];
+const PLANNER_KEYS = ['trip', 'placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas', 'flightsDone', 'openHours', 'changes'];
 function plannerFields() {
-  return { trip: tripMeta(), placed: state.placed, anytime: state.anytime, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved, starred: state.starred, flightsDone: state.flightsDone, openHours: state.openHours,
+  return { trip: tripMeta(), placed: state.placed, anytime: state.anytime, customActs: state.customActs, hiddenBase: state.hiddenBase, condoInfo: state.condoInfo, chat: state.chat, meals: state.meals, enrichment: state.enrichment, people: state.people, masterChecklist: state.masterChecklist, dayNotes: state.dayNotes, takeWith: state.takeWith, shelved: state.shelved, starred: state.starred, flightsDone: state.flightsDone, openHours: state.openHours, changes: state.changes,
     ...(state.localIdeas ? { localIdeas: state.localIdeas } : {}) };
 }
 function setPlannerFields(f) {
   // `trip` is not here on purpose: it is read from this device's trip list.
-  ['placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas', 'flightsDone', 'openHours']
+  ['placed', 'anytime', 'customActs', 'hiddenBase', 'condoInfo', 'chat', 'meals', 'enrichment', 'people', 'masterChecklist', 'dayNotes', 'takeWith', 'shelved', 'starred', 'localIdeas', 'flightsDone', 'openHours', 'changes']
     .forEach(k => { if (f[k] !== undefined) state[k] = f[k]; });
 }
 function withoutPlannerKeys(rec) {
@@ -2705,6 +2743,7 @@ function mergePlanner(base, mine, theirs) {
 
 function absorbRemote(theirsRaw, sha, lost = []) {
   const first = !_snap;
+  noteChanges();   // anything half way, before the days are somebody else's too
   // A save of ours that this copy is without (assets/saves.js). Going back to
   // what that save was built on makes everything since then ours to send again.
   const gone = first ? null : lost.find(e => e.full && e.full.snap);
@@ -2750,6 +2789,7 @@ function absorbRemote(theirsRaw, sha, lost = []) {
   }
   _baseRaw = BeachMerge.clone(theirsRaw);
   _snap = theirsNow;
+  _noted = daysNow();   // what came from elsewhere isn't this person's doing
   _serverSha = (typeof sha === 'string' && sha) ? sha : null;
   return needsSave;
 }
@@ -2767,10 +2807,30 @@ function layAgain(e) {
   setPlannerFields(next);
 }
 
+// ── WHO CHANGED WHAT ──────────────────────────────────────────────
+// Each change a person makes to the days goes into the trip's own list
+// (assets/changes.js) together with the change itself, in the same save.
+let _noted = null;      // the days as they were when that was last done
+let _undoing = null;    // whose change is being put back just now
+const daysNow = () => BeachChanges.snap(state.placed, state.anytime, state.customActs);
+function noteChanges() {
+  if (!_noted) return;
+  const now = daysNow(), nameOf = st => { const a = getAct(st.actId); return (st.data.override && st.data.override.name) || (a && a.name); };
+  state.changes = BeachChanges.note(state.changes, BeachChanges.between(_noted, now, nameOf), { who: ui.currentWho, undoes: _undoing });
+  _noted = now;
+}
+// A very old page can take the marks off a stop. The list still has them.
+function restoreMarks() {
+  const found = BeachChanges.lost(state.changes, BeachStops.read(state.placed, state.anytime));
+  found.forEach(({ stop, set }) => changeStop(stop.day, stop.slot ?? stop.data.sid, set));
+  return found.length > 0;
+}
+
 // Every caller gets the same promise, and it settles only once everything
 // asked for so far has been sent — including a change made while an earlier
 // save was still on its way.
 function saveBin() {
+  noteChanges();
   _saveWanted = true;
   _unsaved = true;
   keepUnsent();
@@ -2996,6 +3056,7 @@ function applyRecordToState(record) {
   if (record.starred && typeof record.starred === 'object' && !Array.isArray(record.starred)) state.starred = record.starred;
   if (record.flightsDone && typeof record.flightsDone === 'object' && !Array.isArray(record.flightsDone)) state.flightsDone = record.flightsDone;
   if (record.openHours && typeof record.openHours === 'object' && !Array.isArray(record.openHours)) state.openHours = record.openHours;
+  state.changes = record.changes && typeof record.changes === 'object' && !Array.isArray(record.changes) ? record.changes : {};
   if (record.ratings && typeof record.ratings === 'object') state.ratings = record.ratings;
   if (record.localIdeas && typeof record.localIdeas === 'object' && !Array.isArray(record.localIdeas)) state.localIdeas = record.localIdeas;
   if (record.dayNotes) {
@@ -3041,6 +3102,7 @@ function applyRecordToState(record) {
   if (migrateActIds()) needsSave = true;
   if (dropOldCopies()) needsSave = true;
   if (repairSpanCorruption()) needsSave = true;
+  if (restoreMarks()) needsSave = true;
   return needsSave;
 }
 
@@ -3914,10 +3976,10 @@ function placeAct(dayId, slot, actId) {
 // list behind +, and what it had on the day is kept with it, so a change of
 // mind in either direction loses nothing.
 const SHELVED_OWN = ['span', 'who', 'attendees', 'from', 'fromSlot', 'earlier'];
-// What is kept with an idea that comes off a day: everything but "done" and what
-// belonged to that one stop. No fromSlot when it had no time.
+// What is kept with an idea that comes off a day: everything but done, skipped or
+// backup, which were about that day, and what belonged to that one stop. No fromSlot when it had no time.
 function shelfCopy(data, span, from, fromSlot) {
-  const { done: _wasDone, earlier: _older, sid: _id, was: _was, ...keep } = data;
+  const { done: _wasDone, skip: _wasSkipped, backup: _wasBackup, earlier: _older, sid: _id, was: _was, ...keep } = data;
   return { ...keep, span, from, ...(isTimed(fromSlot) ? { fromSlot } : {}) };
 }
 // An idea can come back from more than one day, and each day's settings are
@@ -4064,6 +4126,7 @@ function moveAct(fromDay, from, toDay, toSlot, actId, order = null) {
     toast(`⚠ Conflict at ${slotToTime(toSlot)}`, 'w'); return false;
   }
   const { was: _was, ...extras } = entryExtras(now);
+  if (toDay !== fromDay) delete extras.skip;   // skipped was about that day
   const who = now.who || ui.currentWho, sid = isTimed(from) ? now.sid || BeachOrder.newId() : from;
   if (!isTimed(from)) delete state.anytime[from];
   for (let i = toSlot; i < toSlot + span; i++) {
@@ -4099,7 +4162,7 @@ function moveAnytime(fromDay, from, toDay, actId, order = null) {
     for (let i = from; i < from + span; i++) delete state.placed[fromDay][i];
     state.anytime[id] = loose.stop;
   }
-  state.anytime[id] = { ...state.anytime[id], day: toDay, pos: null };
+  state.anytime[id] = { ...state.anytime[id], day: toDay, pos: null, ...(fromDay !== toDay ? { skip: undefined } : {}) };
   settleDay(line.map(x => (x.me || (!order && fromDay === toDay && x.at === from) ? { at: id, pos: null } : x)));
   const name = getEffective(state.anytime[id], a).name;
   if (fromDay !== toDay) toast(`${name} moved to ${DAYS.find(d => d.id === toDay)?.name}`, 's', 1800);
@@ -4198,6 +4261,100 @@ function dropTimes() {
     renderAll();
     saveBin();
   } });
+}
+
+// ── RECENT CHANGES (assets/changes.js) ────────────────────────────
+const CHANGE_SAYS = { day: id => DAYS.find(d => d.id === id)?.name || 'another day', time: slotToTime, length: durLabel, person: id => (personById(id) ? personName(id) : 'Someone') };
+function changeAgo(t) {
+  const m = Math.floor((Date.now() - t) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : BeachKept.when(t);
+}
+// How the days would be with one change put back, or null when it can't be.
+function changeUndone(c) {
+  return BeachChanges.undo(c, { placed: state.placed, anytime: state.anytime, days: DAYS.map(d => d.id), total: TOTAL_SLOTS, aside(actId, day, slot) {
+    const set = getAct(actId) && shelfSetsIn(state.shelved, actId).find(x => shelfKey(x) === shelfKey({ from: day, fromSlot: slot }));
+    if (!set) return null;
+    const data = {};
+    Object.keys(set).forEach(k => { if (k === 'who' || k === 'attendees' || !SHELVED_OWN.includes(k)) data[k] = set[k]; });
+    return { data, set };
+  } });
+}
+// The way to the list, under a day's stops. When somebody else was the last to
+// change this day, it says what they did: that is what one comes looking for.
+const NEWS_MS = 2 * 864e5;
+function changesBtn(dayId) {
+  if (notLoaded()) return null;
+  const c = BeachChanges.list(state.changes).find(x => !dayId || BeachChanges.about(x, dayId)), news = c && c.who !== ui.currentWho && Date.now() - c.t < NEWS_MS ? c : null;
+  const b = document.createElement('button'), says = document.createElement('span');
+  b.type = 'button';
+  b.className = 'ch-open';
+  if (news) {
+    const ago = document.createElement('small');
+    ago.textContent = changeAgo(news.t);
+    says.append(changeLine(news), ago);
+  } else says.textContent = 'Recent changes';
+  b.append(says);
+  b.addEventListener('click', openChanges);
+  return b;
+}
+function changeLine(c) {
+  const line = document.createElement('span'), who = document.createElement('b');
+  who.textContent = CHANGE_SAYS.person(c.who);
+  line.append(who, ' ');
+  BeachChanges.words(c, CHANGE_SAYS).forEach(w => {
+    if (typeof w === 'string') { line.append(w); return; }
+    const b = document.createElement('b');
+    b.textContent = w.b;
+    line.append(b);
+  });
+  return line;
+}
+function openChanges() {
+  document.getElementById('changesModal').style.display = 'flex';
+  document.getElementById('changesList').scrollTop = 0;
+  renderChanges();
+}
+function closeChanges() { document.getElementById('changesModal').style.display = 'none'; }
+function renderChanges() {
+  if (document.getElementById('changesModal').style.display === 'none') return;
+  const box = document.getElementById('changesList'), all = BeachChanges.list(state.changes);
+  box.innerHTML = '';
+  all.forEach(c => {
+    const li = document.createElement('li'), dot = document.createElement('i'), words = document.createElement('div'), under = document.createElement('small');
+    const p = personById(c.who), day = BeachChanges.dayOf(c);
+    dot.className = 'ch-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    dot.style.background = p ? personColor(c.who) : 'var(--slate)';
+    dot.style.color = p ? inkOn([c.who]) : '#fff';
+    dot.textContent = p ? personInitial(c.who) : '?';
+    under.textContent = [day ? CHANGE_SAYS.day(day) : '', changeAgo(c.t)].filter(Boolean).join(' · ');
+    words.append(changeLine(c), under);
+    li.append(dot, words);
+    if (changeUndone(c)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Undo';
+      b.setAttribute('aria-label', `Undo: ${words.firstChild.textContent}`);
+      b.addEventListener('click', () => undoChange(c.key));
+      li.append(b);
+    }
+    box.append(li);
+  });
+  if (!all.length) { const li = document.createElement('li'); li.textContent = 'Nothing has changed yet.'; box.append(li); }
+}
+function undoChange(key) {
+  const c = BeachChanges.list(state.changes).find(x => x.key === key), back = c && changeUndone(c);
+  if (!back) { toast('That was just changed again, so nothing was put back.', 'w', 5000); renderChanges(); return; }
+  back.gave.forEach(st => shelfAddIn(shelfOk(), st.actId, shelfCopy(st.data, st.span, st.day, st.slot)));
+  back.took.forEach(({ act, set }) => shelfDropIn(shelfOk(), act, set));
+  state.placed = back.placed;
+  state.anytime = back.anytime;
+  _undoing = c.who;
+  noteChanges();
+  _undoing = null;
+  renderAll();
+  saveBin();
+  toast('Put back as it was', 's', 2200);
 }
 
 // ── RENDER CALENDAR ───────────────────────────────────────────────
@@ -4792,7 +4949,8 @@ function renderCardCalendar(grid) {
       count++;
 
       const card = document.createElement('div');
-      card.className = 'cc-card' + (isEventDone(entry) ? ' done' : '') + (x.timed ? '' : ' cc-any');
+      const is = BeachOrder.status(entry);
+      card.className = 'cc-card' + (is === 'plan' ? '' : ` ${is}`) + (x.timed ? '' : ' cc-any');
       card.dataset.key = x.key;
       const timeParts = x.timed ? slotToTime(s).match(/^(\d+:\d+)\s*([ap]m)$/i) : null;
       const avatarsHtml = att.length > 1
@@ -4805,10 +4963,11 @@ function renderCardCalendar(grid) {
         ${doneBtnHtml('cc-done', entry, eff.name)}
         <div class="cc-rail" style="background:${ownerBg(att)}"></div>
         ${timeParts ? `<div class="cc-time"><div class="h">${timeParts[1]}</div><div class="m">${timeParts[2].toUpperCase()}</div></div>` : ''}
-        <div class="cc-body"><div class="nm">${escHtml(eff.name)}</div><div class="mt cc-row"><span>${durLabel(entry.span)}${priceUnknown(entry, a) ? '' : ` · ${eff.cost === 0 ? 'Free' : `$${escHtml(eff.cost)}/p`}`}</span>${go ? `<span class="cc-go">${go}</span>` : ''}</div></div>
+        <div class="cc-body"><div class="nm">${escHtml(eff.name)}</div><div class="mt cc-row"><span>${STATUS_TAG[is] ? `<b class="st-tag">${escHtml(STATUS_TAG[is])}</b> ` : ''}${durLabel(entry.span)}${priceUnknown(entry, a) ? '' : ` · ${eff.cost === 0 ? 'Free' : `$${escHtml(eff.cost)}/p`}`}</span>${go ? `<span class="cc-go">${go}</span>` : ''}</div></div>
         <div class="cc-who" title="Tap to change who's going">
           ${avatarsHtml}
         </div>
+        ${statusBtnHtml(day.id, s, entry, eff.name, BeachViews.when(dayIdx))}
         <div class="cc-menu-btn" title="Options">⋯</div>
       `;
 
@@ -4824,6 +4983,7 @@ function renderCardCalendar(grid) {
         e.stopPropagation();
         showJellyMenu(card, day.id, s, entry, a, att);
       });
+      card.querySelector('.cc-act')?.addEventListener('click', e => { e.stopPropagation(); setStatus(day.id, s, e.currentTarget.dataset.to); });
       card.querySelectorAll('.cc-go a').forEach(b => b.addEventListener('click', e => e.stopPropagation()));
       card.querySelector('.cc-menu-btn').addEventListener('click', e => {
         e.stopPropagation();
@@ -4858,6 +5018,8 @@ function renderCardCalendar(grid) {
       empty.onclick = () => { ui.curDay = day.id; openSheet(); };
       body.appendChild(empty);
     }
+    const news = changesBtn(day.id);
+    if (news) body.appendChild(news);
     // The day's meals close out its card: plan first, food under it.
     body.appendChild(buildMealCard(day, false));
     col.appendChild(body);
@@ -4965,7 +5127,7 @@ function renderCalendar() {
       const { at, entry, act: a } = x, att = entry.attendees?.length ? entry.attendees : [entry.who || state.people[0]?.id];
       if (ui.visibleIds && !att.some(id => ui.visibleIds.has(id))) return;
       const cat = categoryStyle(a.type), chip = document.createElement('div');
-      chip.className = 'any-stop' + (isEventDone(entry) ? ' done' : '');
+      chip.className = 'any-stop ' + BeachOrder.status(entry);
       chip.style.cssText = `background:${cat.bg};border-left-color:${cat.border};color:${cat.text}`;
       chip.draggable = true;
       chip.tabIndex = 0;
@@ -5032,7 +5194,7 @@ function renderCalendar() {
           const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.people[0]?.id];
           const cat = categoryStyle(a.type);
           const pa = document.createElement('div');
-          pa.className = 'pa' + (isEventDone(entry) ? ' done' : '');
+          pa.className = 'pa ' + BeachOrder.status(entry);
           pa.style.background = cat.bg;
           pa.style.borderLeftColor = cat.border;
           pa.style.color = cat.text;
@@ -5153,6 +5315,7 @@ function renderAll() {
   renderMasterChecklist();
   syncFab();
   BeachMap.refresh();
+  renderChanges();
 }
 
 // This trip has two places to stay, so the card holds a block per place.
@@ -6084,7 +6247,7 @@ function buildMealCard(day, desktop) {
         <div class="meal-slot-hdr">
           <span class="meal-slot-label">${slotDef.label}</span>
         </div>
-        ${planned.map(f => `<div class="dinner-plan">${escHtml(`${getEffective(f.entry, f.act).name}${f.timed ? ` · ${slotToTime(f.at)}` : ''}`)}</div>`).join('')}
+        ${planned.map(f => `<div class="dinner-plan">${escHtml(`${getEffective(f.entry, f.act).name}${f.timed ? ` · ${slotToTime(f.at)}` : ''}${BeachOrder.status(f.entry) === 'backup' ? ' · Backup' : ''}`)}</div>`).join('')}
         <div class="meal-items-list">
           ${items.length ? items.map(item => `
             <div class="meal-item">
@@ -6215,7 +6378,7 @@ function mapItems() {
   return acts.map(a => {
     const on = [];
     DAYS.forEach(d => (lines[d.id] || []).forEach(({ at, entry: e }) => {
-      if (e.actId === a.id) on.push({ dayId: d.id, slot: at, day: d.name, date: d.date, time: isTimed(at) ? slotToTime(at) : '', done: isEventDone(e), name: getEffective(e, a).name });
+      if (e.actId === a.id) on.push({ dayId: d.id, slot: at, day: d.name, date: d.date, time: isTimed(at) ? slotToTime(at) : '', done: isEventDone(e), tag: STATUS_TAG[BeachOrder.status(e)] || '', name: getEffective(e, a).name });
     }));
     const kept = on.length ? null : shelvedFor(a.id);
     const one = on.length === 1 ? entryAt(on[0].dayId, on[0].slot) : kept || {};
@@ -6256,7 +6419,8 @@ function openOn(act, name, dayId) {
   const h = BeachHours.on({ name: act.name, addr: act.addr, closed: act.cl, typed: (state.openHours || {})[act.id], found: look && look.hours }, iso, _activeTrip);
   return { ...h, says: BeachHours.words(h, DAYS[i].name) };
 }
-// One day, for the map to drive through. A stop that is done or behind us is
+// One day, for the map to drive through. A stop that is done, behind us, or `off`
+// the route (a backup, or skipped) is
 // `still`: nobody drives to it, and it stays where it is in the list. `lock` is
 // what somebody asked of it ('here', or a part of the day), and without an answer
 // a meal is kept to its mealtime. One with a time keeps its time, lock or not.
@@ -6275,10 +6439,10 @@ function mapDay(dayId) {
     // To the quarter hour, so a map left open is not redrawn every minute.
     now: when === 'today' ? Math.ceil(now / 15) * 15 : null,
     stops: dayStops(dayId).map(({ at, timed, pos, entry: e, act }) => {
-      const past = when === 'past' || (when === 'today' && timed && pos <= now), done = isEventDone(e), name = getEffective(e, act).name;
+      const past = when === 'past' || (when === 'today' && timed && pos <= now), done = isEventDone(e), off = STATUS_TAG[BeachOrder.status(e)] || '', name = getEffective(e, act).name;
       const hours = openOn(act, name, dayId), meal = timed ? null : eventMeal(dayId, at, e);
-      return { act: e.actId, ref: at, slot: timed ? at : null, pos, span: Number(e.span) || 1, name, takes: durLabel(Number(e.span) || 1), done, past,
-        still: done || past, lock: timed ? null : lockOf(e, meal), meal, open: hours.open, maybe: !!hours.holiday, unsure: !!hours.holiday || (!hours.open && hours.from !== 'outdoors'), hours };
+      return { act: e.actId, ref: at, slot: timed ? at : null, pos, span: Number(e.span) || 1, name, takes: durLabel(Number(e.span) || 1), done, past, off,
+        still: done || past || !!off, lock: timed ? null : lockOf(e, meal), meal, open: hours.open, maybe: !!hours.holiday, unsure: !!hours.holiday || (!hours.open && hours.from !== 'outdoors'), hours };
     }),
     flights: flightsForDay(dayId, true).map(({ f }) => {
       const at = flightMinutes(f.dep), clock = t => { const c = flightClock(t); return c && `${c.h}${c.ap.toLowerCase()}`; };
@@ -6527,6 +6691,10 @@ function openDetailModal(dayId, slot, entry, act) {
       ${priceUnknown(entry, act) ? (fee ? `<div class="dm-badge" id="dmCostBadge">${escHtml(fee)}</div>` : '') : `<div class="dm-badge" id="dmCostBadge">${eff.cost === 0 ? 'Free' : `$${escHtml(eff.cost)}/person`}</div>`}
     </div>
   `;
+  const is = BeachOrder.status(entry);
+  html += `<div class="st-pick" role="group" aria-label="On this day it is">${[['plan', 'Plan'], ['backup', 'Backup'], ['done', 'Done'], ['skip', 'Skipped']]
+    .map(([k, label]) => `<button type="button" aria-pressed="${is === k}" ${does('setStatus', dayId, slot, k, true)}>${label}</button>`).join('')}</div>
+    ${STATUS_SAYS[is] ? `<div class="dm-hint st-says">${escHtml(STATUS_SAYS[is])}</div>` : ''}`;
   // The place first: where it is, its own pages, then what was written about it.
   html += `<div class="dm-actions dm-links" id="dmLinks">${placeLinksHtml(entry, act)}</div>`;
   if (isClosedToday) html += `<div class="dm-closed-note">⚠️ Heads up — this is normally closed on ${day ? escHtml(day.name) : 'this day'}.</div>`;
@@ -6554,7 +6722,6 @@ function openDetailModal(dayId, slot, entry, act) {
       <button class="dm-btn edit-btn" ${does('nudgeStop', dayId, slot, 1)}>↓ Move down</button>
     </div>`}
     <div class="dm-actions" style="margin-top:8px">
-      <button class="dm-btn edit-btn" aria-pressed="${isEventDone(entry)}" ${does('setEventDone', dayId, slot, !isEventDone(entry), true)}>${isEventDone(entry) ? '✓ Done. Tap to undo' : 'Mark done'}</button>
       <button class="dm-btn edit-btn" ${does('moveToIdeasFromDetail', dayId, slot)}>Move to ideas</button>
     </div>
     <div class="dm-hint">Takes it off ${escHtml(DAYS.find(d => d.id === dayId)?.name || 'this day')} and keeps it in the ideas list behind +, with its people and edits.</div>
@@ -7077,7 +7244,7 @@ BeachTap.allow(
   'completeLogin', 'copyInviteLink', 'copyTripLink', 'createInvite', 'disableInvite', 'dropTimes', 'hideTripsHome',
   'moveToIdeasFromDetail', 'navDay', 'nudgeStop', 'openAcctModal', 'openEditMode', 'runEnrichment', 'openFilterPopover', 'openModal',
   'openNewTripForm', 'openPasteList', 'openSheet', 'openTimes', 'openTripSettings', 'removeMealItem',
-  'removeTakeWith', 'tryNow', 'saveEdit', 'saveTripSettings', 'setEventDone', 'setEventDriving', 'setEventMeal',
+  'removeTakeWith', 'tryNow', 'saveEdit', 'saveTripSettings', 'setStatus', 'openChanges', 'closeChanges', 'undoChange', 'setEventDriving', 'setEventMeal',
   'shareInviteLink', 'showStarredIdeas', 'showTripsHome', 'submitAccount', 'submitCustom', 'submitNewTrip',
   'toggleTakeWith',
   {
@@ -7760,6 +7927,7 @@ updateFilterLabels();
 if (!ui.curDay || !DAYS.some(d => d.id === ui.curDay)) ui.curDay = defaultDayId();
 followToday();   // notes which day is today, to notice when that changes
 _bootSnap = BeachMerge.clone(plannerFields());
+_noted = daysNow();
 showUnsent();
 if (_blank) renderAll();
 startCountdown();

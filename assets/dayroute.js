@@ -57,6 +57,7 @@
   //          has `pos`: its place among the rest, in minutes only so that it sorts
   //          with them (assets/dayorder.js). The order is all that is known of it.
   //   still  done, or already behind us: nobody drives to it and it is not moved
+  //   off    a backup, or skipped: also `still`, and its time is free time
   //   lock   'here' keeps its place in the day's order, and a part of the day
   //          ('am', 'pm', 'eve', 'breakfast', 'lunch', 'dinner') keeps it there.
   //          A stop with a time needs none: it keeps its time.
@@ -132,6 +133,7 @@
     const out = [];
     let at = part.start, end = null;
     order.forEach(s => {
+      if (s.off) return;
       if (s.at) {
         if (at) out.push(Object.assign(leg(at, s.at, known), { to: s.key, gap: end === null || loose(s) ? null : (s.slot - end) * SLOT }));
         at = s.at;

@@ -192,7 +192,9 @@ function renderAll(record) {
       const acts = [];
       planOf(dayId).forEach(({ at, timed, entry: e }) => {
         const eff = e.override || {};
-        acts.push({ slot: timed ? at : null, name: eff.name || nameOf(e.actId), span: e.span||1, cost: eff.cost!==undefined?eff.cost:null, e: eff.e||'📅' });
+        const is = BeachOrder.status(e);
+        if (is === 'skip') return;   // not happening
+        acts.push({ slot: timed ? at : null, name: (eff.name || nameOf(e.actId)) + (is === 'backup' ? ' (backup)' : ''), span: e.span||1, cost: eff.cost!==undefined?eff.cost:null, e: eff.e||'📅' });
       });
       if (!acts.length) return;
       const td = tripDays.find(d => d.id === dayId);
