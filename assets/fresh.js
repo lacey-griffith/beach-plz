@@ -60,9 +60,14 @@
       var u = s.src || s.href;
       if (u && u.indexOf(location.origin) === 0) urls.push(u);
     });
+    // If they cannot be had, this page stays and a later check tries again: a
+    // reload now would only bring the same one back.
     Promise.all(urls.map(function (u) {
-      return fetch(u, { cache: 'reload' }).catch(function () {});
-    })).then(function () { location.reload(); });
+      return fetch(u, { cache: 'reload' });
+    })).then(function () { location.reload(); }, function () {
+      wanted = null;
+      try { sessionStorage.removeItem(DONE_KEY); } catch (e) { /* then it was never set */ }
+    });
   }
 
   function check() {
