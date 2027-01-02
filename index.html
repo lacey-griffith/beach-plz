@@ -7315,12 +7315,13 @@ BeachTap.allow(
   'moveToIdeasFromDetail', 'navDay', 'nudgeStop', 'openAcctModal', 'openEditMode', 'runEnrichment', 'openFilterPopover', 'openModal',
   'openNewTripForm', 'openPasteList', 'openSheet', 'openTimes', 'openTripSettings', 'removeMealItem',
   'removeTakeWith', 'tryNow', 'saveEdit', 'saveTripSettings', 'setEventDone', 'setEventDriving', 'setEventMeal',
-  'shareInviteLink', 'showMeAround', 'showStarredIdeas', 'showTripsHome', 'submitAccount', 'submitCustom', 'submitNewTrip',
+  'shareInviteLink', 'showStarredIdeas', 'showTripsHome', 'submitAccount', 'submitCustom', 'submitNewTrip',
   'toggleTakeWith',
   {
     openMap: () => BeachMap.open(),
     calView: view => BeachViews.set(view, true),
     addOwn: () => { closeSheet(); openModal(); },
+    showMeAround: () => showMeAround(),
     chatToggle: () => Chat.toggle(),
     chatSend: () => Chat.send(),
   });
