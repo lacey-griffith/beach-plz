@@ -6,7 +6,7 @@ import { phone, Server, record, act, at, T, ok, same, title, end, sleep } from '
 
 const made = (x = {}) => record({
   customActs: [act('c-kcc', "KCC Farmers' Market"), act('c-cat', 'Hawaii Cat Cafe', { addr: '415 Kapahulu Ave, Honolulu' }), act('c-skull', 'Skull-Face Books & Vinyl'), act('c-hike', 'Morning hike')],
-  condoInfo: { address: '', doorCode: '', wifi: '', wifiPw: '' }, ...x,
+  condoInfo: { address: '', doorCode: '', wifi: '', wifiPw: '' }, anytime: {}, ...x,
 });
 const open = async (r, o = {}) => {
   const server = o.server || new Server('live');
