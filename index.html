@@ -403,6 +403,7 @@ body.has-active .cal-wrap { box-shadow: var(--elev-shadow), 0 0 0 2px var(--acti
 .cc-flight a.nm { display: block; color: inherit; text-decoration: none; }
 .cc-card.done a.nm { text-decoration: line-through; }
 .col-flight.done { text-decoration: line-through; color: var(--muted); }
+.cc-flight .mt.cc-be { color: var(--ocean-d); font-weight: 800; }
 .cc-flight .cc-who { cursor: inherit; flex-wrap: wrap; justify-content: flex-end; max-width: 62px; row-gap: 2px; }
 .col-flight { display: block; margin-top: 3px; padding: 2px 4px; border-radius: 6px; background: var(--white); border: 1px solid var(--line); color: var(--ocean-d); font-size: 9px; font-weight: 800; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* .cc-rail owner colors are now applied inline per-person via JS (see ownerBg()) */
@@ -597,6 +598,18 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
 .ts-device { border-top: 1px solid var(--border); padding-top: 10px; }
 .ts-device summary { cursor: pointer; font-size: 12px; font-weight: 800; color: var(--muted); padding: 6px 0; min-height: 32px; }
 .dm-closed-note { background: var(--coral-bg); color: var(--coral-d); border-radius: 10px; padding: 8px 10px; font-size: 11.5px; font-weight: 700; }
+.closed-box { max-width: 400px; }
+.closed-box p { margin: 6px 0 0; font-size: 15px; line-height: 1.45; color: var(--text); }
+.closed-box .closed-src { font-size: 13px; color: var(--muted); }
+.closed-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.closed-acts button, .closed-acts a { flex: 1 1 130px; min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 0 12px; border: 1.5px solid var(--tan-d); border-radius: 14px; background: var(--white); color: var(--ocean-d); font: inherit; font-size: 15px; font-weight: 800; text-decoration: none; cursor: pointer; }
+.closed-acts .main { background: var(--teal); border-color: var(--teal); color: #fff; }
+.closed-fix { min-height: 44px; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--ocean-d); font: inherit; font-size: 14px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.closed-hours { display: flex; gap: 10px; margin-top: 10px; }
+.closed-hours label { flex: 1; font-size: 13px; font-weight: 700; color: var(--text); }
+.closed-hours input { width: 100%; min-height: 44px; margin-top: 4px; padding: 0 10px; border: 1.5px solid var(--tan-d); border-radius: 12px; background: var(--white); color: var(--text); font: inherit; font-size: 16px; }
+.tp-slot.shut, .tp-day-pill.shut { text-decoration: line-through; }
+.tp-slot.shut { background: var(--sand-d); color: var(--muted); }
 .modal-card { background: var(--white); border-radius: 20px 24px 18px 22px / 22px 18px 24px 20px; width: 100%; max-width: 480px; padding: 20px 18px 32px; max-height: 88vh; overflow-y: auto; }
 .modal-card h3 { font-family: var(--font-heading); font-size: 17px; color: var(--ocean-d); margin-bottom: 14px; display: flex; align-items: center; gap: 7px; }
 .day-note-lbl { display: block; font-size: 9px; font-weight: 800; color: var(--ocean-d); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
@@ -1561,6 +1574,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <h4 id="tpTitle">Pick a time</h4>
     <div class="tp-sub" id="tpSub"></div>
     <div class="tp-day-row" id="tpDayRow"></div>
+    <div class="tp-sub" id="tpHours" aria-live="polite"></div>
     <div class="tp-grid" id="tpGrid"></div>
     <button class="tp-cancel" data-tap="closeTpicker">Cancel</button>
   </div>
@@ -1613,6 +1627,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     </div>
     <div class="mfield"><label>Note (optional)</label><input id="mNote" placeholder="Location, tip, etc." maxlength="80"/></div>
     <div class="mfield"><label>Address (optional)</label><input id="mAddr" placeholder="e.g. 323 Beach St, Port Aransas, TX" maxlength="120"/></div>
+    <div class="mfield"><label for="mPhone">Phone (optional)</label><input id="mPhone" type="tel" placeholder="808-555-0123" maxlength="60" autocomplete="off"/></div>
     <div class="mfield"><label>Website (optional)</label><input id="mUrl" placeholder="https://…" maxlength="200"/></div>
     <div class="mfield"><label for="mMenu">Menu link (optional)</label><input id="mMenu" type="url" placeholder="https://…" maxlength="500"/></div>
     <div class="mfield"><label for="mSocial">Instagram or Facebook (optional)</label><input id="mSocial" placeholder="@name or a link" maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false"/></div>
@@ -1978,7 +1993,7 @@ function defaultDayId() {
   if (!Array.isArray(DAYS) || !DAYS.length) return null;
   const start = _activeTrip.startDate ? new Date(_activeTrip.startDate + 'T12:00:00') : null;
   if (start) {
-    const today = new Date(); today.setHours(12, 0, 0, 0);
+    const today = new Date(BeachHours.nowAt(_activeTrip).iso + 'T12:00:00');   // the date where the trip is
     const i = Math.round((today - start) / 864e5);
     if (i >= 0 && i < DAYS.length) return DAYS[i].id;
   }
@@ -2384,7 +2399,7 @@ function setEventDone(dayId, slot, on) { setStatus(dayId, slot, on ? 'done' : 'u
 const isAside = entry => ['skip', 'backup'].includes(BeachOrder.status(entry));
 const STATUS_TAG = { skip: 'Skipped', backup: 'Backup' };
 const STATUS_SAYS = { backup: 'Shows on the day. Not counted in the drive, the times or the warnings.', skip: 'Stays on the day, off the route.' };
-function setStatus(dayId, slot, to, reopen = false) {
+function setStatus(dayId, slot, to, reopen = false, anyway = false) {
   if (reopen) {   // from the details window, which may have been open a while
     const at = detailStop(dayId, slot);
     if (!at) return;
@@ -2393,6 +2408,8 @@ function setStatus(dayId, slot, to, reopen = false) {
   const entry = entryAt(dayId, slot);
   const act = entry && getAct(entry.actId);
   if (!act) return;
+  // A backup may have been kept for a time it is closed. Using it is planning it (canPlan).
+  if (to === 'plan' && entry.backup && !anyway && !canPlan(act.id, dayId, slot, 'use', sure => stopStillThere(dayId, slot, act.id) && setStatus(dayId, slot, to, reopen, sure))) return;
   const off = entry.done === undefined ? undefined : false;
   const set = { done: { done: true, skip: undefined }, undone: { done: false }, skip: { skip: true, done: off }, unskip: { skip: undefined },
     backup: { backup: true, skip: undefined, done: off }, plan: { backup: undefined, skip: undefined, done: off } }[to];
@@ -2470,6 +2487,20 @@ function flightDetailLine(f) {
   const arr = flightClock(f.arr);
   return [f.num, arr ? `lands ${arr.h} ${arr.ap}${f.nextDay ? ' next day' : ''}` : ''].filter(Boolean).join(' \u00b7 ');
 }
+// The time the crew plans to be at the airport (`beThere`, set on the Flights
+// card), as minutes before the flight, or null. For one just after midnight that
+// is the evening before. A time that can't be for this flight, because the flight
+// was moved since, counts as not set.
+function flightAhead(f) {
+  const at = flightMinutes(f.dep), be = flightMinutes(f.beThere);
+  if (at === null || be === null) return null;
+  const ahead = (at - be + 1440) % 1440;
+  return ahead > 0 && ahead <= 720 ? ahead : null;
+}
+function flightAirportLine(f) {
+  const t = flightAhead(f) === null ? null : flightClock(f.beThere);
+  return t ? `At the airport by ${t.h} ${t.ap}` : '';
+}
 // A flight is ticked off on its day like any stop. One that came without an id
 // (none do now) has nothing to hang the tick on, so it gets no box.
 function isFlightDone(f) { return !!(f && f.id && state.flightsDone && state.flightsDone[f.id] === true); }
@@ -2515,7 +2546,7 @@ function isMidTask() {
   if (_drag || isTypingInBoard()) return true;
   if ([...document.querySelectorAll('.dinner-add-input')].some(el => el.value.trim())) return true;
   if (document.getElementById('sheetOverlay')?.classList.contains('on')) return true;
-  if (document.querySelector('.jelly-overlay')) return true;
+  if (document.querySelector('.jelly-overlay, #closedBox')) return true;
   if (window.BeachTour && BeachTour.isOpen()) return true;
   return ['newTripModal', 'tripSettingsModal', 'acctModal', 'pasteModal', 'tpicker', 'detailModal', 'modal', 'mapView', 'timesModal', 'changesModal']
     .some(id => { const el = document.getElementById(id); return !!el && el.style.display !== 'none'; });
@@ -2534,6 +2565,18 @@ function isClosed(actId, dayId) {
   const wd = dayWeekday(dayId);
   return cl.some(c => dayWeekday(c) === wd);
 }
+// Whether a place is closed on a day, at a time or, with no slot, all day: null
+// when it can go there, otherwise what is wrong and how sure that is
+// (BeachHours.fits). Hours nobody knows are never a reason. Nor is a day that is
+// over, where a plan is only a note of what they did.
+function closedFor(actId, dayId, slot = null) {
+  const a = getAct(actId), i = DAYS.findIndex(d => d.id === dayId), iso = dayIso(i);
+  if (!a || i < 0) return null;
+  if (!iso) return isClosed(actId, dayId) ? { what: 'day', sure: true } : null;
+  const now = BeachHours.nowAt(_activeTrip);
+  return iso < now.iso ? null : BeachHours.fits(openOn(a, a.name, dayId), isTimed(slot) ? H_START * 60 + slot * 30 : null, iso === now.iso ? now.min : null);
+}
+const closedAllDay = (actId, dayId) => { const no = closedFor(actId, dayId); return no && no.what === 'day' ? no : null; };
 
 const WEEKDAYS = { sun: 'Sun', mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat' };
 function closedDayNames(cl) {
@@ -3619,7 +3662,7 @@ function syncIdeasTabs() {
 
 function buildActCard(a, forSheet = false, opts = {}) {
   const used = isUsed(a.id);
-  const closed = isClosed(a.id, ui.curDay);
+  const closed = closedAllDay(a.id, ui.curDay);
   // Moved back from a day, it shows the name and length it had there.
   const kept = daysWithAct(a.id).length ? null : shelvedFor(a.id);
   const name = kept ? getEffective(kept, a).name : a.name;
@@ -3630,7 +3673,7 @@ function buildActCard(a, forSheet = false, opts = {}) {
   const mine = isStarredByMe(a.id);
   const cp = priceUnknown(null, a) ? '' : a.cost === 0 ? `<span class="pill pf">Free</span>` : `<span class="pill pc">~$${escHtml(a.cost)}/p</span>`;
   const closedText = closed
-    ? `<div class="ac-closed">⚠ Closed ${escHtml(DAYS.find(d=>d.id===ui.curDay)?.name)}</div>`
+    ? `<div class="ac-closed">⚠ ${closed.sure ? 'Closed' : 'Probably closed'} ${escHtml(DAYS.find(d=>d.id===ui.curDay)?.name)}</div>`
     : a.cl?.length ? `<div class="ac-closed">⚠ Closed: ${escHtml(closedDayNames(a.cl))}</div>` : '';
   const badge = a.local ? `<span class="pill pk">${escHtml(a.local)}</span>` : a.isCustom ? `<span class="pill" style="background:var(--mint-l);color:var(--ocean-d)">${escHtml(personName(a.createdBy))}</span>` : '';
   div.innerHTML = `
@@ -3641,7 +3684,7 @@ function buildActCard(a, forSheet = false, opts = {}) {
       ${closedText}
       ${ratingDetailHtml(a.id)}
     </div>
-    ${!used && !closed ? `<button class="ac-add" data-aid="${escAttr(a.id)}" title="Add — or drag onto the calendar">＋</button>` : ''}
+    ${!used ? `<button class="ac-add" data-aid="${escAttr(a.id)}" title="Add — or drag onto the calendar">＋</button>` : ''}
     <button class="ac-del" data-del="${escAttr(a.id)}" title="${a.isCustom ? 'Delete' : 'Remove from list'}">✕</button>
   `;
   const star = div.querySelector('.ac-star');
@@ -3658,7 +3701,7 @@ function buildActCard(a, forSheet = false, opts = {}) {
     // A touch on the rating is a tap, not the start of dragging the idea.
     ratePill.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
   }
-  if (!used && !closed) {
+  if (!used) {
     div.querySelector('.ac-add').addEventListener('click', e => { e.stopPropagation(); pickActivity(a.id); });
     // Desktop: native drag-and-drop straight onto a calendar slot.
     div.draggable = true;
@@ -3891,10 +3934,12 @@ function askTime(actId, dayId) {
   const grid = document.getElementById('tpGrid');
   grid.innerHTML = '';
   grid.appendChild(noTimeButton(false, () => { closeTpicker(); addAnytime(dayId, actId); }));
+  showPickerHours(actId, dayId);
   for (let s = 0; s < TOTAL_SLOTS; s++) {
     const btn = document.createElement('div');
     btn.className = 'tp-slot' + (hasConflict(dayId, s, a.dur) || s + a.dur > TOTAL_SLOTS ? ' taken' : '');
     btn.textContent = slotToTime(s);
+    markShut(btn, closedFor(actId, dayId, s));
     if (!btn.classList.contains('taken')) btn.addEventListener('click', () => { closeTpicker(); placeAct(dayId, s, actId); });
     grid.appendChild(btn);
   }
@@ -3907,6 +3952,19 @@ function noTimeButton(current, fn) {
   btn.textContent = 'No set time';
   if (current) btn.disabled = true; else btn.addEventListener('click', fn);
   return btn;
+}
+
+// In the time picker: when it is open that day, and the times it isn't crossed out.
+// One of those still answers a tap, with why not.
+function showPickerHours(actId, dayId) {
+  const a = getAct(actId), h = openOn(a, a.name, dayId), all = closedAllDay(actId, dayId);
+  const some = Array.from({ length: TOTAL_SLOTS }, (_, s) => s).some(s => closedFor(actId, dayId, s));
+  document.getElementById('tpHours').textContent = !h.open ? '' : all ? `${h.says}.` : `${h.says} on ${DAYS.find(d => d.id === dayId).name}.${some ? ' Crossed-out times are closed.' : ''}`;
+}
+function markShut(el, no) {
+  if (!no) return;
+  el.classList.add('shut');
+  el.setAttribute('aria-label', `${el.textContent}, ${no.sure ? 'closed' : 'probably closed'}`);
 }
 
 function closeTpicker() {
@@ -3928,16 +3986,101 @@ function broughtBack(actId, dayId) {
   shelfDropIn(shelfOk(), actId, kept);
   return back;
 }
-function closedThere(actId, dayId) {
-  if (!isClosed(actId, dayId)) return false;
-  toast(`⚠ ${getAct(actId).name} is closed on ${DAYS.find(d => d.id === dayId)?.name}. It's still in ideas.`, 'e', 3500);
-  return true;
+// ── NOT WHEN IT'S CLOSED ──────────────────────────────────────────
+// Everything that puts a stop on a day, or gives it a time, asks here first. False
+// means it can't go there: nothing has changed, and a window says why. When the
+// hours aren't certain that window can also let it through, and wrong hours can
+// be put right in it. `again(anyway)` does what was asked once more. `moving` is
+// true for a stop that is on a day already, and 'use' for a backup being used.
+function canPlan(actId, dayId, slot, moving, again) {
+  const no = closedFor(actId, dayId, slot);
+  if (no) showClosed(no, actId, dayId, slot, moving, again);
+  return !no;
+}
+const listed = a => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+function closedWords(no, actId, dayId, slot, moving) {
+  const a = getAct(actId), i = DAYS.findIndex(d => d.id === dayId), day = `${DAYS[i].name}, ${DAYS[i].date}`, h = openOn(a, a.name, dayId);
+  const hours = BeachHours.ranges(h), sure = no.sure, out = [];
+  if (no.what === 'over') out.push(`${a.name} closed at ${BeachHours.say(Math.max(...h.open.map(x => x[1])))} today. If you've been already, ${moving === 'use' ? 'mark it done instead' : 'you can still add it'}.`);
+  else if (no.what === 'time') out.push(`${a.name} is ${h.holiday ? 'usually open' : sure ? 'open' : 'listed as open'} ${hours} on ${day}.`);
+  else {
+    out.push(`${a.name} is ${sure ? '' : 'listed as '}closed on ${day}.`);
+    const today = BeachHours.nowAt(_activeTrip).iso;
+    const open = DAYS.filter((d, n) => dayIso(n) >= today && (openOn(a, a.name, d.id).open || []).length).slice(0, 4).map(d => d.name);
+    if (open.length) out.push(`It's open ${listed(open)}.`);
+  }
+  if (!sure && no.what !== 'over') out.push(h.holiday && h.open.length ? `${h.holiday} may be different, so call first.` : "Its hours aren't certain, so call first.");
+  return { title: no.what === 'over' ? 'Closed for today' : `${sure ? 'Closed' : 'Probably closed'} ${no.what === 'time' ? `at ${slotToTime(slot)}` : `on ${DAYS[i].name}`}`,
+    says: out, after: moving === 'use' ? "It's still a backup." : sure ? (moving ? 'Nothing was moved.' : "It wasn't added. It's still in your ideas.") : moving ? "It hasn't moved yet." : "It isn't added yet.",
+    from: h.from === 'typed' ? 'Hours filled in by the crew.' : h.from === 'known' && sure ? 'Hours from its website.' : '' };
+}
+function closeClosed() { document.getElementById('closedBox')?.remove(); }
+function showClosed(no, actId, dayId, slot, moving, again) {
+  closeClosed();
+  const w = closedWords(no, actId, dayId, slot, moving), a = getAct(actId), iso = dayIso(DAYS.findIndex(d => d.id === dayId));
+  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; };
+  const button = (text, fn, cls) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+  const back = document.activeElement, shut = () => { closeClosed(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
+  const redo = anyway => { closeClosed(); again(anyway); BeachMap.refresh(); };
+  const box = el('div', 'modal-overlay'), card = el('div', 'sea-glass-modal closed-box'), title = el('h3', '', w.title), head = el('div', 'dm-title'), acts = el('div', 'closed-acts');
+  box.id = 'closedBox';
+  title.id = 'closedTitle';
+  card.setAttribute('role', 'alertdialog');
+  card.setAttribute('aria-modal', 'true');
+  card.setAttribute('aria-labelledby', 'closedTitle');
+  card.setAttribute('aria-describedby', 'closedSays');
+  head.append(title);
+  const says = el('div');
+  says.id = 'closedSays';
+  says.append(el('p', '', w.says.join(' ')), el('p', '', w.after));
+  if (w.from) says.append(el('p', 'closed-src', w.from));
+  const ok = button(no.sure ? 'OK' : moving === 'use' ? 'Keep as backup' : moving ? "Don't move it" : "Don't add it", shut, 'main');
+  acts.append(ok);
+  if (!no.sure) {
+    const { tel } = getEffective({}, a);
+    if (tel && no.what !== 'over') { const call = el('a', '', 'Call'); call.href = tel; call.setAttribute('aria-label', `Call ${a.name}`); acts.append(call); }
+    acts.append(button(moving === 'use' ? 'Use it anyway' : moving ? 'Move it anyway' : 'Add it anyway', () => redo(true)));
+  }
+  card.append(head, says, acts);
+  // A place that is refused for hours that are wrong has to have a way in.
+  if (iso && no.what !== 'over') card.append(button('These hours are wrong', e => {
+    const row = el('div', 'closed-hours'), pick = text => { const l = el('label', '', text), i = el('input'); i.type = 'time'; i.required = true; l.append(i); row.append(l); return i; };
+    const from = pick('Opens'), to = pick('Closes');
+    e.currentTarget.replaceWith(el('p', '', `When is it open on ${DAYS.find(d => d.id === dayId).name}? Everyone on the trip will see this.`), row, button('Save hours', () => {
+      if (!from.value || !to.value || from.value === to.value) { toast('Fill in when it opens and when it closes.', 'w', 4000); return; }
+      setHoursOn(actId, iso, `${from.value}-${to.value}`);
+      redo(false);
+    }, 'closed-fix'));
+    from.focus();
+  }, 'closed-fix'));
+  box.append(card);
+  box.addEventListener('click', e => { if (e.target === box) shut(); });
+  box.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.stopPropagation(); shut(); }
+    if (e.key !== 'Tab') return;
+    const all = [...card.querySelectorAll('button, a, input')], at = all.indexOf(document.activeElement), to = e.shiftKey ? at - 1 : at + 1;
+    if (to < 0 || to >= all.length) { e.preventDefault(); all[to < 0 ? all.length - 1 : 0].focus(); }
+  });
+  document.body.append(box);
+  ok.focus({ preventScroll: true });
+}
+// A day's list as it was asked for, or null once somebody has changed that day.
+function sameOrder(dayId, order) {
+  const was = dayLine(dayId).map(x => x.key).join();
+  return () => (dayLine(dayId).map(x => x.key).join() === was ? order : null);
+}
+// What to say on top when it closes before the plan is over.
+function cutShortWords(a, dayId, slot, span) {
+  const from = H_START * 60 + slot * 30, end = closedFor(a.id, dayId, slot) ? null : BeachHours.cutShort(openOn(a, a.name, dayId), from, from + span * 30);
+  return end === null ? '' : `. It closes at ${BeachHours.say(end)}`;
 }
 // Puts an idea on a day with no time. `index` is where in the day's list; without
 // one it goes after the rest of the day's plans, ahead of dinner. Returns its id.
-function addAnytime(dayId, actId, index = null) {
+function addAnytime(dayId, actId, index = null, anyway = false) {
   const a = getAct(actId), day = DAYS.find(d => d.id === dayId);
-  if (!a || !day || closedThere(actId, dayId)) return null;
+  if (!a || !day) return null;
+  const spot = sameOrder(dayId, index);
+  if (!anyway && !canPlan(actId, dayId, null, false, sure => addAnytime(dayId, actId, spot(), sure))) return null;
   const line = dayLine(dayId), id = BeachOrder.newId();
   const { kept, span, who, attendees, extras } = broughtBack(actId, dayId);
   state.anytime[id] = { day: dayId, pos: null, actId, span: span >= 1 ? span : a.dur, who, attendees, ...extras };
@@ -3950,11 +4093,12 @@ function addAnytime(dayId, actId, index = null) {
   return id;
 }
 // Puts an idea on a day at a time.
-function placeAct(dayId, slot, actId) {
+function placeAct(dayId, slot, actId, anyway = false) {
   const a = getAct(actId);
-  if (!a || closedThere(actId, dayId)) return;
+  if (!a) return;
   if (slot + a.dur > TOTAL_SLOTS) { toast('Not enough time — try earlier slot.', 'w'); return; }
   if (hasConflict(dayId, slot, a.dur)) { toast(`⚠ Conflict at ${slotToTime(slot)} — move something first.`, 'w'); return; }
+  if (!anyway && !canPlan(actId, dayId, slot, false, sure => placeAct(dayId, slot, actId, sure))) return;
   const { kept, span: had, who, attendees, extras } = broughtBack(actId, dayId);
   let span = a.dur, shorter = false;
   if (had >= 1) {
@@ -3967,7 +4111,8 @@ function placeAct(dayId, slot, actId) {
   for (let i = slot; i < slot + span; i++) {
     state.placed[dayId][i] = { actId, isStart: i === slot, span, who, attendees, ...extras, sid };
   }
-  toast(`${kept ? getEffective(state.placed[dayId][slot], a).name : a.name} added to ${DAYS.find(d => d.id === dayId)?.name} at ${slotToTime(slot)}${shorter ? `. Only ${durLabel(span)} was free, so it's shorter than before` : kept ? ', with its people and edits' : ''}`, shorter ? 'w' : 's', shorter ? 5000 : kept ? 3400 : 2600);
+  const ends = cutShortWords(a, dayId, slot, span);
+  toast(`${kept ? getEffective(state.placed[dayId][slot], a).name : a.name} added to ${DAYS.find(d => d.id === dayId)?.name} at ${slotToTime(slot)}${ends}${shorter ? `. Only ${durLabel(span)} was free, so it's shorter than before` : kept ? ', with its people and edits' : ''}`, shorter || ends ? 'w' : 's', shorter || ends ? 5000 : kept ? 3400 : 2600);
   renderAll();
   saveBin();
 }
@@ -4111,19 +4256,24 @@ function ideaStatusHtml(actId) {
 // Gives a stop a time, or another one. It may not have had one before.
 // `order` is the day's list as it should read afterwards, when a drag said so,
 // with this stop in it marked `me`.
-function moveAct(fromDay, from, toDay, toSlot, actId, order = null) {
+function moveAct(fromDay, from, toDay, toSlot, actId, order = null, anyway = false) {
   const a = getAct(actId);
   if (!a || !stopStillThere(fromDay, from, actId)) return false;
   // As it is now, not as it was when the picker or the drag began.
   const now = entryAt(fromDay, from), span = Math.max(1, Math.min(now.span || 1, TOTAL_SLOTS));
   toSlot = Math.max(0, Math.min(toSlot, TOTAL_SLOTS - span));
-  if (toDay !== fromDay && isClosed(actId, toDay)) { toast(`⚠ ${a.name} is closed on ${DAYS.find(d=>d.id===toDay)?.name}!`, 'e', 3500); return false; }
+  const spot = sameOrder(toDay, order);
   // Temporarily clear source
   const backup = {};
   if (isTimed(from)) for (let i = from; i < from + span; i++) { backup[i] = state.placed[fromDay][i]; delete state.placed[fromDay][i]; }
   if (hasConflict(toDay, toSlot, span)) {
     Object.keys(backup).forEach(i => { state.placed[fromDay][i] = backup[i]; });
     toast(`⚠ Conflict at ${slotToTime(toSlot)}`, 'w'); return false;
+  }
+  // Put back where it was, it is as closed as it was.
+  if (!anyway && !(fromDay === toDay && from === toSlot) && !canPlan(actId, toDay, toSlot, true, sure => moveAct(fromDay, from, toDay, toSlot, actId, spot(), sure))) {
+    Object.keys(backup).forEach(i => { state.placed[fromDay][i] = backup[i]; });
+    return false;
   }
   const { was: _was, ...extras } = entryExtras(now);
   if (toDay !== fromDay) delete extras.skip;   // skipped was about that day
@@ -4134,7 +4284,8 @@ function moveAct(fromDay, from, toDay, toSlot, actId, order = null) {
   }
   if (order) settleDay(order.map(x => (x.me ? { at: toSlot, timed: true, pos: BeachOrder.minutes(toSlot) } : x)));
   if (fromDay !== toDay || from !== toSlot) {
-    toast(`${getEffective(now, a).name} is ${fromDay !== toDay ? `on ${DAYS.find(d=>d.id===toDay)?.name} ` : ''}at ${slotToTime(toSlot)}`, 's', 1800);
+    const ends = cutShortWords(a, toDay, toSlot, span);
+    toast(`${getEffective(now, a).name} is ${fromDay !== toDay ? `on ${DAYS.find(d=>d.id===toDay)?.name} ` : ''}at ${slotToTime(toSlot)}${ends}`, ends ? 'w' : 's', ends ? 5000 : 1800);
   }
   renderAll();
   saveBin();
@@ -4149,10 +4300,11 @@ function untimed(dayId, slot) {
 // Puts a stop on a day with no time: takes its time off, moves it to another
 // place in the list, or both. `order` is the list as it should read, with the
 // stop in it marked `me`; without one it keeps its place, or on a new day goes at the end.
-function moveAnytime(fromDay, from, toDay, actId, order = null) {
+function moveAnytime(fromDay, from, toDay, actId, order = null, anyway = false) {
   const a = getAct(actId);
   if (!a || !stopStillThere(fromDay, from, actId)) return false;
-  if (toDay !== fromDay && isClosed(actId, toDay)) { toast(`⚠ ${a.name} is closed on ${DAYS.find(d => d.id === toDay)?.name}!`, 'e', 3500); return false; }
+  const spot = sameOrder(toDay, order);
+  if (!anyway && toDay !== fromDay && !canPlan(actId, toDay, null, true, sure => moveAnytime(fromDay, from, toDay, actId, spot(), sure))) return false;
   const line = order || dayLine(toDay);
   if (!order && fromDay !== toDay) line.splice(BeachOrder.nextIndex(line), 0, { me: true });
   let id = from;
@@ -4501,6 +4653,7 @@ function openMoveTpicker(fromDayId, fromSlot, entry, act, preSelectDayId = null)
     pill.className = 'tp-day-pill' + (d.id === targetDayId ? ' on' : '');
     pill.textContent = d.name;
     pill.dataset.dayId = d.id;
+    markShut(pill, closedAllDay(entry.actId, d.id));
     pill.addEventListener('click', () => {
       document.querySelectorAll('.tp-day-pill').forEach(p => p.classList.remove('on'));
       pill.classList.add('on');
@@ -4517,6 +4670,7 @@ function renderMoveSlots(fromDayId, fromSlot, entry, targetDayId) {
   const grid = document.getElementById('tpGrid');
   grid.innerHTML = '';
   grid.appendChild(noTimeButton(!isTimed(fromSlot) && targetDayId === fromDayId, () => { closeTpicker(); moveAnytime(fromDayId, fromSlot, targetDayId, entry.actId); }));
+  showPickerHours(entry.actId, targetDayId);
   for (let s = 0; s < TOTAL_SLOTS; s++) {
     const btn = document.createElement('div');
     const isCurrent = isTimed(fromSlot) && targetDayId === fromDayId && s >= fromSlot && s < fromSlot + entry.span;
@@ -4526,6 +4680,7 @@ function renderMoveSlots(fromDayId, fromSlot, entry, targetDayId) {
     const conflict = !isCurrent && (hasConflict(targetDayId, s, entry.span, isTimed(fromSlot) ? entry.actId : null) || s + entry.span > TOTAL_SLOTS);
     btn.className = 'tp-slot' + (isCurrent ? ' current' : conflict ? ' taken' : '');
     btn.textContent = slotToTime(s);
+    if (!isCurrent) markShut(btn, closedFor(entry.actId, targetDayId, s));
     if (!isCurrent && !conflict) {
       btn.addEventListener('click', () => {
         closeTpicker();
@@ -4654,7 +4809,9 @@ function dropStop(fromDay, at, toDay, col, clientY, actId) {
   const span = entryAt(fromDay, at).span, slotOf = x => (x.pos - H_START * 60) / 30;
   const lo = Math.max(0, ...line.slice(0, to).filter(x => x.timed).map(x => (x.flight ? Math.ceil(slotOf(x)) : x.at + (x.entry.span || 1))));
   const hi = Math.min(TOTAL_SLOTS, ...line.slice(to).filter(x => x.timed).map(x => (x.flight ? Math.floor(slotOf(x)) : x.at)));
-  const slot = was !== -1 && at >= lo && at + span <= hi ? at : lo + span <= hi ? lo : null;
+  // The first time it is open, if there is one; otherwise the move says it's closed then.
+  const gap = Array.from({ length: Math.max(0, hi - span - lo + 1) }, (_, i) => lo + i);
+  const slot = was !== -1 && at >= lo && at + span <= hi ? at : gap.find(s => !closedFor(actId, toDay, s)) ?? gap[0] ?? null;
   if (slot === null) {
     // No room where it was dropped — ask, rather than silently putting it
     // somewhere the drop did not mean.
@@ -4813,14 +4970,14 @@ function buildFlightCard({ f, who }) {
   const card = document.createElement('div');
   card.className = 'cc-card cc-flight' + (done ? ' done' : '') + (f.id ? '' : ' no-tick');
   card.dataset.key = `f:${f.id || ''}`;
-  const t = flightClock(f.dep);
+  const t = flightClock(f.dep), be = flightAirportLine(f);
   const everyone = who.length > 0 && who.length === state.people.length;
-  const says = `${title}, ${t ? `${t.h} ${t.ap}` : 'time not set'}, ${everyone ? 'everyone' : who.map(personName).join(', ') || 'nobody listed'}${done ? ', done' : ''}. Opens Flights.`;
+  const says = `${title}, ${t ? `${t.h} ${t.ap}` : 'time not set'}, ${everyone ? 'everyone' : who.map(personName).join(', ') || 'nobody listed'}${be ? `, ${be.toLowerCase().replace(/ [ap]m$/, x => x.toUpperCase())}` : ''}${done ? ', done' : ''}. Opens Flights.`;
   card.innerHTML = `
     ${f.id ? `<button type="button" class="cc-done" aria-pressed="${done}" aria-label="${escAttr(done ? `${title} is done. Tap to undo.` : `Mark ${title} done`)}"><i aria-hidden="true">✓</i></button>` : ''}
     <div class="cc-rail" style="background:${who.length ? ownerBg(who) : 'var(--muted)'}"></div>
     <div class="cc-time"><div class="h">${t ? t.h : '\u2013'}</div><div class="m">${t ? t.ap : ''}</div></div>
-    <div class="cc-body"><a class="nm" href="${escAttr(flightsHref())}" aria-label="${escAttr(says)}">${escHtml(title)}</a><div class="mt">${escHtml(flightDetailLine(f))}</div></div>
+    <div class="cc-body"><a class="nm" href="${escAttr(flightsHref())}" aria-label="${escAttr(says)}">${escHtml(title)}</a><div class="mt">${escHtml(flightDetailLine(f))}</div>${be ? `<div class="mt cc-be">${escHtml(be)}</div>` : ''}</div>
     <div class="cc-who">${who.map(id => `<div class="av" style="background:${personColor(id)};color:${inkOn([id])}">${escHtml(personInitial(id))}</div>`).join('')}</div>`;
   const tick = card.querySelector('.cc-done');
   if (tick) tick.addEventListener('click', e => { e.stopPropagation(); setFlightDone(f.id, !isFlightDone(f)); });
@@ -4952,12 +5109,13 @@ function renderCardCalendar(grid) {
       const is = BeachOrder.status(entry);
       card.className = 'cc-card' + (is === 'plan' ? '' : ` ${is}`) + (x.timed ? '' : ' cc-any');
       card.dataset.key = x.key;
+      card.dataset.ref = s;
       const timeParts = x.timed ? slotToTime(s).match(/^(\d+:\d+)\s*([ap]m)$/i) : null;
       const avatarsHtml = att.length > 1
         ? att.map(id => `<div class="av" style="background:${personColor(id)};color:${inkOn([id])}">${escHtml(personInitial(id))}</div>`).join('')
         : `<div class="av" style="background:${personColor(att[0])};color:${inkOn([att[0]])}">${escHtml(personInitial(att[0]))}</div>`;
       const goTo = (to, says, label) => `<a href="${escAttr(BeachSafe.link(to))}" target="_blank" rel="noopener" aria-label="${escAttr(label)}">${escHtml(says)}</a>`;
-      const go = (isDrivingThere(entry, a) ? goTo(directionsUrl(entry, a), 'Maps', `Maps: directions to ${eff.name}`) : '') + (eff.menuUrl ? goTo(eff.menuUrl, 'Menu', `Menu for ${eff.name}`) : '');
+      const go = (isDrivingThere(entry, a) ? goTo(directionsUrl(entry, a), 'Maps', `Maps: directions to ${eff.name}`) : '') + (eff.tel ? `<a href="${escAttr(eff.tel)}" aria-label="${escAttr(`Call ${eff.name}`)}">Call</a>` : '') + (eff.menuUrl ? goTo(eff.menuUrl, 'Menu', `Menu for ${eff.name}`) : '');
       card.innerHTML = `
         <div class="cc-drag-handle" title="Drag to move"><span></span><span></span><span></span></div>
         ${doneBtnHtml('cc-done', entry, eff.name)}
@@ -5028,6 +5186,7 @@ function renderCardCalendar(grid) {
 
   fitDayCard(wrap, ui.curDay);
   grid.appendChild(wrap);
+  showDayWarnings();
   // A note is measured while its column is still being built, off the page,
   // where it has no height. Measure again now it is on the page — otherwise
   // every redraw (changing day, a save, a sync) shrank the note back to two
@@ -5044,13 +5203,58 @@ function renderCardCalendar(grid) {
       if (closest && closest !== ui.curDay) {
         if (!_drag) showDayCard();
         ui.curDay = closest;
-        highlightDayTab(closest); updateCarouselArrows(); renderIdeasBelow(); syncFab();
+        highlightDayTab(closest); updateCarouselArrows(); renderIdeasBelow(); syncFab(); showDayWarnings();
         const dinnerEl = document.getElementById('dinnerSection');
         if (dinnerEl) scrollCarouselToDay(dinnerEl, closest, '.dinner-card');
       }
     }, 120);
   }, { passive: true });
 }
+
+// What would go wrong with the day on screen, on the stop it is about: closed by
+// the time they get there, later than its own time, or a flight the day gets to
+// too late. The same words as on the map, from the same working out
+// (BeachMap.warnings in assets/tripmap.js). Drawn again with every change to the
+// day, so a new length, time or place in the day shows at once.
+const _roads = { asking: false, failed: 0 };   // for the drive times: whether they are being asked for, and when that last failed
+function showDayWarnings() {
+  const id = ui.curDay, col = document.querySelector(`.cc-col[data-day-id="${id}"]`);
+  if (!col || _drag) return;   // not under a finger: letting go draws the day again
+  const w = notLoaded() || !BeachMap.warnings ? null : BeachMap.warnings(id);
+  // Nothing is said on a guess at the drives while the real ones can be had.
+  const guess = Date.now() - _roads.failed < 5 * 60000;
+  if (w && !w.sure && !guess) askRoads(w, id);
+  const show = w && (w.sure || guess) ? w : { flight: null, stops: new Map() }, put = (cls, ...words) => {
+    const box = document.createElement('div');
+    box.className = cls;
+    words.forEach((x, i) => { const s = document.createElement(i || words.length < 2 ? 'span' : 'b'); s.textContent = x; box.append(s); });
+    return box;
+  };
+  const cards = [...col.querySelectorAll('.cc-card[data-ref]')].map(card => [card, show.stops.get(card.dataset.ref) || '']);
+  const some = show.flight || cards.some(([, says]) => says);
+  // As it already is: leave it be, so a screen reader or a finger isn't put off.
+  const sig = JSON.stringify([show.flight, cards.map(([c, says]) => [c.dataset.ref, says]), some && show.from]);
+  if (col.dataset.warned === sig) return;
+  col.dataset.warned = sig;
+  col.querySelectorAll('.cc-warn, .cc-late, .cc-warn-why').forEach(x => x.remove());
+  cards.forEach(([card, says]) => { if (says) card.querySelector('.cc-body').append(put('cc-warn', says)); });
+  const top = col.querySelector('.cc-daymap');
+  if (show.flight && top) top.after(put('cc-late', ...show.flight));
+  if (some) col.querySelector('.cc-meals')?.before(put('cc-warn-why', `Worked out as if you set off around ${show.from}, without traffic.${show.today ? ' Tick off stops as you go.' : ''} Roads © OpenStreetMap contributors.`));
+}
+// The roads for the day on screen, once: the phone keeps them.
+async function askRoads(w, id) {
+  if (_roads.asking || document.hidden) return;
+  _roads.asking = true;
+  let got = false;
+  try { got = await w.learn(() => ui.curDay === id && !document.hidden); } catch (e) { got = e.message === 'not needed'; }
+  _roads.asking = false;
+  if (!got) _roads.failed = Date.now();
+  showDayWarnings();
+}
+// Time goes by with nothing else changing.
+setInterval(() => { if (!document.hidden) showDayWarnings(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) showDayWarnings(); });
 
 // On a wide screen the ideas are always beside the calendar. Tapping a day's row,
 // or an empty hour on it, says where the next one picked goes. The hour stays
@@ -5106,7 +5310,7 @@ function renderCalendar() {
         // slot, so a flight sits here in the header at its real time instead.
         + flightsForDay(day.id).map(({ f }) => {
             const t = flightClock(f.dep);
-            return `<a class="col-flight${isFlightDone(f) ? ' done' : ''}" href="${escAttr(flightsHref())}" title="${escAttr(`${flightDetailLine(f)}${isFlightDone(f) ? ' · Done' : ''}`)}">${escHtml(`${t ? `${t.h} ${t.ap} ` : ''}${flightTitle(f)}`)}</a>`;
+            return `<a class="col-flight${isFlightDone(f) ? ' done' : ''}" href="${escAttr(flightsHref())}" title="${escAttr([flightDetailLine(f), flightAirportLine(f), isFlightDone(f) ? 'Done' : ''].filter(Boolean).join(' · '))}">${escHtml(`${t ? `${t.h} ${t.ap} ` : ''}${flightTitle(f)}`)}</a>`;
           }).join('');
       grid.appendChild(h);
     });
@@ -6382,12 +6586,12 @@ function mapItems() {
     }));
     const kept = on.length ? null : shelvedFor(a.id);
     const one = on.length === 1 ? entryAt(on[0].dayId, on[0].slot) : kept || {};
-    const { name, n, cost, url, menuUrl, socialUrl } = getEffective(one, a);
+    const { name, n, cost, url, menuUrl, socialUrl, tel } = getEffective(one, a);
     const stars = ratingFor(a.id);
     return { id: a.id, name, addr: a.addr, lat: a.lat, lng: a.lng, approx: a.approx, atStay: !!a.addr && isStayAddress(a.addr), on,
       // "Custom activity" is what a note says when nobody has written one, and
       // a cost of 0 is what an idea has when nobody has entered a price.
-      note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url, menuUrl, socialUrl,
+      note: String(n || '').replace(/^Custom activity\s*/, '').trim(), cost: Number(cost) > 0 ? Number(cost) : 0, url, menuUrl, socialUrl, tel,
       takes: durLabel(kept && Number(kept.span) >= 1 ? Math.round(Number(kept.span)) : a.dur), closed: closedDayNames(a.cl),
       starredBy: starredByText(a.id), starredByMe: isStarredByMe(a.id),   // the crew's own stars
       stars: stars && { avg: stars.avg.toFixed(1), total: stars.total, sites: stars.sites.length } };
@@ -6406,9 +6610,9 @@ function mapDayPlan(actId, dayId) {
   const kept = shelvedForDay(actId, dayId);
   const known = (kept && Array.isArray(kept.attendees) ? kept.attendees : []).filter(personById);
   return {
-    day: day.name, stops: flights.concat(stops), closed: isClosed(actId, dayId),
+    day: day.name, stops: flights.concat(stops), closed: !!(closedAllDay(actId, dayId) || {}).sure, hours: openOn(a, a.name, dayId),
     going: (known.length ? known : [ui.currentWho]).filter(personById).map(personName),
-    times: Array.from({ length: TOTAL_SLOTS }, (_, s) => ({ slot: s, label: slotToTime(s), free: s + a.dur <= TOTAL_SLOTS && !hasConflict(dayId, s, a.dur) })),
+    times: Array.from({ length: TOTAL_SLOTS }, (_, s) => ({ slot: s, label: slotToTime(s), free: s + a.dur <= TOTAL_SLOTS && !hasConflict(dayId, s, a.dur), shut: !!closedFor(actId, dayId, s) })),
   };
 }
 // When an idea is open on a day (assets/hours.js), and how to say it.
@@ -6433,7 +6637,7 @@ function lockOf(entry, meal) {
 function mapDay(dayId) {
   const i = DAYS.findIndex(d => d.id === dayId), slots = state.placed[dayId];
   if (i < 0 || !slots) return null;
-  const when = BeachViews.when(i), n = new Date(), now = n.getHours() * 60 + n.getMinutes();
+  const when = BeachViews.when(i), now = BeachHours.nowAt(_activeTrip).min;   // the clock where the trip is
   return {
     id: dayId, name: DAYS[i].name, past: when === 'past', dayStart: H_START * 60, holiday: dayIso(i) ? BeachHours.holiday(dayIso(i)) : '',
     // To the quarter hour, so a map left open is not redrawn every minute.
@@ -6448,8 +6652,9 @@ function mapDay(dayId) {
       const at = flightMinutes(f.dep), clock = t => { const c = flightClock(t); return c && `${c.h}${c.ap.toLowerCase()}`; };
       const dep = clock(f.dep), arr = clock(f.arr), from = flightPlaceName(f.from), to = flightPlaceName(f.to);
       // One that is done is left out of the drive, like a stop that is done (assets/tripmap.js).
-      return { at, landsAt: f.nextDay ? null : flightMinutes(f.arr), from: f.from, to: f.to, done: isFlightDone(f), title: flightTitle(f), time: dep || 'No time yet',
-        lands: `${dep} flight from ${from || '?'}${arr ? `, lands ${arr}${f.nextDay ? ' next day' : ''}` : ''}`, takesOff: `${dep} flight to ${to || '?'}` };
+      const ahead = flightAhead(f), be = ahead === null ? '' : clock(f.beThere);
+      return { at, ahead, landsAt: f.nextDay ? null : flightMinutes(f.arr), from: f.from, to: f.to, done: isFlightDone(f), title: flightTitle(f), time: dep || 'No time yet',
+        lands: `${dep} flight from ${from || '?'}${arr ? `, lands ${arr}${f.nextDay ? ' next day' : ''}` : ''}`, takesOff: `${dep} flight to ${to || '?'}${be ? `, at the airport by ${be}` : ''}` };
     }),
   };
 }
@@ -6475,6 +6680,7 @@ function keepStop(dayId, slot, actId, lock) {
   if (!stopStillThere(dayId, slot, actId)) return;
   changeStop(dayId, slot, { keep: lock === 'here' ? true : lock === 'meal' ? null : DAY_PARTS.includes(lock) ? lock : false });
   BeachMap.refresh();
+  showDayWarnings();
   saveBin();
 }
 // Hours somebody filled in, or null to go back to what the app knows.
@@ -6484,7 +6690,13 @@ function setOpenHours(actId, hours) {
   if (hours) all[actId] = hours; else delete all[actId];
   state.openHours = all;
   BeachMap.refresh();
+  showDayWarnings();
   saveBin();
+}
+// The same for one date only. It stays until somebody sets its hours as a whole.
+function setHoursOn(actId, iso, span) {
+  const was = (state.openHours || {})[actId] || {};
+  setOpenHours(actId, { ...was, on: { ...(was.on || {}), [iso]: span } });
 }
 // Several stops in a row, from wherever the phone is. A phone's browser takes
 // three on the way and one to end at.
@@ -6499,7 +6711,7 @@ BeachMap.setup({
   clock: slotToTime,
   reorder: (dayId, places) => reorderDay(dayId, places),
   keep: keepStop,
-  hours: actId => (state.openHours || {})[actId] || null,
+  hours: actId => { const t = (state.openHours || {})[actId]; return BeachHours.typedOk(t) ? t : null; },
   setHours: setOpenHours,
   driveThrough: driveThroughUrl,
   days: () => DAYS.map(d => ({ id: d.id, name: d.name, date: d.date })),
@@ -6636,6 +6848,16 @@ function linkAddress(v) {
   const link = webAddress(t);
   return /^https?:\/\/[^\s"'<>`@]+\.[^\s"'<>`]+$/i.test(link) ? link : null;
 }
+// What a Call button dials, or '' when there is no number to dial.
+const telOf = phone => (BeachPlaces.tel ? BeachPlaces.tel(phone, _activeTrip) : '');   // without it: an older places.js, just after an update
+const BAD_PHONE = 'That phone number doesn\'t look right. Type it with its area code, like 808-555-0123.';
+// A number as typed, '' when nothing was, and null when it can't be called.
+function phoneTyped(v) {
+  const t = String(v || '').trim();
+  return !t || telOf(t) ? t : null;
+}
+// What somebody wrote, with the web addresses in it as links.
+const said = v => (BeachSafe.linked || escHtml)(v);
 // A link going into an href or a value: it can't end the attribute it sits in.
 const linkAttr = v => escAttr(v);
 function getEffective(entry, act) {
@@ -6644,7 +6866,9 @@ function getEffective(entry, act) {
   const known = BeachPlaces.links(act, _activeTrip);
   // One menu, wherever it came from: typed, known, or found by the look-up.
   const found = lookFor(act.id);
+  const phone = String((o.phone !== undefined ? o.phone : act.phone !== undefined ? act.phone : BeachKnow.about(act, _activeTrip).phone) || '').trim();
   return {
+    phone, tel: telOf(phone),
     e:    o.e    !== undefined ? o.e    : act.e,
     name: o.name !== undefined ? o.name : act.name,
     cost: o.cost !== undefined ? o.cost : act.cost,
@@ -6673,7 +6897,7 @@ function openDetailModal(dayId, slot, entry, act) {
   const att = entry.attendees && entry.attendees.length ? entry.attendees : [entry.who || state.people[0]?.id];
   const ownerLbl = att.length > 1 ? att.map(personName).join(' & ') : personName(att[0]);
   const day = DAYS.find(d => d.id === dayId);
-  const isClosedToday = isClosed(act.id, dayId);
+  const no = closedFor(act.id, dayId, isTimed(slot) ? slot : null);
   const eff = getEffective(entry, act);
   const driving = isDrivingThere(entry, act);
   const { fee } = BeachKnow.about(act, _activeTrip);
@@ -6697,9 +6921,9 @@ function openDetailModal(dayId, slot, entry, act) {
     ${STATUS_SAYS[is] ? `<div class="dm-hint st-says">${escHtml(STATUS_SAYS[is])}</div>` : ''}`;
   // The place first: where it is, its own pages, then what was written about it.
   html += `<div class="dm-actions dm-links" id="dmLinks">${placeLinksHtml(entry, act)}</div>`;
-  if (isClosedToday) html += `<div class="dm-closed-note">⚠️ Heads up — this is normally closed on ${day ? escHtml(day.name) : 'this day'}.</div>`;
-  html += `<div class="dm-section" id="dmHours">${hoursHtml(act, dayId)}</div>${needHtml(act)}${addressHtml(act)}`;
-  if (eff.n) html += `<div class="dm-section"><div class="lbl">Notes</div><div class="val" id="dmNotes">${escHtml(eff.n)}</div></div>`;
+  if (no && no.what !== 'over') html += `<div class="dm-closed-note">⚠️ ${no.sure ? 'Closed' : 'Probably closed'} ${no.what === 'day' ? `on ${escHtml(day ? day.name : 'this day')}` : `at ${escHtml(slotToTime(slot))}`}.</div>`;
+  html += `<div class="dm-section" id="dmHours">${hoursHtml(act, dayId)}</div>${needHtml(act)}${addressHtml(act)}${phoneHtml(eff)}`;
+  if (eff.n) html += `<div class="dm-section"><div class="lbl">Notes</div><div class="val" id="dmNotes">${said(eff.n)}</div></div>`;
   if (act.loc) html += `<div class="dm-section"><div class="lbl">Location</div><div class="val">${escHtml(act.loc)}</div></div>`;
 
   const mealNow = eventMeal(dayId, slot, entry);
@@ -6750,11 +6974,11 @@ function changeTimeFromDetail(dayId, slot) {
   openMoveTpicker(dayId, slot, entry, act);
 }
 
-// Directions and the place's own pages, each named for where it goes.
+// Directions, its phone and the place's own pages, each named for where it goes.
 function placeLinksHtml(entry, act) {
   const eff = getEffective(entry, act);
   const link = (to, says, look) => (to ? `<a class="dm-btn ${look}" href="${escAttr(BeachSafe.link(to))}" target="_blank" rel="noopener">${escHtml(says)}</a>` : '');
-  return link(directionsUrl(entry, act), 'Directions', 'maps') + link(eff.url, 'Website', 'site') + link(eff.menuUrl, 'Menu', 'site') + link(eff.socialUrl, BeachPlaces.socialName(eff.socialUrl), 'site');
+  return link(directionsUrl(entry, act), 'Directions', 'maps') + (eff.tel ? `<a class="dm-btn site" id="dmCall" href="${escAttr(eff.tel)}" aria-label="${escAttr(`Call ${eff.name}`)}">Call</a>` : '') + link(eff.url, 'Website', 'site') + link(eff.menuUrl, 'Menu', 'site') + link(eff.socialUrl, BeachPlaces.socialName(eff.socialUrl), 'site');
 }
 // ── What a place's website says ─────────────────────────────────────
 // A look-up somebody asked for is kept with the trip when it found something.
@@ -6791,8 +7015,9 @@ function showLook(actId) {
   document.getElementById('dmLinks').innerHTML = placeLinksHtml(entry, act);
 }
 
-function callHtml(phone) {
-  return phone ? `<a class="dm-call" href="tel:+1${escAttr(phone.replace(/\D/g, ''))}">Call ${escHtml(phone)}</a>` : '';
+// Its number, to read out or copy. The Call button is at the top.
+function phoneHtml(eff) {
+  return eff.phone ? `<div class="dm-section" id="dmPhone"><div class="lbl">Phone</div><div class="val">${eff.tel ? `<a class="dm-call" href="${escAttr(eff.tel)}">${escHtml(eff.phone)}</a>` : escHtml(eff.phone)}</div></div>` : '';
 }
 // When it is open on the day it is on, and right now if that is today.
 function hoursHtml(act, dayId) {
@@ -6814,7 +7039,7 @@ function hoursHtml(act, dayId) {
   if (past) { pill = ''; hint = ''; }
   return `<div class="lbl">Hours${DAYS[day] ? ` on ${escHtml(`${DAYS[day].name}, ${DAYS[day].date}`)}` : ''}</div>
     <div class="val dm-open"><span>${escHtml(says)}</span>${pill ? `<span class="dm-now ${escAttr(tone)}">${escHtml(pill)}</span>` : ''}</div>
-    ${hint ? `<div class="dm-hint">${escHtml(hint)}</div>` : ''}${past ? '' : callHtml(know.phone)}`;
+    ${hint ? `<div class="dm-hint">${escHtml(hint)}</div>` : ''}`;
 }
 function needHtml(act) {
   const { notes } = BeachKnow.about(act, _activeTrip);
@@ -6913,6 +7138,10 @@ function openEditMode(dayId, slot) {
         <label class="edit-lbl" for="editAddr">Address</label>
         <input class="edit-inp" id="editAddr" maxlength="200" autocomplete="off" value="${escAttr(eventAddress(act))}">
       </div>` : ''}
+      <div class="edit-field">
+        <label class="edit-lbl" for="editPhone">Phone</label>
+        <input class="edit-inp" id="editPhone" type="tel" placeholder="808-555-0123" maxlength="60" autocomplete="off" value="${escAttr(eff.phone)}">
+      </div>
       <div class="edit-row">
         <div class="edit-field half">
           <label class="edit-lbl" for="editOpens">Opens</label>
@@ -6964,6 +7193,10 @@ function saveEdit(dayId, slot) {
   const menuUrl = linkAddress(document.getElementById('editMenu').value);
   if (menuUrl === null) { toast(BAD_MENU, 'w', 5000); return; }
 
+  const phone = document.getElementById('editPhone').value.trim(), phoneNew = phone !== getEffective(entry, act).phone;
+  if (phoneNew && phoneTyped(phone) === null) { toast(BAD_PHONE, 'w', 5000); return; }
+  const ownPlace = state.customActs.find(a => a.id === act.id);
+
   // The place's own, the same on every day it is on.
   const addrEl = document.getElementById('editAddr'), addr = addrEl ? addrEl.value.trim() : null;
   const typed = (state.openHours || {})[act.id], opens = document.getElementById('editOpens').value, closes = document.getElementById('editCloses').value;
@@ -6972,12 +7205,14 @@ function saveEdit(dayId, slot) {
     if (url !== getEffective(entry, act).url) { delete lookSeen[act.id]; delete lookNote[act.id]; }
     if (opens !== ((typed && typed.open) || '') || closes !== ((typed && typed.close) || '')) setOpenHours(act.id, opens ? { open: opens, close: closes, closed: (typed && typed.closed) || [] } : null);
     if (addr !== null && addr !== eventAddress(act)) setPlaceAddress(act.id, addr);
+    if (ownPlace && phoneNew) ownPlace.phone = phone;   // empty is kept too: taken off on purpose
   };
 
   const override = { name, cost, n, url, socialUrl };
   // Kept with the event only when someone changed it, so an edit to the notes
   // doesn't hold on to a menu that is corrected later.
   if (menuUrl !== getEffective(entry, act).menuUrl || (entry.override && entry.override.menuUrl !== undefined)) override.menuUrl = menuUrl;
+  if (!ownPlace && (phoneNew || (entry.override && entry.override.phone !== undefined))) override.phone = phone;
   // A new length keeps the start time. Growing into another event is refused
   // by name, with nothing changed, rather than writing over it.
   const lenEl = document.getElementById('editLen');
@@ -7036,7 +7271,7 @@ function closeDetailModal() {
 
 function closeModal() {
   document.getElementById('modal').style.display = 'none';
-  ['mName','mCost','mNote','mAddr','mUrl','mMenu','mSocial'].forEach(id => document.getElementById(id).value = '');
+  ['mName','mCost','mNote','mAddr','mPhone','mUrl','mMenu','mSocial'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('mDur').value = '2';
   document.getElementById('mClosed').value = '';
 }
@@ -7044,6 +7279,8 @@ function submitCustom() {
   const name = document.getElementById('mName').value.trim();
   if (!name) { toast('Name is required!', 'e'); return; }
   const addr = document.getElementById('mAddr').value.trim();
+  const phone = phoneTyped(document.getElementById('mPhone').value);
+  if (phone === null) { toast(BAD_PHONE, 'w', 5000); return; }
   const siteUrl = webAddress(document.getElementById('mUrl').value);
   const menuUrl = linkAddress(document.getElementById('mMenu').value);
   if (menuUrl === null) { toast(BAD_MENU, 'w', 5000); return; }
@@ -7062,6 +7299,7 @@ function submitCustom() {
     isCustom: true,
   };
   if (addr) act.addr = addr;
+  if (phone) act.phone = phone;
   if (siteUrl) act.url = siteUrl;
   if (menuUrl) act.menuUrl = menuUrl;
   if (socialUrl) act.socialUrl = socialUrl;
@@ -7187,7 +7425,7 @@ const Chat = {
       const day = ts.toLocaleDateString([], { month: 'short', day: 'numeric' });
       div.innerHTML = `
         ${!isMe ? `<div class="chat-who" style="color:${personColor(m.who)}">${escHtml(personName(m.who))}</div>` : ''}
-        <div class="chat-bubble">${escHtml(m.text)}</div>
+        <div class="chat-bubble">${said(m.text)}</div>
         <div class="chat-ts">${day} · ${time}</div>
       `;
       el.appendChild(div);
@@ -7407,6 +7645,21 @@ async function loadWeather() {
   WX = { dest: d, home: h };
   renderCalendar();
   renderDayTabs();   // the phone reads the tabs, not the desktop grid
+}
+
+// Which time zone the trip is in, so that "today" and the time are the trip's own
+// (BeachHours.nowAt). Hawaii is known already. For anywhere else the forecast
+// server says, from one of the trip's pinned places: to a tenth of a degree, about
+// 7 miles, and never where they are staying. Asked once, then kept on the phone.
+async function learnZone() {
+  if (!BeachHours.zoneOf || BeachHours.zoneOf(_activeTrip)) return;   // known, or an older hours.js, just after an update
+  const at = mapItems().filter(x => !x.atStay).map(x => BeachPlaces.locate(x, _activeTrip)).filter(x => x.lat !== undefined);
+  if (!at.length) return;
+  const mid = k => at.map(x => x[k]).sort((a, b) => a - b)[Math.floor(at.length / 2)].toFixed(1);
+  const d = await fetchJsonWithin(`${WX_BASE}/forecast?latitude=${mid('lat')}&longitude=${mid('lng')}&daily=weather_code&forecast_days=1&timezone=auto`, 9000);
+  if (!d || !d.timezone || !BeachHours.keepZone(_activeTrip, d.timezone)) return;
+  renderAll();
+  BeachMap.refresh();
 }
 
 // ── RESIZE HANDLER ────────────────────────────────────────────────
@@ -7934,7 +8187,7 @@ startCountdown();
 startClocks();
 try { Ambient.start(); } catch (e) { console.warn('Ambient animation failed to start:', e); }
 loadBin()
-  .then(() => { BeachRefresh.loaded(!!_snap); if (window.BeachTour) BeachTour.loaded(!!_snap); startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); })
+  .then(() => { BeachRefresh.loaded(!!_snap); if (window.BeachTour) BeachTour.loaded(!!_snap); startPolling(); if (!_unsaved) setSyncState('ok'); loadWeather(); learnZone(); })
   .catch(() => { setSyncState('err'); renderAll(); });
 </script>
 <script src="assets/phone.js"></script>

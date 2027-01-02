@@ -74,7 +74,7 @@
   // its own, so there is never a line over the sea. `landed` and `leaves` are the
   // flights at either end of it, and `from` is when it sets off.
   const SET_OFF = 9 * 60, EARLY = 8 * 60;
-  const AHEAD = 90;           // minutes at the airport before a flight
+  const AHEAD = 90;           // minutes at the airport before a flight, when nobody has said
   function parts(day) {
     const { dayStart, homes = [] } = day, now = typeof day.now === 'number' ? day.now : null;
     const min = s => (loose(s) ? s.pos : dayStart + s.slot * SLOT);
@@ -162,14 +162,36 @@
   //   'shut' it has closed by then   'closed' not open at all that day
   //   'missed' too late for the part of the day it is locked to
   //   'late' after its own time      'short' closes before the visit is over
+  //   'early' its own time is before it opens
   //   'maybe' it has usually closed by then, on a holiday nobody has posted hours
   //   for. Those hours are a hint: worth a little driving, and never a promise.
+  // `until` is the hour that is in the way, and `own` says that the stop is
+  // reached in time for the time somebody gave it, so the trouble is that time.
+  // One with a time starts then, or when they get there if that is later. It can't
+  // be moved, so its hours only count against an order that makes it late.
+  function timedVisit(s, arrive, at, out) {
+    const lasts = s.span * SLOT, need = Math.min(lasts, SLOT), late = Math.max(0, arrive - at), open = Array.isArray(s.open) ? s.open : null;
+    const fit = t => open.find(([, to]) => t + need <= to);
+    let begin = at + late;
+    Object.assign(out, { cost: late * WORTH.late, wrong: late > 5 ? 'late' : '', own: late <= 5, at });
+    if (open && !open.length) out.wrong = out.wrong || 'closed';
+    else if (open && !fit(begin)) {
+      out.wrong = s.maybe ? 'maybe' : 'shut';
+      out.until = open[open.length - 1][1];
+      if (fit(at)) out.cost += s.maybe ? WORTH.maybe : WORTH.shut;
+    } else if (open) {
+      const [from, to] = fit(begin);
+      if (from - begin > 5) { out.wrong = 'early'; out.until = from; }
+      begin = Math.max(begin, from);
+      if (begin + lasts - to > 10 && out.wrong !== 'early') { out.wrong = out.wrong || 'short'; out.until = to; }
+    }
+    return Object.assign(out, { begin, end: begin + lasts });
+  }
   function visit(s, arrive, dayStart) {
     const lasts = s.span * SLOT, out = { key: s.key, arrive, cost: 0, wait: 0, over: 0, wrong: '', until: null };
     if (s.still) return Object.assign(out, { begin: arrive, end: arrive });
     if (!loose(s)) {
-      const at = dayStart + s.slot * SLOT, late = Math.max(0, arrive - at);
-      return Object.assign(out, { begin: at, end: at + lasts, cost: late * WORTH.late, wrong: late > 5 ? 'late' : '' });
+      return timedVisit(s, arrive, dayStart + s.slot * SLOT, out);
     }
     const w = WHEN[s.lock];
     let begin = Math.max(arrive, w ? w.from : 0);   // waiting for dinner time is no waste
@@ -211,15 +233,20 @@
     const go = part.end ? minutes(at, part.end, known) : 0;
     return { visits, back: t + go, late: flightCost(part, t + go), cost: cost + go };
   }
-  // At the airport an hour and a half ahead.
-  const flightCost = (part, t) => (part.leaves && !part.leaves.done && part.end ? Math.max(0, t - (part.leaves.at - AHEAD)) * WORTH.late : 0);
+  // When to be at the airport: `ahead` minutes before the flight when the crew has
+  // set a time for it, and an hour and a half otherwise.
+  const isSet = f => typeof f.ahead === 'number' && f.ahead > 0;
+  const beThere = f => f.at - (isSet(f) ? f.ahead : AHEAD);
+  const flightCost = (part, t) => (part.leaves && !part.leaves.done && part.end ? Math.max(0, t - beThere(part.leaves)) * WORTH.late : 0);
   // The flights the day drives to: when it would get to the airport, how late that
   // is, and when to leave the last stop, { stop, by }, to be there in time.
+  // `there` is when that stop would begin: past `by`, and the day is one too long.
+  // `ready` is the time the crew set for being at the airport, or null.
   function catches(parts, order, ls, ws) {
     return parts.map((p, i) => {
       if (!p.leaves || p.leaves.done || !p.end || !p.end.code) return null;
       const go = ls[i].find(l => !l.to), last = order[i].filter(s => s.at).pop();
-      return { at: p.leaves.at, name: p.end.name, back: ws[i].back, late: ws[i].back - (p.leaves.at - AHEAD), stop: last && last.key, by: p.leaves.at - AHEAD - (go ? go.exact : 0) };
+      return { at: p.leaves.at, name: p.end.name, back: ws[i].back, late: ws[i].back - beThere(p.leaves), ready: isSet(p.leaves) ? beThere(p.leaves) : null, stop: last && last.key, there: last ? ws[i].visits.find(v => v.key === last.key).begin : null, by: beThere(p.leaves) - (go ? go.exact : 0) };
     }).filter(Boolean);
   }
   const WRONG = ['shut', 'missed', 'late'];
@@ -322,6 +349,7 @@
     const waiting = m => [...m.values()].reduce((n, v) => n + v.wait, 0);
     const seen = ws => new Map(ws.flatMap(w => w.visits.map(v => [v.key, v])));
     const out = { parts: ps, legs: now, min: Math.round(now.reduce((m, l) => m + driving(l), 0)), rough: now.some(l => l.some(x => x.rough)), visits: seen(walks), many: false, unsure: ps.some(p => !p.start || !p.end), flights: catches(ps, ps.map(p => p.stops), now, walks), better: null };
+    if (day.asIs) return out;   // only how the day's own order goes: nobody is asking for another
     const order = ps.map((p, i) => {
       const o = better(p, walks[i], known, dayStart);
       if (o === undefined) out.many = true;

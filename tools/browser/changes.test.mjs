@@ -51,6 +51,33 @@ title('Backup: from the details, and made the plan with one tap');
   await fine(a);
 }
 
+title('Using a backup on a day it is closed');
+{
+  const r = record({ customActs: [act('c-kcc', "KCC Farmers' Market"), act('c-skull', 'Skull-Face Books & Vinyl')], anytime: { 'st-sk': { day: 'sun3', pos: 1100, actId: 'c-skull', span: 2, who: 'ann', attendees: ['ann'], backup: true } } });
+  r.placed.sun3 = at('c-kcc', 2, 2, { backup: true });
+  const s = new Server('live'); s.put(T, r);
+  const a = await open(s, 'ann', { now: '2027-01-02T09:00:00-10:00' }), kcc = () => s.get(T).placed.sun3[2], box = `(document.getElementById('closedBox')||{}).textContent||''`;
+  const press = t => a.run(`[...document.querySelectorAll('#closedBox button')].find(b=>b.textContent===${JSON.stringify(t)}).click()`);
+  // On top of whatever is open, and inside the screen.
+  const seen = `(()=>{const c=document.querySelector('.closed-box'),r=c.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&c.scrollWidth<=c.clientWidth&&c.contains(document.elementFromPoint(r.left+r.width/2,r.top+30))})()`;
+  await a.run("void(ui.curDay='sun3',renderAll(),syncFab())"); await sleep(900);
+  await a.run(tap("KCC Farmers' Market", '.cc-act')); await sleep(300);
+  ok(/^Closed on Sun/.test(await a.run(box)) && /still a backup/.test(await a.run(box)) && !/anyway|moved/.test(await a.run(box)), `it says it is closed (${await a.run(box)})`);
+  await shot(a, 'use-closed'); await press('OK'); await sleep(700); ok(kcc().backup === true, 'and it stays a backup');
+  await a.run(tap('Skull-Face Books & Vinyl', '.cc-act')); await sleep(300);
+  ok(/Probably closed on Sun/.test(await a.run(box)) && /Keep as backup/.test(await a.run(box)), 'with hours that are not certain, it asks'); await shot(a, 'use-unsure');
+  await press('Use it anyway'); ok(await soon(() => !s.get(T).anytime['st-sk'].backup), 'and does as it is told');
+  await a.run(`${card("KCC Farmers' Market")}.click()`); await sleep(300);
+  await a.run(`document.querySelectorAll('.st-pick button')[0].click()`); await sleep(300);
+  ok(await a.run(seen), 'from the details too, on top of them'); await shot(a, 'use-details');
+  await press('These hours are wrong'); await a.run("void([...document.querySelectorAll('#closedBox input')].forEach((x,i)=>{x.value=['07:00','17:00'][i]}))");
+  await press('Save hours'); ok(await soon(() => !kcc().backup), 'hours put right, it is in the plan');
+  ok(await a.run(`document.querySelectorAll('.st-pick button')[0].getAttribute('aria-pressed')==='true'&&!document.getElementById('closedBox')`), 'and the details say so');
+  await a.run('closeDetailModal()'); await a.run(`document.querySelector('.cc-col:not(.cc-off) .ch-open')?.textContent`);
+  same(Object.values(s.get(T).changes).length, 2, 'a line for each of the two');
+  await fine(a);
+}
+
 title('The map: two dinners and a flight');
 {
   const din = (id, pos) => ({ day: 'sat2', pos, actId: id, span: 4, who: 'ann', attendees: ['ann'] });
@@ -60,7 +87,9 @@ title('The map: two dinners and a flight');
   const a = await open(s, 'ann'), late = `document.querySelector('.tmap-late')?.textContent||''`;
   const look = async () => { await a.run(`void BeachMap.open('sat2')`); await a.until(`document.querySelectorAll('.tmap-stoprow').length>2`); await sleep(900); };
   await look(); ok(/misses|tight/.test(await a.run(late)), `with both, the flight is at risk (${await a.run(late)})`); await a.run('BeachMap.close()');
-  await a.run(`ui.curDay='sat2';void setStatus('sat2','st-two','backup')`); await look();
+  const dayLate = `document.querySelector('.cc-col[data-day-id="sat2"] .cc-late')?.textContent||''`;
+  await a.run(`void(ui.curDay='sat2',renderAll())`); ok(await a.until(`/misses|tight/.test(${dayLate})`), 'and the day page says so too');
+  await a.run(`void setStatus('sat2','st-two','backup')`); ok(await a.until(`!(${dayLate})`), 'with one as a backup the day page does not'); await look();
   same(await a.run(late), '', 'with one as a backup it is not');
   const row = await a.run(`[...document.querySelectorAll('.tmap-stoprow')].find(r=>/Haleiwa/.test(r.textContent)).textContent`); ok(/Backup/.test(row) && !/No pin/.test(row), `it is still in the list, as a backup (${row})`);
   ok(/Sat, 2 stops/.test(await a.run(`document.querySelector('.tmap-day').textContent`)), 'two stops are counted'); ok(!(await a.run(`document.querySelector('.tmap-drive')?.href||''`)).includes('Haleiwa'), 'and Google Maps is not sent there'); await shot(a, 'map');
@@ -102,7 +131,10 @@ for (const kind of ['live', 'repo']) {
   const s = made({}, kind); s.delay = () => 60 + Math.random() * 250; const ps = await Promise.all(['ann', 'bob', 'cy'].map(w => open(s, w)));
   await Promise.all([ps[0].run(`void setStatus('thu31',2,'skip')`), ps[1].run(`void setStatus('thu31',6,'backup')`), ps[2].run(`void setStatus('thu31','st-tide','skip')`)]);
   const all = () => { const q = s.get(T), c = Object.values(q.changes || {}); return q.placed.thu31[2].skip && q.placed.thu31[6].backup && q.anytime['st-tide'].skip && c.length === 3 && new Set(c.map(x => x.who)).size === 3; };
-  ok(await soon(all, 20000), `${kind}: every mark is there, with a line from each`); await sleep(4000); ok(all(), `${kind}: and stays`); await fine(...ps);
+  ok(await soon(all, 20000), `${kind}: every mark is there, with a line from each`);
+  // One phone's save can still land on another's here. Each looks again 3, 10 and 25 seconds after its own (assets/saves.js).
+  let since = all() ? Date.now() : 0; for (const stop = Date.now() + 45000; Date.now() < stop && !(since && Date.now() - since > 12000); await sleep(80)) since = all() ? since || Date.now() : 0;
+  ok(since && Date.now() - since > 12000, `${kind}: and stays`); await fine(...ps);
 }
 
 title('No signal');

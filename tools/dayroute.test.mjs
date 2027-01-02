@@ -389,11 +389,43 @@ check('on the day itself it goes from the time it is, not from nine', () => {
   const from = now => R.plan(day(LOOSE(), { now }), {}).parts[0].from;
   assert.deepEqual([from(null), from(390), from(495), from(630), from(900)], [540, 480, 495, 630, 900]);
 });
+check('the airport by the time the crew set, and an hour and a half ahead without one', () => {
+  const on = (x = {}) => R.plan(day(FAR(), { homes: [HILO], flights: [{ at: 1135, from: 'ITO', to: 'HNL', ...x }] }), {}).flights[0];
+  const none = on(), said = on({ ahead: 85 }), early = on({ ahead: 180 });   // 5:30 PM for 6:55 PM
+  assert.equal(none.ready, null); assert.equal(said.ready, 17 * 60 + 30);
+  assert.ok(Math.abs(said.by - none.by - 5) < .01 && Math.abs(early.late - none.late - 90) < .01, JSON.stringify([none, said, early]));
+  for (const ahead of [null, 0, undefined, '85']) assert.equal(on({ ahead }).ready, null);
+});
+check('a stop with a time is held against its hours too', () => {
+  const v = (x, before = []) => { const s = [...before, stop('Kailua Beach', x.hour, x.long || 1, { open: x.open, maybe: x.maybe })]; return R.plan(day(s, { asIs: true }), {}).visits.get(`Kailua Beach@${x.hour}`); };
+  const is = (x, want) => { const got = v(x); assert.deepEqual([got.wrong, got.until, got.own], want, JSON.stringify([x, got])); };
+  is({ hour: 14, open: [[600, 1200]] }, ['', null, true]);
+  is({ hour: 15, open: [[600, 900]] }, ['shut', 900, true]);
+  is({ hour: 15, open: [[600, 900]], maybe: true }, ['maybe', 900, true]);
+  is({ hour: 14, open: [[600, 900]], long: 2 }, ['short', 900, true]);
+  is({ hour: 9, open: [[600, 900]] }, ['early', 600, true]);
+  is({ hour: 9, open: [] }, ['closed', null, true]);
+  is({ hour: 9, open: null }, ['', null, true]);
+  is({ hour: 16, open: [[420, 600], [960, 1200]] }, ['', null, true]);   // open twice in a day
+  // Held up by the stop before it until the door is shut, though its own time was fine.
+  const late = v({ hour: 12, open: [[600, 840]] }, [stop('Waimea Bay', 10, 4)]);
+  assert.equal(late.wrong, 'shut'); assert.equal(late.own, false); assert.ok(late.begin > 14 * 60);
+});
+check('a stop reached late ends late, and the one after it is later for it', () => {
+  const p = R.plan(day([stop('Waimea Bay', 10, 4), stop('Kailua Beach', 12, 1), any('Lanikai Beach', 800)], { asIs: true }), {}), v = k => p.visits.get(k);
+  const kai = v('Kailua Beach@12');
+  assert.equal(kai.wrong, 'late'); assert.equal(kai.begin, kai.arrive); assert.equal(kai.end, kai.arrive + 60);
+  assert.ok(v('Lanikai Beach@id').begin >= kai.end);
+});
+check('asked only how the day goes, no other order is looked for', () => {
+  assert.ok(R.plan(day(LOOSE()), {}).better); assert.equal(R.plan(day(LOOSE(), { asIs: true }), {}).better, null);
+});
 check('a flight the day would miss is known, with when to leave the last stop', () => {
   const on = (at, now = null) => R.plan(day(FAR(), { homes: [HILO], flights: [{ at, from: 'ITO', to: 'HNL' }], now }), {}).flights[0];
   const ok = on(1135), bad = on(900), today = on(1135, 780);
   assert.ok(ok.late <= 90 && bad.late > 200 && today.late > 100, JSON.stringify([ok, bad, today]));
   assert.equal(bad.stop, 'Punaluu Black Sand Beach'); assert.ok(bad.by < 900 - 90 - 60);
+  assert.ok(ok.there < ok.by && bad.there >= bad.by, JSON.stringify([ok, bad]));   // no leaving the last stop in time when it isn't reached by then
   assert.deepEqual(R.plan(day(FAR(), { homes: [HILO] }), {}).flights, []);
 });
 check('part way through today it goes on from the last stop ticked off, and the clock counts', () => {

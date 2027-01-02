@@ -84,11 +84,11 @@
     try { sessionStorage.setItem(daysKey(), JSON.stringify([...tapped])); } catch (e) { /* kept for as long as the page is open */ }
   }
 
-  // 'past', 'today' or 'ahead', by the date on this phone.
+  // 'past', 'today' or 'ahead', by the date where the trip is.
   function when(dayIndex) {
-    const iso = dayIso(dayIndex), n = new Date();
+    const iso = dayIso(dayIndex);
     if (!iso) return 'ahead';
-    const today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+    const today = BeachHours.nowAt(_activeTrip).iso;
     return iso < today ? 'past' : iso === today ? 'today' : 'ahead';
   }
 

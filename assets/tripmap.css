@@ -9,6 +9,14 @@
 
 /* On a day's card, above its stops. */
 .map-btn.cc-daymap { display: flex; width: 100%; justify-content: center; margin-bottom: 7px; }
+/* The day page: what would go wrong, on the stop it is about, and above them all
+   for a flight. The same look as in the map's list. */
+.cc-warn { width: fit-content; margin-top: 5px; padding: 3px 9px; border-radius: 9px; background: var(--amber-bg); color: var(--amber-d); font-size: 13px; font-weight: 800; line-height: 1.3; }
+.cc-card .cc-warn { margin-right: -22px; }
+.cc-late { margin-bottom: 7px; padding: 11px 13px 13px; border-radius: 16px; background: var(--amber-bg); color: var(--text); font-size: 14px; line-height: 1.35; }
+.cc-late > b, .cc-late > span { display: block; }
+.cc-late > b { font-size: 16px; line-height: 1.3; }
+.cc-warn-why { margin: 2px 4px 9px; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
 
 html.tmap-on, html.tmap-on body { overflow: hidden; }
 .tmap { position: fixed; inset: 0; z-index: 1500; flex-direction: column; background: var(--white); color: var(--text); font-family: var(--font-body), system-ui, sans-serif; }
@@ -175,6 +183,7 @@ p.tmap-starred { margin-top: 5px; font-size: 14px; }
 .tmap-stop { margin-top: 14px; }
 .tmap-times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
 .tmap-times button { min-height: 44px; padding: 0 2px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--white); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.tmap-times .shut { border-color: var(--border); color: var(--muted); font-weight: 600; text-decoration: line-through; }
 .tmap-times :disabled { border-color: var(--border); background: none; color: var(--muted); font-weight: 600; text-decoration: line-through; cursor: default; }
 .tmap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 7px 16px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; }
 button.tmap-row { cursor: pointer; }
