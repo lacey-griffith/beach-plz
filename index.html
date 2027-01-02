@@ -3946,7 +3946,7 @@ function closedWords(no, actId, dayId, slot, moving) {
   }
   if (!sure && no.what !== 'over') out.push(h.holiday && h.open.length ? `${h.holiday} may be different, so call first.` : "Its hours aren't certain, so call first.");
   return { title: no.what === 'over' ? 'Closed for today' : `${sure ? 'Closed' : 'Probably closed'} ${no.what === 'time' ? `at ${slotToTime(slot)}` : `on ${DAYS[i].name}`}`,
-    says: out, after: moving ? 'Nothing was moved.' : "It wasn't added. It's still in your ideas.",
+    says: out, after: sure ? (moving ? 'Nothing was moved.' : "It wasn't added. It's still in your ideas.") : moving ? "It hasn't moved yet." : "It isn't added yet.",
     from: h.from === 'typed' ? 'Hours filled in by the crew.' : h.from === 'known' && sure ? 'Hours from its website.' : '' };
 }
 function closeClosed() { document.getElementById('closedBox')?.remove(); }

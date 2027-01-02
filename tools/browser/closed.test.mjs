@@ -14,7 +14,9 @@ const open = async (r, o = {}) => {
   const p = await phone({ server, now: '2027-01-02T09:00:00-10:00', ...o });
   p.server = server;
   await p.open('index.html', 1200);
-  await p.run("void(ui.curDay='sun3',renderAll())"); await sleep(200);
+  // By its tab, as a person would, and only once the days have stopped sliding.
+  await p.run("void(ui.curDay='sun3',renderAll(),syncFab())"); await sleep(900);
+  same(await p.run('ui.curDay'), 'sun3', 'on Sunday');
   return p;
 };
 const shot = (p, name) => (process.env.SHOTS ? p.shot(`${process.env.SHOTS}/closed-${name}.png`) : null);
@@ -31,7 +33,7 @@ title('An idea that is closed that day');
   const p = await open(made()), before = p.server.files[T].text;
   await p.run('openSheet()'); await sleep(500);
   await p.run(plus('c-kcc')); await sleep(200);
-  const says = await p.run(box);
+  const says = await p.run(box) || `nothing: ${await p.run("ui.curDay+' '+[...document.querySelectorAll('.toast')].map(t=>t.textContent).join()")}`;
   ok(/^Closed on Sun/.test(says) && /closed on Sun, Jan 3/.test(says) && /It's open Sat/.test(says) && !/anyway/.test(says), `it says so, and when it is open (${says})`);
   ok(await p.run(seen), 'over the ideas, inside the screen, with room for a thumb');
   same(await p.run('document.activeElement.textContent'), 'OK', 'ready for a key or a screen reader');
