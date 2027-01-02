@@ -3637,7 +3637,7 @@ function buildActCard(a, forSheet = false, opts = {}) {
     // A touch on the rating is a tap, not the start of dragging the idea.
     ratePill.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
   }
-  if (!used && !closed) {
+  if (!used) {
     div.querySelector('.ac-add').addEventListener('click', e => { e.stopPropagation(); pickActivity(a.id); });
     // Desktop: native drag-and-drop straight onto a calendar slot.
     div.draggable = true;
