@@ -178,8 +178,6 @@ async function account(email) {
   let me; try { me = await A.rpc('my_account'); } catch (e) { if (e instanceof A.Refused) return signIn(); return show(el('p', {}, A.words(e)), el('button', { type: 'button', class: 'wide', onclick: () => account(email) }, 'Try again')); }
   const out = el('p', { class: 'say', role: 'status' });
   show(el('h2', {}, me.name || email), el('p', { class: 'quiet' }, email), el('a', { class: 'btn wide', href: 'trips.html' }, 'My trips'),
-    // The look around a first sign-in gets (assets/tour.js), for anyone who wants it again.
-    A.trips().length ? el('a', { class: 'btn plain wide', href: 'index.html#tour' }, 'Show me around') : null,
     el('details', { style: 'margin-top:14px' }, el('summary', {}, 'Change my password'), form(async (v, good) => { await auth(a => a.updateUser({ password: v.password })); good('Your password is changed.'); }, passwordField(true, 'New password'), 'Save')),
     el('button', { type: 'button', class: 'plain wide', onclick: async () => {
       if (A.unsent() && !confirm('A change on this phone hasn’t been saved yet, and signing out loses it. Sign out anyway?')) return;

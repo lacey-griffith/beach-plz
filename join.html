@@ -346,6 +346,7 @@ async function finish(token, memberId) {
   if (joined) {
     TripKeys.set('who', memberId, joined.id);
     TripKeys.set('onboarded', 'true', joined.id);
+    localStorage.setItem('bp_tour_due', '1');   // the planner shows them around (assets/tour.js)
   }
   if (!ready) {
     showLoading(false);

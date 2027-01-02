@@ -16,12 +16,14 @@
 <script src="assets/accounts-config.js"></script>
 <script src="assets/beach-data.js"></script>
 <script src="assets/beach-accounts.js"></script>
+<script src="assets/tour.js"></script>
+<link rel="stylesheet" href="assets/tour.css">
 </head>
 <body>
 <main class="wrap">
   <div class="top"><div class="wave" aria-hidden="true">🌊</div><h1>My trips</h1></div>
   <div id="list"><div class="card"><div class="spin" role="status" aria-label="Loading"></div></div></div>
-  <div class="row"><button type="button" id="newBtn" class="plain" hidden>＋ New trip</button><a class="btn plain" id="acct" href="account.html" hidden>My account</a></div>
+  <div class="row"><button type="button" id="newBtn" class="plain" hidden>＋ New trip</button><a class="btn plain" id="acct" href="account.html" hidden>My account</a><a class="btn plain" id="tour" href="index.html#tour" hidden>Show me around</a></div>
   <div class="card" id="newCard" style="margin-top:18px" hidden></div>
   <div class="card" id="admin" style="margin-top:18px" hidden></div>
 </main>
@@ -129,7 +131,8 @@ function newTrip() {
     try { const r = await A.rpc('create_trip', { p: { name: v('nName'), start_date: v('nStart'), end_date: v('nEnd'), location: v('nPlace'), crew: v('nCrew').split(',').map(s => s.trim()).filter(Boolean) } }); await A.startIdeas(r.id); await A.refreshTrips(); A.openTrip(r.slug); }
     catch (x) { say(out, A.words(x)); b.disabled = false; }
   } }, ...f('nName', 'Name', { required: true, maxLength: 120 }), ...f('nStart', 'First day', { type: 'date', required: true }), ...f('nEnd', 'Last day', { type: 'date', required: true }), ...f('nPlace', 'Which town? Local spots near it are added to your ideas', { maxLength: 200, placeholder: 'e.g. Galveston, TX' }), ...f('nCrew', 'Who’s coming? Names, with commas', {}), b, out));
-  c.scrollIntoView({ block: 'nearest' }); document.getElementById('nName').focus();
+  c.scrollIntoView({ block: 'nearest' }); const typeName = () => document.getElementById('nName').focus();
+  if (!(window.BeachTour && BeachTour.form && BeachTour.form(ME && ME.tours, typeName))) typeName();
 }
 
 // ── Everyone with a sign-in, for System Admin ───────────────────────────────
@@ -149,7 +152,7 @@ async function admin() {
     TRIPS = A.trips(); if (!TRIPS.length) { list.replaceChildren(el('div', { class: 'card' }, el('p', {}, A.words(e)), el('button', { type: 'button', class: 'wide', onclick: () => location.reload() }, 'Try again'))); return; }
   }
   paint();
-  document.getElementById('newBtn').hidden = document.getElementById('acct').hidden = false;
+  document.getElementById('newBtn').hidden = document.getElementById('acct').hidden = false; document.getElementById('tour').hidden = !TRIPS.length;
   document.getElementById('newBtn').addEventListener('click', newTrip);
   if (location.hash === '#people') { const t = TRIPS.find(x => D.tripId(x) === localStorage.getItem('beachplz_activeTrip')), b = t && document.querySelector(`[data-people="${CSS.escape(t.slug)}"]`); if (b) { b.click(); b.scrollIntoView({ block: 'start' }); } }
   if (ME && ME.system_admin) admin();

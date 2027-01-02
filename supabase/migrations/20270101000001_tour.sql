@@ -4,11 +4,12 @@
 --   basics  the hello and the stops everyone gets
 --   invite  the extra stop for someone who runs a trip. Apart from the first, so
 --           a person who joined someone else's trip gets it when they start one.
+--   start   the stops over the form for a new trip
 --
 -- Safe to run with people in it: everyone starts as having seen none of it.
 
 alter table public.profiles add column tours text[] not null default '{}'
-  check (tours <@ array['basics', 'invite'] and cardinality(tours) <= 2);
+  check (tours <@ array['basics', 'invite', 'start'] and cardinality(tours) <= 3);
 -- The rule "own profile, change" already keeps this to the person's own row.
 grant update (tours) on public.profiles to authenticated;
 

@@ -19,10 +19,14 @@ is(T.stops('crew', ['basics'], true), ['plan', 'add', 'lists'], 'asked for again
 is(T.marks(['plan', 'add', 'lists']), ['basics'], 'Crew has not seen inviting');
 is(T.marks(['plan', 'add', 'invite', 'lists']), ['basics', 'invite'], 'someone who runs a trip has');
 is(T.marks(['invite']), ['invite'], 'the stop on its own');
+is(T.marks(['when', 'where', 'who']), ['start'], 'and the ones over a new trip');
+
+[['Salem, MA', 'Salem'], ['Port Aransas', 'Port Aransas'], ['St. John’s, Canada', 'St. John’s'], ['12 Shell Lane, Salem', ''], ['Kona & Hilo, HI', ''], ['Kona and Hilo', ''], ['Salem to Boston, MA', ''], ['', ''], [undefined, '']]
+  .forEach(([typed, town]) => is(T.town(typed), town, `the town in "${typed}"`));
 
 // The page has to live with this file not arriving, and the account with its words.
 const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), sql = fs.readFileSync(new URL('../supabase/migrations/20270101000001_tour.sql', import.meta.url), 'utf8');
-is((page.match(/BeachTour\.\w+\(/g) || []).length, (page.match(/window\.BeachTour\b/g) || []).length, 'the planner looks before it calls');
-['basics', 'invite'].forEach(w => is(sql.includes(`'${w}'`), true, `the account can remember ${w}`));
+is(page.split('\n').filter(l => /BeachTour\.\w+\(/.test(l) && !/window\.BeachTour\b/.test(l)), [], 'the planner looks before it calls');
+['basics', 'invite', 'start'].forEach(w => is(sql.includes(`'${w}'`), true, `the account can remember ${w}`));
 console.log(`${passed} passed, ${failed.length} failed`);
 process.exit(failed.length ? 1 : 0);

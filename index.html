@@ -1105,6 +1105,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
   font-size: 15px; cursor: pointer; transition: background .12s; }
 .trips-new-btn:active { background: var(--btn-white); }
 .trips-party-btn { display: block; text-align: center; text-decoration: none; margin-top: 12px; border-color: var(--berry); color: var(--berry-d); }
+.trips-tour-btn { display: block; min-height: 44px; margin: 12px auto 0; padding: 0 18px; border: 0; background: none; color: var(--ocean-d); font-family: var(--font-body); font-size: 15px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .trips-toggle-btn { background: rgba(255,255,255,.16); border: 1.5px solid rgba(255,255,255,.3);
   border-radius: 999px; color: var(--hdr-ink); font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 6px 12px; cursor: pointer; font-family: var(--font-body);
   flex-shrink: 0; text-decoration: none; display: inline-flex; align-items: center; }
@@ -1156,6 +1157,7 @@ body.modal-open { overflow: hidden; position: fixed; width: 100%; }
     <div class="trips-list" id="tripsList"></div>
     <button class="trips-new-btn" data-tap="openNewTripForm">＋ Plan a new trip</button>
     <a class="trips-new-btn trips-party-btn" href="party.html">🎉 Party planner</a>
+    <button type="button" class="trips-tour-btn" data-tap="showMeAround">Show me around</button>
   </div>
 </div>
 
@@ -7170,7 +7172,7 @@ BeachTap.allow(
   'moveToIdeasFromDetail', 'navDay', 'nudgeStop', 'openAcctModal', 'openEditMode', 'runEnrichment', 'openFilterPopover', 'openModal',
   'openNewTripForm', 'openPasteList', 'openSheet', 'openTimes', 'openTripSettings', 'removeMealItem',
   'removeTakeWith', 'tryNow', 'saveEdit', 'saveTripSettings', 'setEventDone', 'setEventDriving', 'setEventMeal',
-  'shareInviteLink', 'showStarredIdeas', 'showTripsHome', 'submitAccount', 'submitCustom', 'submitNewTrip',
+  'shareInviteLink', 'showMeAround', 'showStarredIdeas', 'showTripsHome', 'submitAccount', 'submitCustom', 'submitNewTrip',
   'toggleTakeWith',
   {
     openMap: () => BeachMap.open(),
@@ -7362,6 +7364,19 @@ function completeLogin(who) {
   TripKeys.set('onboarded', 'true', _activeTrip.id);
   document.getElementById('loginGate').style.display = 'none';
   renderSidebar();   // which stars are filled depends on who this is
+  if (window.BeachTour && BeachTour.welcome) { BeachTour.welcome(); BeachTour.loaded(!!_snap); }
+}
+// What the look around for someone new needs to know (assets/tour.js). Nothing
+// while the page still has to hear who this is.
+function tourTrip() {
+  const t = _activeTrip;
+  if (!TripKeys.get('onboarded', t.id)) return null;
+  return { name: t.name || 'Your trip', end_date: t.endDate, location: t.location, role: TripKeys.get('started', t.id) ? 'trip_admin' : 'crew',
+    me: ui.currentWho, crew: state.people.map(p => ({ key: p.id, name: p.name })) };
+}
+function showMeAround() {
+  hideTripsHome();
+  if (window.BeachTour && BeachTour.again) BeachTour.again();
 }
 
 // ── TRIPS HOME SCREEN ─────────────────────────────────────────────
@@ -7416,7 +7431,8 @@ function openNewTripForm() {
   window.scrollTo(0, 0);
   document.body.classList.add('modal-open');
   document.getElementById('newTripModal').style.display = 'flex';
-  document.getElementById('ntName').focus();
+  const typeName = () => document.getElementById('ntName').focus();
+  if (!(window.BeachTour && BeachTour.form && BeachTour.form(null, typeName))) typeName();
   ntSelectedTheme = DEFAULT_THEME;
   renderThemePicker('ntThemeGrid', ntSelectedTheme, (id) => { ntSelectedTheme = id; });
   document.querySelectorAll('#ntLenChips .len-chip').forEach(chip => {
@@ -7507,6 +7523,7 @@ async function submitNewTrip() {
     const manifest = getTripManifest();
     manifest.push(trip);
     saveTripManifest(manifest);
+    TripKeys.set('started', 'true', trip.id);   // on this phone, so this is who invites people
     switchToTrip(trip.id);
   } catch (err) {
     console.error('Trip creation failed:', err);
