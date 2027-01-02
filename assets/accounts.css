@@ -1,7 +1,9 @@
 /* The sign-in, trips and shared-plan pages. The look is the join page's. */
 @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Nunito:wght@400;600;700;800&display=swap');
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-:root{--ocean:#1B7A8A;--ocean-d:#0F5A6A;--sand:#FAF3E0;--border:#C5DDE3;--text:#2C4A52;--muted:#4A6D77;--ruby:#97404F;--ok:#2F6B4F}
+:root{--ocean:#1B7A8A;--ocean-d:#0F5A6A;--sand:#FAF3E0;--border:#C5DDE3;--text:#2C4A52;--muted:#4A6D77;--ruby:#97404F;--ok:#2F6B4F;
+  /* What assets/tour.css takes from a trip's theme, for the pages that have none. */
+  --white:#fff;--teal:#1B7A8A;--line:#1B7A8A;--tan-d:#C4A882;--font-body:'Nunito',system-ui,sans-serif;--font-heading:'Playfair Display',Georgia,serif}
 html{-webkit-text-size-adjust:100%}
 body{font-family:'Nunito',system-ui,sans-serif;font-size:16px;line-height:1.45;color:var(--text);min-height:100vh;padding:24px 16px calc(56px + env(safe-area-inset-bottom));background-color:var(--sand);
   background-image:radial-gradient(ellipse 500px 320px at 8% 10%,rgba(196,168,130,.3),transparent 60%),radial-gradient(ellipse 600px 400px at 95% 30%,rgba(237,224,196,.6),transparent 65%),radial-gradient(ellipse 500px 350px at 88% 88%,rgba(196,168,130,.22),transparent 65%)}

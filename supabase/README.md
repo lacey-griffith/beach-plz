@@ -11,7 +11,7 @@ one file each. It is all switched off until `assets/accounts-config.js` says so.
 | `dev/stack.sh` | a local copy of what a Supabase project runs, for tests. |
 | `tests/all.sh` | every test: access checks against the data API, then the real pages in Chrome's and Safari's engines. |
 | `../assets/beach-accounts.js` | signs people in and answers the pages' requests from the new storage. |
-| `../assets/tour.js` | the look around a first sign-in gets, once per person. My account shows it again. |
+| `../assets/tour.js` | the look around someone new gets, once per person, with or without accounts. My trips shows it again. |
 | `../assets/beach-data.js` | turns rows into the record the pages know, and a changed record into the rows that changed. |
 
 ## Who can do what

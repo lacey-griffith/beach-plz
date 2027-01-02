@@ -36,7 +36,7 @@ await next(p, 'Next'); await good(p, '.bar-lists', 'Lists is lit'); ok(!(await p
 await next(p, 'Got it'); ok((await open(p).count()) === 0, 'over'); await settle(p); ok((await tours(p)) === 'basics invite', 'the account remembers', await tours(p));
 await p.reload(); await settle(p, 2500); ok((await open(p).count()) === 0, 'not shown twice');
 await p.evaluate(() => localStorage.removeItem('bp_tour')); await p.reload(); await settle(p, 2500); ok((await open(p).count()) === 0, 'nor on a new phone');
-await p.goto(`${BASE}/account.html`); await p.click('text=Show me around', { timeout: 8000 }).catch(async x => { await shot(p, 'stuck'); console.log(p.url(), (await p.textContent('body')).slice(0, 300)); throw x; }); await open(p).waitFor(); ok((await title(p)) === 'Here’s the plan' && !p.url().includes('#'), 'My account shows it again, without the hello', p.url());
+await p.goto(`${BASE}/trips.html`); await p.click('text=Show me around', { timeout: 8000 }).catch(async x => { await shot(p, 'stuck'); console.log(p.url(), (await p.textContent('body')).slice(0, 300)); throw x; }); await open(p).waitFor(); ok((await title(p)) === 'Here’s the plan' && !p.url().includes('#'), 'My trips shows it again, without the hello', p.url());
 await p.keyboard.press('Escape'); await settle(p); ok((await open(p).count()) === 0, 'Escape closes it');
 
 section('Crew and Read Only');
@@ -55,6 +55,19 @@ const gil = await phone(b, { tour: true }), e = gil.page; await join(gil, `${BAS
 await open(e).waitFor(); await settle(e); await next(e, 'Show me around'); await next(e, 'Next'); ok((await title(e)) === 'See it on a map', 'the map for Read Only', await title(e)); await good(e, '.ideas-below-hdr .map-btn', 'Map is lit'); await shot(e, 'look-2');
 await e.locator('.tour-skip').click(); await settle(e); ok((await open(e).count()) === 0 && (await tours(e)) === 'basics', 'skipping counts as seen', await tours(e)); ok((await e.evaluate(() => scrollY)) === 0, 'and leaves the page at the top');
 
+section('A new trip, and a phone that saw it before accounts');
+const jo = await phone(b, { tour: true }), j = jo.page;
+await j.addInitScript(() => { if (!localStorage.getItem('bp_was')) { localStorage.setItem('bp_was', '1'); localStorage.setItem('bp_tour', JSON.stringify({ who: 'phone', seen: ['basics'], owed: [] })); } });
+await join(jo, `${BASE}/account.html#invite=${links.crew}`, 'Jo'); await settle(j, 2500);
+ok((await open(j).count()) === 0 && (await tours(j)) === 'basics', 'seen on this phone before its first sign-in: not again, and the account is told', await tours(j));
+await j.goto(`${BASE}/trips.html`); await j.click('#newBtn'); await open(j).waitFor(); await settle(j);
+for (const [q2, name] of [['#nStart', 'When are you going?'], ['#nPlace', 'Name the town'], ['#nCrew', 'Who’s coming?']]) { ok((await title(j)) === name, name, await title(j)); await good(j, q2, `${name} is lit`); await shot(j, `form-${q2.slice(2)}`); await j.locator('.tour-next').click(); await settle(j, 350); }
+ok((await open(j).count()) === 0 && (await j.evaluate(() => document.activeElement.id)) === 'nName', 'then the name is ready to type');
+await j.click('#newBtn'); await j.click('#newBtn'); await settle(j); ok((await open(j).count()) === 0, 'once');
+await j.goto(`${BASE}/index.html`); await settle(j, 2500);
+await j.evaluate(async () => { const d = new Date(Date.now() + 864e5 * 9).toISOString().slice(0, 10), t = await BeachAccounts.rpc('create_trip', { p: { name: 'Fall getaway', start_date: d, end_date: d, location: 'Harbor Town, MA', crew: [] } }); await BeachAccounts.refreshTrips(); BeachAccounts.openTrip(t.slug); });
+await open(j).waitFor(); await next(j, 'Got it'); await settle(j); ok((await tours(j)).split(' ').sort().join(' ') === 'basics invite start', 'and the account has all of it', await tours(j));
+
 section('When not to');
 const over = await phone(b, { tour: true }), o = over.page; await join(over, `${BASE}/account.html#invite=${links.crew}`, 'Hal'); await open(o).waitFor();
 await o.evaluate(() => { const t = BeachAccounts.trips(); t.forEach(x => { x.end_date = '2020-01-02'; }); BeachAccounts.tripHere = () => t[0]; }); await o.keyboard.press('Escape');
@@ -63,12 +76,13 @@ const off = await phone(b, { tour: true, on: false }), f = off.page; await f.got
 
 section('Sizes');
 for (const [name, size] of [['small phone', { width: 320, height: 548 }], ['on its side', { width: 844, height: 340 }], ['wide', { width: 1280, height: 800 }]]) {
-  await p.setViewportSize(size); await p.goto(`${BASE}/account.html`); await p.goto(`${BASE}/index.html#tour`); await open(p).waitFor(); await settle(p);
+  await p.setViewportSize(size); await p.goto('about:blank'); await p.goto(`${BASE}/index.html#tour`);   // a hash alone would not load it again
+  await open(p).waitFor(); await settle(p);
   for (let i = 0; i < 4; i++) {
     const f = await p.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), c = r('.tour-card'), h = r('.tour-hole'); return { ok: c.top >= 0 && c.bottom <= innerHeight && c.left >= 0 && c.right <= innerWidth && !document.querySelector('.tour-hole').hidden && h.width > 20 && (h.bottom <= c.top || h.top >= c.bottom || h.right <= c.left || h.left >= c.right), c: [c.top, c.bottom], h: [h.top, h.bottom], t: document.querySelector('.tour-title').textContent }; });
     ok(f.ok, `${name}, stop ${i + 1} fits`, f); if (engine === 'chromium' || name === 'small phone') await shot(p, `${name.replace(/ /g, '-')}-${i + 1}`);
     await p.evaluate(() => document.querySelector('.tour-next').click()); await settle(p, 350);   // by hand: Safari's engine draws the wide page too slowly here to wait for a still one
   }
 }
-for (const [n, x] of Object.entries({ ana, fay, gil, over })) { ok(!x.errors.length, `no script errors for ${n}`, x.errors); ok(!x.old.length, `nothing asked of the old server for ${n}`, x.old); }
+for (const [n, x] of Object.entries({ ana, fay, gil, jo, over })) { ok(!x.errors.length, `no script errors for ${n}`, x.errors); ok(!x.old.length, `nothing asked of the old server for ${n}`, x.old); }
 await b.close(); done();

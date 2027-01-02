@@ -1,28 +1,36 @@
-// assets/tour.js: a short look around for someone who has just signed in.
-//
-// Only with accounts on (assets/beach-accounts.js): a first sign-in is what
-// starts it. With accounts off this file does nothing at all.
+// assets/tour.js: a short look around for someone new, and for their first trip.
 //
 // A hello, then one card per stop, each pointing at the real button on the
-// planner. Which stops depends on what the person can do on the trip:
+// page. Which stops depends on what the person can do on the trip:
 //
 //   Crew            the plan, Add plan, Lists
 //   runs the trip   the plan, Add plan, inviting people, Lists
 //   Read Only       the plan, the map, Lists
 //
-// It is shown once per person. That is kept on the account (mark_tour in
-// supabase/migrations), so a new phone doesn't start it over, and on this phone
-// too, so a planner that has nothing to show doesn't have to ask. Somebody who
-// joined a trip and later runs one gets the inviting stop then, on its own.
+// And over the form for a new trip, the first time it is opened: the days, the
+// town, and who is coming.
 //
-// To see it again: My account, Show me around. That opens index.html#tour.
+// Who is new?
+//   With accounts (assets/beach-accounts.js), someone who has just signed in.
+//   What they have seen is kept on the account (mark_tour in
+//   supabase/migrations), so a new phone doesn't start it over, and on this
+//   phone too, so a planner that has nothing to show doesn't have to ask.
+//   Without them, someone who has just said who they are on this phone: a new
+//   trip, an invite link, or the "who are you" card. Those leave bp_tour_due.
+//   A phone that was already in use is left alone. What was seen is kept on the
+//   phone, and handed to the account at the first sign-in.
 //
-// The planner calls BeachTour.loaded(ok) once its trip has, or has not, loaded.
+// Somebody who joined a trip and later runs one gets the inviting stop then, on
+// its own. To see it all again: Trips, Show me around. Or index.html#tour.
+//
+// The planner calls BeachTour.loaded(ok) once its trip has, or has not, loaded,
+// and when somebody says who they are. Without accounts it also has to say what
+// trip that is: tourTrip(), in index.html. Forms call BeachTour.form(seen).
 (function (root) {
   'use strict';
   const T = {};
   root.BeachTour = T;
-  const KEY = 'bp_tour', RUNS = ['system_admin', 'trip_admin'];
+  const KEY = 'bp_tour', DUE = 'bp_tour_due', PHONE = 'phone', RUNS = ['system_admin', 'trip_admin'];
   const TRIES = 30, TRY_MS = 1000;      // how long a first look waits for a free moment
 
   // ── Which stops ──────────────────────────────────────────────────────────
@@ -33,30 +41,51 @@
     return ['plan', role === 'read_only' ? 'map' : 'add'].concat(runs ? ['invite'] : [], ['lists']);
   };
   // What is remembered afterwards, skipped or not.
-  T.marks = stops => (stops.includes('plan') ? ['basics'] : []).concat(stops.includes('invite') ? ['invite'] : []);
+  T.marks = stops => (stops.includes('plan') ? ['basics'] : []).concat(stops.includes('invite') ? ['invite'] : [], stops.includes('where') ? ['start'] : []);
+  const FORM = ['when', 'where', 'who'];
+
+  // "Salem, MA" is Salem. A street, or several towns at once, is no name for one.
+  T.town = text => (/^\s*([^\d,;:&/|+<>]{2,28}?)\s*(,|$)/.exec(String(text || '').replace(/\s(and|to|then)\s/gi, ' & ')) || [])[1] || '';
 
   // **Bold** marks a button by its name. `at` lists where a stop can be, and the
   // first one on the screen is used: the phone's button, then the wide page's.
-  // More than one thing in a place means all of them together.
+  // More than one thing in a place means all of them together. Either can depend
+  // on where we are: `accounts`, and the `town` of a trip somebody just started.
   const STOPS = {
     plan: {
       at: [['.cv-bar', '.cal-carousel-wrap'], ['.cal-wrap']], top: true, tall: true, title: 'Here’s the plan',
       text: 'The arrows change the day. **Trip** shows every day at once.', wide: 'Every day has its own column. Tap a plan to see more about it.',
     },
-    add: { at: [['.bar-add'], ['.sidebar .add-btn']], title: 'Add what you’d like to do', text: 'Everyone on the trip sees it, and you can change it any time.' },
+    add: { at: [['.bar-add'], ['.sidebar .add-btn']], title: 'Add what you’d like to do', text: c => (c.town ? `Local spots near ${c.town} go in your ideas. Tap here to put one on a day, or add your own.` : 'Everyone on the trip sees it, and you can change it any time.') },
     map: { at: [['.ideas-below-hdr .map-btn'], ['.ideas-side-hdr .map-btn']], title: 'See it on a map', text: 'Every plan and idea, and the drive between a day’s stops.' },
-    invite: { at: [['.hdr [data-tap="showTripsHome"]']], top: true, title: 'Invite your crew', text: 'Tap **Trips**, then **People and invites**. Everyone gets their own link to text.' },
-    lists: { at: [['.bar-lists'], ['#listsLink']], top: true, title: 'Lists for everyone, and for you', text: 'Everyone shares the shopping list. Only you can see your packing list.' },
+    invite: {
+      at: c => [[c.accounts ? '.hdr [data-tap="showTripsHome"]' : '.hdr [data-tap="openTripSettings"]']], top: true, title: 'Invite your crew',
+      text: c => (c.accounts ? 'Tap **Trips**, then **People and invites**. Everyone gets their own link to text.' : 'Tap here, then **Create an invite link**. Text it to each person coming.'),
+    },
+    lists: { at: [['.bar-lists'], ['#listsLink']], top: true, title: 'Lists for everyone, and for you', text: c => `Everyone shares the shopping list. ${c.accounts ? 'Only you can see your packing list.' : 'Your packing list is your own.'}` },
+    // Over the form for a new trip: the planner's, then the one in trips.html.
+    when: { at: [['#ntStart', '#ntEnd', '#ntLenChips'], ['#nStart', '#nEnd']], title: 'When are you going?', text: 'A guess is fine. You can change the dates any time.' },
+    where: { at: [['#ntLocation'], ['#nPlace']], title: 'Name the town', text: 'Local spots near it go in your ideas: coffee, book stores, markets, museums and more.' },
+    who: { at: [['#ntCrew'], ['#nCrew']], title: 'Who’s coming?', text: 'Type first names, with commas, and include yours. You can invite them once the trip is made.' },
   };
-  const AGAIN = 'Want to see this again? Tap **Trips**, then **My account**.';
+  const AGAIN = '**Trips** is where you start another trip, or see this again.';
   const COUNT = ['', 'one quick stop', 'two quick stops', 'three quick stops', 'four quick stops'];
 
   // ── What has been seen ───────────────────────────────────────────────────
-  const words = v => (Array.isArray(v) ? v.filter(x => x === 'basics' || x === 'invite') : []);
+  const words = v => (Array.isArray(v) ? v.filter(x => ['basics', 'invite', 'start'].includes(x)) : []);
+  // `id` is the account, or PHONE without one.
   function kept(id) {
     let k = null; try { k = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* as if there were none */ }
-    return k && k.who === id ? { who: id, seen: words(k.seen), owed: words(k.owed) } : { who: id, seen: [], owed: [] };
+    const seen = words(k && k.seen), owed = words(k && k.owed);
+    if (k && k.who === id) return { who: id, seen, owed };
+    // Seen on this phone before its first sign-in: the account is told.
+    if (k && k.who === PHONE) return { who: id, seen, owed: seen };
+    return { who: id, seen: [], owed: [] };
   }
+  const due = () => { try { return localStorage.getItem(DUE) === '1'; } catch (e) { return false; } };
+  const notDue = () => { try { localStorage.removeItem(DUE); } catch (e) { /* shown once more, at worst */ } };
+  // Somebody new: the next planner that opens shows them around.
+  T.welcome = () => { try { localStorage.setItem(DUE, '1'); } catch (e) { /* no storage, no tour */ } };
   const keep = k => { try { localStorage.setItem(KEY, JSON.stringify(k)); } catch (e) { /* the account still knows */ } };
   const add = (a, b) => [...new Set(a.concat(b))];
   async function person() {
@@ -65,7 +94,7 @@
   }
   // Finished with no signal: told to the account the next time the planner opens.
   async function pay(k) {
-    if (!k.owed.length) return;
+    if (!k.owed.length || k.who === PHONE) return;
     try { await root.BeachAccounts.rpc('mark_tour', { p_seen: k.owed }); }
     catch (e) { if (!(e instanceof root.BeachAccounts.Refused)) return; }   // a refusal would only be refused again
     k.owed = []; keep(k);
@@ -76,29 +105,46 @@
   const free = () => document.visibilityState === 'visible' && !(typeof root.isMidTask === 'function' && root.isMidTask());
   const today = () => { const d = new Date(), two = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
 
+  const can = () => !T.isOpen() && !!root.HTMLDialogElement && !!HTMLDialogElement.prototype.showModal;
+  let asking = false;
+  T.again = () => { asking = true; return T.loaded(true); };
   T.loaded = async function (ok) {
-    const A = root.BeachAccounts;
-    if (!A || !A.active || !ok || T.isOpen() || !root.HTMLDialogElement || !HTMLDialogElement.prototype.showModal) return;
-    const asked = location.hash === '#tour';
+    const A = root.BeachAccounts, accounts = !!(A && A.active);
+    const asked = asking || location.hash === '#tour'; asking = false;
+    if (!ok || !can()) return;
     // Off the address, or a refresh would start it over.
-    if (asked) history.replaceState(null, '', location.pathname + location.search);
+    if (location.hash === '#tour') history.replaceState(null, '', location.pathname + location.search);
     try {
-      const trip = A.tripHere(), id = await person();
-      if (!trip || !id) return;
-      const k = kept(id);
+      const trip = accounts ? A.tripHere() : typeof root.tourTrip === 'function' ? root.tourTrip() : null;
+      const id = !trip ? null : accounts ? await person() : PHONE;
+      if (!id || !(accounts || asked || due())) return;
+      // Without accounts anybody on a trip can invite people to it.
+      const role = !accounts && asked ? 'trip_admin' : trip.role, k = kept(id);
       await pay(k);
       if (!asked) {
-        if (trip.end_date < today() || !T.stops(trip.role, k.seen).length) return;
-        k.seen = add(k.seen, words((await A.rpc('my_account')).tours)); keep(k);
+        if (trip.end_date < today() || !T.stops(role, k.seen).length) return;
+        if (accounts) k.seen = add(k.seen, words((await A.rpc('my_account')).tours));
+        keep(k);
       }
-      const stops = T.stops(trip.role, k.seen, asked);
+      const stops = T.stops(role, k.seen, asked);
       if (!stops.length) return;
       for (let i = 0; !free(); i++) { if (i === TRIES) return; await wait(TRY_MS); }
-      await show(stops, asked ? null : trip);
-      const marks = T.marks(stops);
-      k.seen = add(k.seen, marks); k.owed = add(k.owed, marks); keep(k);
+      if (!can()) return;
+      await show(stops, { accounts, town: !asked && RUNS.includes(role) ? T.town(trip.location) : '' }, asked ? null : trip);
+      seen(k, T.marks(stops)); notDue();
       await pay(k);
     } catch (e) { /* no signal, or signed out: the next time the planner opens */ }
+  };
+  function seen(k, marks) { k.seen = add(k.seen, marks); if (k.who !== PHONE) k.owed = add(k.owed, marks); keep(k); }
+
+  // Over a form for a new trip. `known` is what the account remembers, where the
+  // page has asked. Says whether it will be shown, then resolves `after`.
+  T.form = function (known, after) {
+    let who = PHONE; try { who = (JSON.parse(localStorage.getItem(KEY) || 'null') || {}).who || PHONE; } catch (e) { /* as if there were none */ }
+    const k = kept(who);
+    if (!can() || add(k.seen, words(known)).includes('start') || !found({ at: STOPS.when.at }).length) return false;
+    show(FORM, { form: true }, null).then(() => { seen(k, ['start']); if (after) after(); });
+    return true;
   };
 
   // ── On the screen ────────────────────────────────────────────────────────
@@ -109,16 +155,17 @@
   const say = text => text.split('**').map((t, i) => (i % 2 ? el('b', '', t) : t));
   const button = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
 
-  function found(stop) {
-    for (const group of stop.at) {
+  const of = (v, c) => (typeof v === 'function' ? v(c || {}) : v);
+  function found(stop, c) {
+    for (const group of of(stop.at, c)) {
       const on = group.map(q => [...document.querySelectorAll(q)].find(e => e.getClientRects().length)).filter(Boolean);
-      if (on.length === group.length) return on;
+      if (on.length === group.length) return c && c.form ? on.map(e => e.closest('.edit-field') || e) : on;   // a box with its label
     }
     return [];
   }
 
   // Resolves when it is over, whether it was finished or skipped.
-  function show(stops, hello) {
+  function show(stops, how, hello) {
     return new Promise(over => {
       const hole = el('div', 'tour-hole'), title = el('h2', 'tour-title'), text = el('p', 'tour-text'), more = el('p', 'tour-more', ...say(AGAIN)), dots = el('div', 'tour-dots');
       const skip = button('tour-skip', 'Skip', end), next = button('tour-next', 'Next', () => { if (at === stops.length - 1) end(); else go(at + 1); });
@@ -141,8 +188,8 @@
         box.classList.toggle('is-hello', !s);
         if (s) {
           title.textContent = s.title;
-          const wide = s.wide && !found({ at: [s.at[0]] }).length;
-          text.replaceChildren(...say(wide ? s.wide : s.text)); more.hidden = !(last && stops.length > 1);
+          const wide = s.wide && !found({ at: [of(s.at, how)[0]] }).length;
+          text.replaceChildren(...say(wide ? s.wide : of(s.text, how))); more.hidden = !(last && stops.length > 1) || !!how.form;
           dots.replaceChildren(...stops.map((x, n) => el('i', n === i ? 'on' : '')));
           dots.hidden = stops.length === 1;
           dots.setAttribute('aria-label', `Stop ${i + 1} of ${stops.length}`);
@@ -158,7 +205,7 @@
       }
       // Brings a stop onto the screen. The bar at the bottom is always there.
       function reach(s) {
-        const on = found(s)[0];
+        const all = found(s, how), on = all[0];
         if (s.top) scrollTo({ top: 0, behavior: 'instant' });
         if (!on) return;
         const r = on.getBoundingClientRect();
@@ -170,7 +217,7 @@
       // afresh at any moment, and a phone can be turned.
       function place() {
         const W = innerWidth, H = innerHeight, EDGE = 12, PAD = 6, GAP = 16, h = card.offsetHeight, w = card.offsetWidth;
-        const on = at < 0 ? [] : found(STOPS[stops[at]]).map(e => e.getBoundingClientRect());
+        const on = at < 0 ? [] : found(STOPS[stops[at]], how).map(e => e.getBoundingClientRect());
         const page = `M0 0H${W}V${H}H0Z`;
         hole.hidden = !on.length;
         if (!on.length) { card.style.top = `${Math.max(EDGE, (H - h) / 2)}px`; card.style.left = `${(W - w) / 2}px`; shade.setAttribute('d', page); return; }
@@ -199,7 +246,7 @@
         if (!box) return;
         clearInterval(timer); removeEventListener('resize', place);
         box.close(); box.remove(); box = null;
-        scrollTo({ top: 0, behavior: 'instant' });
+        if (!how.form) scrollTo({ top: 0, behavior: 'instant' });
         over();
       }
       // A finger on the dimmed page doesn't scroll it. In the card it can, for a

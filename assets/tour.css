@@ -47,6 +47,6 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .tour-card { animation: tour-in .2s ease-out; }
-  @keyframes tour-in { from { opacity: 0; } }
+  @keyframes tour-in { from { transform: translateY(10px); } }   /* never see-through: a phone slow to draw would show no card at all */
 }
 @media print { .tour { display: none; } }
