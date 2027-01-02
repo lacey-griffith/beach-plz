@@ -99,6 +99,10 @@ check('the Hilo market, its coffee stop and the black sand beach are pinned', ()
   // Oahu has a beach of the same short name, 300 km away.
   assert.ok(at('Punaluʻu Beach', 'Punaluu Beach, Hauula, HI 96717').why);
 });
+check('the two Honolulu stops the map was skipping', () => {
+  for (const n of ['Mermaids Cave', "Mermaid's Cave", 'Mermaid Caves']) near(at(n, '89-435 Keaulana Ave, Waianae, HI 96792'), 21.3737, -158.1413);
+  for (const n of ['Kekaulike Market, Chinatown', 'Kekaulike Market']) near(at(n, '1039 Kekaulike St, Honolulu, HI 96817'), 21.3126, -157.8637);
+});
 check('BE. is known by its address only, so its short name never matches', () => {
   for (const n of ['BE.', 'Be', 'Beach day']) assert.equal(at(n).why, 'none');
 });
