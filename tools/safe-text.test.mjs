@@ -260,6 +260,8 @@ eq(S.rich('Tom & "Jerry" <3'), 'Tom &amp; &quot;Jerry&quot; &lt;3', 'rich on raw
 eq(S.rich('<strong>Water shoes</strong> <span class="note">(jetty)</span>'), '<strong>Water shoes</strong> <span class="note">(jetty)</span>', 'rich keeps the built-in tags');
 eq(S.rich('<b>open'), '<b>open</b>', 'rich closes a tag'); eq(S.rich('a</span></b>'), 'a', 'rich drops a stray end');
 eq(S.rich('<b onclick="x()">a</b><img src=x onerror=x()><span class="note" style="x">'), '&lt;b onclick=&quot;x()&quot;&gt;a&lt;img src=x onerror=x()&gt;&lt;span class=&quot;note&quot; style=&quot;x&quot;&gt;', 'rich on hidden code');
+eq(S.rich('Ann&#x27;s &#39;hat&#039; &#X2019;'), 'Ann&#39;s &#39;hat&#39; \u2019', 'rich reads an apostrophe however it was written'); eq(S.plain('Ann&#x27;s'), "Ann's", 'plain too');
+eq(S.rich('&#60;img src=x onerror=x()&#x3e; &#0; &#xd800; &#x7fffff;'), '&lt;img src=x onerror=x()&gt; &amp;#0; &amp;#xd800; &amp;#x7fffff;', 'and a numbered < stays text');
 eq(S.rich('&amp;lt;b&amp;gt;'), '&amp;lt;b&amp;gt;', 'rich undoes one layer, not two');
 eq(S.does('go', `a'"b`, 1), 'data-tap="go" data-args="[&quot;a&#39;\\&quot;b&quot;,1]"', 'does');
 
