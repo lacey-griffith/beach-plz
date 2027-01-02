@@ -1686,7 +1686,11 @@ function renderFlights() {
       card.appendChild(flEl('div', 'fl-you' + (mine ? '' : ' not'),
         mine ? '\u2713 You\u2019re on this flight' : 'You\u2019re not on this flight'));
     }
-    if (f.note) card.appendChild(flEl('div', 'fl-note', f.note));
+    if (f.note) {
+      const note = flEl('div', 'fl-note', f.note);
+      if (BeachSafe.linked) note.innerHTML = BeachSafe.linked(f.note);
+      card.appendChild(note);
+    }
 
     const btns = flEl('div', 'fl-btns');
     const edit = flEl('button', 'fl-link', 'Edit'); edit.type = 'button';

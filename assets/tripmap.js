@@ -1198,6 +1198,12 @@
       b.addEventListener('click', () => { close({ keepFocus: true }); host.openEvent(it.act || it.id, o); });
       acts.appendChild(b);
     }
+    if (/^tel:\+\d/.test(it.tel || '')) {
+      const a = el('a', '', 'Call');
+      a.href = it.tel;
+      a.setAttribute('aria-label', `Call ${it.name}`);
+      acts.appendChild(a);
+    }
     // The place's own pages, each named for where it goes.
     [[it.url, 'Website'], [it.menuUrl, 'Menu'], [it.socialUrl, it.socialUrl && P.socialName(it.socialUrl)]].forEach(([to, says]) => {
       if (!/^https?:\/\//i.test(to || '')) return;
@@ -1229,7 +1235,11 @@
     line.append(...facts);
     out.push(line);
     if (it.starredBy) out.push(el('p', 'tmap-starred', it.starredBy));
-    if (it.note) out.push(el('p', 'tmap-info', it.note));
+    if (it.note) {
+      const p = el('p', 'tmap-info', it.note);
+      if (window.BeachSafe && BeachSafe.linked) p.innerHTML = BeachSafe.linked(it.note);
+      out.push(p);
+    }
     return out;
   }
 

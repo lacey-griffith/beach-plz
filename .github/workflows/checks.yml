@@ -45,6 +45,8 @@ jobs:
       - run: node tools/hours.test.mjs
       # What to know before going to a place.
       - run: node tools/know.test.mjs
+      # Call buttons dial what was typed, and outside links open in a new tab.
+      - run: node tools/links.test.mjs
 
   pages:
     name: Page assets

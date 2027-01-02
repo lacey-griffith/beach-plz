@@ -196,6 +196,9 @@
   .cc-body .cc-row { margin: 5px -22px 0 0; }
   .cc-go { position: relative; z-index: 1; margin-left: auto; }
   .cc-go a::before { content: ''; position: absolute; inset: -4px -3px -10px; }
+  /* Three buttons beside a time don't fit on the narrowest phones. There, Call is
+     in the place's info. */
+  @media (max-width: 374px) { .cc-card:not(.cc-any) .cc-go a[href^="tel:"]:not(:first-child):not(:last-child) { display: none; } }
   /* No time: the name takes the room the time would have. */
   .cc-any { grid-template-columns: 24px 27px 4px minmax(0, 1fr); }
   .cc-any .cc-body, .cc-any .cc-who { grid-column: 4; }
