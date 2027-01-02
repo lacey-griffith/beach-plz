@@ -118,6 +118,8 @@ check('only hours that are certain refuse; the rest ask', () => {
   const at = (h, t) => H.fits(h, H.clock(t));
   assert.equal(at(on('Kona Coffee Purveyors', SAT), '17:00').sure, false);          // listings only
   assert.equal(H.fits(on('Skull-Face Books & Vinyl', SUN), null).sure, false);
+  assert.equal(at(on('Kekaulike Market, Chinatown', SAT), '12:00'), null);
+  assert.equal(at(on('Kekaulike Market, Chinatown', SAT), '16:00').sure, false);    // listings disagree
   const pub = d => on({ name: 'Waikiki Brewing Company', addr: '1945 Kalakaua Ave' }, d);
   assert.equal(at(pub(SAT), '08:30').sure, true); assert.equal(at(pub(SUN), '09:00').sure, false);   // football Sundays
   assert.equal(at(on('Hilo Burger Joint', FRI), '08:00').sure, false);              // usual hours, on a holiday

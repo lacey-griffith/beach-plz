@@ -40,6 +40,8 @@
     [['Waikiki Brewing Company'], 'Mon-Thu 10:30-23:00; Fri 10:30-24:00; Sat 09:00-24:00; Sun 10:30-23:00', { at: '1945 kalakaua ave', about: ['sun'] }],
     [['Liliha Bakery', 'Liliha Bakery, Waikiki'], 'Mon-Sun 07:00-22:00', { at: '2330 kalakaua ave' }],
     [['Skull-Face Books & Vinyl'], 'Mon closed; Tue-Thu 11:00-18:00; Fri-Sat 11:00-22:00; Sun closed', { about: true }],
+    // Two listings disagree (9 to 5, and 7 to 3), so this is the part both give.
+    [['Kekaulike Market', 'Kekaulike Market, Chinatown'], 'Mon-Sat 09:00-15:00; Sun 07:00-15:00', { about: true }],
     [['Plantoem Cafe', 'Plantoem'], 'Mon-Fri 08:00-17:00; Sat 08:00-18:00; Sun 08:00-17:00', { on: { '2027-01-01': 'closed' } }],
     [['Hawaii Cat Cafe'], 'Mon-Fri 10:00-19:00; Sat 10:00-20:00; Sun 10:00-17:00', { at: '415 kapahulu ave' }],
     [['ʻIolani Palace'], 'Mon closed; Tue-Sat 09:00-16:00; Sun closed', { on: { '2027-01-01': 'closed' } }],
