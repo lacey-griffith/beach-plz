@@ -25,7 +25,7 @@ const NOON = '2027-01-02T12:05:00-10:00', MORNING = '2027-01-01T09:00:00-10:00';
 const shot = (p, name) => (process.env.SHOTS ? p.shot(`${process.env.SHOTS}/flights-${name}.png`) : null);
 const soon = async (f, ms = 12000) => { const stop = Date.now() + ms; while (Date.now() < stop) { if (f()) return true; await sleep(100); } return f(); };
 const saved = s => s.get(T).flights.find(f => f.id === 'f2');
-const lists = async (s, who = 'ann') => { const p = await phone({ server: s, who, now: MORNING }); await p.open('lists.html', 1000); await p.until("document.querySelectorAll('.fl-flight').length===2"); return p; };
+const lists = async (s, who = 'ann') => { const p = await phone({ server: s, who, now: MORNING }); await p.open('lists.html#flights', 1000); await p.until("document.querySelectorAll('.fl-flight').length===2"); return p; };
 const card = "[...document.querySelectorAll('.fl-flight')].find(c=>/AUS/.test(c.textContent))";
 const tap = (p, label) => p.run(`[...${card}.querySelectorAll('button')].find(b=>b.textContent==='${label}').click()`);
 const save = p => p.run("document.getElementById('flSave').click()");
@@ -71,11 +71,11 @@ title('What the warnings go by');
 {
   // The same day, in time for an hour and a half ahead or not by when they said.
   const SPANS = { 'c-kai': 5, 'c-cof': 3 };
-  const plain = await plan(made({}, SPANS)), said = await plan(made({ beThere: '16:30' }, SPANS)), easy = await plan(made({ beThere: '18:30' }, { 'c-kai': 7, 'c-cof': 4 })), tight = await plan(made({}, { 'c-kai': 7, 'c-cof': 4 }));
+  const plain = await plan(made({}, SPANS)), said = await plan(made({ beThere: '16:30' }, SPANS)), easy = await plan(made({ beThere: '18:30' }, { 'c-kai': 6, 'c-cof': 3 })), tight = await plan(made({}, { 'c-kai': 6, 'c-cof': 3 }));
   ok(!(await late(plain)), `with nothing set, the day is in time (${await late(plain)})`);
   const words = await late(said);
   ok(/^This day gets you to the airport after 4:30pm/.test(words) && /for your 6:55pm flight/.test(words) && /Leave Waikiki Brewing Company by (3:45|4|4:15)pm|drop a stop/.test(words), `with a time set, it is held to that, and says when to leave (${words})`);
-  ok(/tight for your 6:55pm flight/.test(await late(tight)) && !(await late(easy)), 'and a later time of their own is theirs to choose');
+  ok(/tight for your 6:55pm flight/.test(await late(tight)) && !(await late(easy)), `and a later time of their own is theirs to choose (${await late(tight)} / ${await late(easy)})`);
   same(await said.run(`${day}.querySelector('.cc-be').textContent`), 'At the airport by 4:30 PM', 'the flight on the day page shows it');
   ok(await said.run(`(()=>{const a=${day}.querySelector('.cc-be').getBoundingClientRect(),c=${day}.querySelector('.cc-flight').getBoundingClientRect();return a.height>0&&a.right<=c.right&&a.bottom<=c.bottom})()`), 'inside its card');
   ok(/at the airport by 4:30 PM/.test(await said.run(`${day}.querySelector('.cc-flight a.nm').getAttribute('aria-label')`)), 'and it is read out');
