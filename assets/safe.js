@@ -39,8 +39,11 @@
   // They have always been stored as markup: what was typed, escaped, and for
   // the built-in packing list a few tags around it.
   const TAG = /(<\/?(?:strong|b|em|i)>|<span class="note">|<\/span>)/;
-  const BACK = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#039': "'", apos: "'", nbsp: '\u00a0' };
-  const unesc = s => s.replace(/&(amp|lt|gt|quot|#0?39|apos|nbsp);/g, (m, k) => BACK[k]);
+  // Older versions wrote an apostrophe as a number, in more than one way, so a
+  // character given by its number is read back too, whichever one it is.
+  const BACK = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+  const numbered = (n, as) => (n > 31 && n < 0x110000 && !(n >= 0xd800 && n < 0xe000) ? String.fromCodePoint(n) : as);
+  const unesc = s => s.replace(/&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7})|#[xX]([\da-fA-F]{1,6}));/g, (m, k, d, h) => (k ? BACK[k] : numbered(d ? +d : parseInt(h, 16), m)));
   const parts = v => (v === undefined || v === null ? '' : String(v)).split(TAG);
   const plain = v => parts(v).map((x, i) => (i % 2 ? '' : unesc(x))).join('');
   function rich(v) {
