@@ -82,6 +82,17 @@ job('Lists', async n => {
   await clean(p, n); await p.close();
 });
 
+job('Lists, slow', async n => {
+  const s = made(), mine = T.replace('.json', '--private-ann.json'); s.put(mine, { items: [{ id: 'p1', html: 'Gift for Bob', checked: false }], souvenirs: [], packing: [{ id: 'q1', section: 'Clothes', html: 'Blue hat', checked: false }] });
+  const p = await phone({ server: s }); s.delay = 1200; await p.open('lists.html', 300);
+  ok(!(await p.run(`document.getElementById('personalItems').textContent.includes('No items yet')`)), `${n}: a list that is not here yet does not say it is empty`);
+  ok(await p.until(`document.getElementById('personalItems').textContent.includes('Blue hat')`), `${n}: then it is there`);
+  await p.open('lists.html', 300); for (const t of ['Blue hat', 'Gift for Bob']) ok(await p.run(`document.body.textContent.includes('${t}')`), `${n}: ${t} is there at once the next time`);
+  await p.run(`(()=>{PERSONAL_LISTS.ann[0].checked=true;savePersonalLists()})()`);   // on the kept copy, with the real one still on its way
+  await sleep(6500); ok(s.get(mine).packing[0].checked && await p.run('PERSONAL_LISTS.ann[0].checked'), `${n}: a tick made meanwhile is saved, and stays on the screen`); same(s.get(mine).items.length, 1, `${n}: with everything else as it was`);
+  await clean(p, n); await p.close();
+});
+
 // ── The app itself, from a real web server ────────────────────────────────
 const set = `caches.keys().then(k=>k.filter(x=>x.startsWith('beach-app-')))`;
 const ready = `navigator.serviceWorker.ready.then(()=>${set}).then(k=>k.length===1&&caches.open(k[0])).then(c=>c&&c.keys()).then(k=>k&&k.length>30&&!!navigator.serviceWorker.controller)`;
