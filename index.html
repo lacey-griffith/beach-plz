@@ -96,6 +96,7 @@
 <script src="assets/hours.js"></script>
 <script src="assets/know.js"></script>
 <script src="assets/dayroute.js"></script>
+<script src="assets/nature.js"></script>
 <script src="assets/tripmap.js"></script>
 <link rel="stylesheet" href="assets/tripmap.css">
 <script src="assets/calviews.js"></script>
@@ -6353,6 +6354,7 @@ BeachMap.setup({
     const now = state.placed[dayId][slot];
     return !taken && !!now && now.isStart && now.actId === actId;
   },
+  addPlace: addOutdoorPlace,
   trip: () => ({ actsKey: tripActsKey(_activeTrip), location: _activeTrip.location }),
   flights: () => (_fullRecord && Array.isArray(_fullRecord.flights) ? _fullRecord.flights : []).filter(f => f && f.date).length,
   directions: it => it.stay
@@ -6377,6 +6379,23 @@ BeachMap.setup({
     openDetailModal(stop.dayId, stop.slot, entry, getAct(actId));
   },
 });
+// An outdoor place the map offered (assets/nature.js) becomes one of the trip's
+// own ideas, and goes on a day when there is one. Its id is the place's own, so
+// two people adding it at once add it once. True only when it is where it should be.
+function addOutdoorPlace(act, dayId) {
+  if (lookOnly()) { toast('You can look at this trip, not change it.', 'w', 4000); return false; }
+  const had = !!getAct(act.id);
+  if (!had) state.customActs.push({ ...act, createdBy: ui.currentWho });
+  if (dayId) {
+    if (addAnytime(dayId, act.id)) return true;   // it has said so, and saved
+    if (!had) state.customActs = state.customActs.filter(a => a.id !== act.id);
+    return false;
+  }
+  renderAll();
+  saveBin();
+  toast(`${act.name} is in your ideas`, 's', 4000);
+  return true;
+}
 // Where the family is staying is never sent to be looked up.
 function isStayAddress(addr) {
   const line = BeachPlaces.street(addr);

@@ -210,3 +210,24 @@ button.tmap-row { cursor: pointer; }
   .tmap-head { min-height: 52px; padding-top: 4px; touch-action: auto; cursor: auto; }
   .tmap-head::before, .tmap-size { display: none; }
 }
+
+/* Outdoor places near a day (assets/nature.js): a green square with a drawing of
+   what it is, so neither its shape nor its colour is a stop's or an idea's. */
+svg.wild { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tmap-wild { right: auto; left: 10px; }
+.tmap-wild svg.wild { color: var(--green-d); }
+.tpin.nature { color: #fff; }
+.tpin.nature::before { content: ''; position: absolute; inset: 5px; border: 2.5px solid #fff; border-radius: 10px; background: var(--green-d); box-shadow: 0 2px 5px rgba(16,40,50,.4); }
+.tpin.nature svg { position: relative; }
+.tpin.nature.first::after { content: '!'; position: absolute; right: -1px; top: -1px; width: 17px; height: 17px; border: 2px solid #fff; border-radius: 50%; background: var(--amber-d); color: #fff; font-size: 11px; line-height: 13px; font-weight: 800; text-align: center; }
+.tpin-wrap.on .tpin.nature { transform-origin: 50% 50%; }
+.tpin.many.nature::before { border-color: var(--green-d); border-radius: 13px; background: #fff; }
+.tmap-mark.nature { border-color: var(--green-d); border-radius: 9px; background: var(--green-d); color: #fff; }
+.tmap-mark.nature svg { width: 18px; height: 18px; }
+.tmap-first { align-self: flex-start; width: max-content; margin-top: 3px; padding: 1px 8px; border-radius: 9px; background: var(--amber-bg); color: var(--text); font-size: 12px; font-weight: 800; }
+.tmap-warn { margin-top: 8px; padding: 9px 12px; border-radius: 12px; background: var(--amber-bg); color: var(--text); font-size: 14px; line-height: 1.4; }
+.tmap-sorts { margin: 0; padding: 0 12px 8px; }
+.tmap-sorts button { min-height: 44px; white-space: nowrap; }
+.tmap-without { margin: 6px 12px 10px; padding: 0 13px; border: 1.5px solid var(--border); border-radius: 16px; color: var(--text); font-size: 13px; }
+.tmap-without summary { display: flex; align-items: center; min-height: 44px; font-weight: 800; cursor: pointer; }
+.tmap-without ul { margin: 0 0 12px; padding-left: 18px; line-height: 1.5; }

@@ -18,7 +18,7 @@
 // The planner hands over plain data (BeachMap.setup, at the end of index.html)
 // and this file only reads it. What it can change, it changes through the
 // planner: where the stay is marked (host.placeStay), which day an idea is on
-// (host.addToDay), whether the person using it has starred it (host.star), a
+// (host.addToDay), adding an outdoor place nobody had yet (host.addPlace), whether the person using it has starred it (host.star), a
 // day's order (host.reorder), which stops are locked (host.keep) and when a place
 // is open (host.setHours).
 //
@@ -26,6 +26,8 @@
 // server sees the phone's internet address, this site's address, and which part
 // of the world is on screen. Names, dates, people, notes and addresses are
 // drawn on the phone and never sent. Nothing is asked for until the map opens.
+// Outdoor places near a day (assets/nature.js) come from a list in the app, so
+// offering them sends nothing either.
 // Opening a day also asks a route server about that day's stops: see the top of
 // assets/dayroute.js for what it is and is not sent.
 //
@@ -42,7 +44,7 @@
   const CREDIT = 'Routes: <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">OSRM, FOSSGIS</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Fix the map</a>';
   const PIN = 44;            // a thumb's width
   const APART = 42;          // closer than this on screen, pins cover each other
-  const P = window.BeachPlaces, R = window.BeachRoute, H = window.BeachHours;
+  const P = window.BeachPlaces, R = window.BeachRoute, H = window.BeachHours, N = window.BeachNature;
 
   let host = null;           // { items, trip, flights, directions, openEvent }
   let root, els, map, layer, lines, tiles, opener = null;
@@ -62,6 +64,7 @@
   let view = 'all', clumps = []; // what of the day the map was last fitted to, and its stops that stand close together
   let arrows, pointed = '';      // which way the road goes
   let nearby = false, near = []; // ideas close to the day's stops
+  let wild = false, wilds = [], without = [], sort = 'any';   // outdoor places close to them, what was left out, and the kind picked
   let asked = '', asking = 0, busy = false, trouble = false, lined = '', credited = false;
 
   const el = (tag, cls, text) => {
@@ -164,14 +167,26 @@
       .map(x => [Math.min(...pins.map(s => P.metres(s, x))), x]).filter(x => x[0] < 3000)
       .sort((a, b) => a[0] - b[0]).map(([, x], i) => Object.assign({}, x, { n: 1000 + i, tag: '+' }));
     findClumps();
+    listWild(pins.concat(ticked));
     if (nearby) items = items.concat(near);
+    if (wild) items = items.concat(ofSort());
     // An idea that is open on its card stays, even with the others put away.
-    else if (picked && !items.some(x => x.id === picked)) { const x = near.find(v => v.id === picked); if (x) items.push(x); }
+    if (picked && !items.some(x => x.id === picked)) { const x = near.find(v => v.id === picked); if (x) items.push(x); }
   }
+  // Outdoors, near what is public on the day: never near the house.
+  function listWild(stops) {
+    const from = stops.filter(x => !x.stop.spot.priv), found = N ? N.near(from, every) : { spots: [], out: [] };
+    wilds = found.spots.map((x, i) => ({ id: x.id, n: 2000 + i, tag: 'N', nature: x, pinned: true, on: [], name: x.name, lat: x.lat, lng: x.lng, addr: N.toAct(x).addr }));
+    without = found.out;
+    if (!wilds.length) wild = false;
+    if (sort !== 'any' && !wilds.some(x => x.nature.kind === sort)) sort = 'any';
+  }
+  const ofSort = () => wilds.filter(x => sort === 'any' || x.nature.kind === sort);
   function pickDay(id) {
     day = id;
     picked = crowd = placing = adding = locking = timing = null;
-    trying = nearby = trouble = false;
+    trying = nearby = wild = trouble = false;
+    sort = 'any';
     asked = '';
     if (pos === 'up') pos = 'half';
     read();
@@ -182,6 +197,7 @@
   }
   function tryOther(on) {
     trying = on;
+    wild = false;
     picked = crowd = locking = null;
     if (pos === 'up') pos = 'half';
     listDay();
@@ -358,6 +374,12 @@
   const unpinned = () => (day ? [] : items.filter(x => !x.pinned && wanted(x)));
 
   // ── The page ─────────────────────────────────────────────────────────
+  const WILD = {
+    beach: '<svg class="wild" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>',
+    trail: '<svg class="wild" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L6 11h3l-4 6h14l-4-6h3zM12 17v4"/></svg>',
+    look: '<svg class="wild" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12C5 7.500 8.300 5.500 12 5.500s7 2 9.500 6.500c-2.500 4.500-5.800 6.500-9.500 6.500S5 16.500 2.500 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>',
+    falls: '<svg class="wild" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4 5 6 7.800 6 11a6 6 0 0 1-12 0c0-3.200 2-6 6-11z"/></svg>',
+  };
   const HOUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2L2.8 11h2.7v9h5v-5.6h3V20h5v-9h2.7z"/></svg>';
   function build() {
     root = el('div', 'tmap');
@@ -410,10 +432,22 @@
     by.innerHTML = '<i aria-hidden="true"></i><span></span>';
     by.hidden = true;
     by.addEventListener('click', () => { nearby = !nearby; picked = crowd = null; read(); draw(true); });
-    stage.append(box, aim, by, note, sheet);
+    const out = el('button', 'tmap-near tmap-wild');
+    out.innerHTML = WILD.trail;
+    out.appendChild(el('span'));
+    out.hidden = true;
+    out.addEventListener('click', () => {
+      wild = !wild; sort = 'any'; picked = crowd = null;
+      if (pos === 'up') pos = 'half';
+      read();
+      els.body.scrollTop = 0;
+      draw(true);
+      if (wild) fit(shown()); else fitDay();
+    });
+    stage.append(box, aim, out, by, note, sheet);
     root.append(bar, dates, pick, stage);
     document.body.appendChild(root);
-    els = { shut, tabs, jump, dates, pick, by, stage, box, aim, note, sheet, head, body };
+    els = { shut, tabs, jump, dates, pick, by, out, stage, box, aim, note, sheet, head, body };
     dragging(head);
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && isOpen()) close();
@@ -490,11 +524,15 @@
   // ── Drawing ──────────────────────────────────────────────────────────
   // Pins that would sit on top of each other at this zoom become one bubble
   // with a count. Tapping it zooms in until they come apart.
+  // An outdoor place never joins a stop's bubble, which would hide the stop's
+  // number. It waits for a closer look, and is in the list all the while.
   function group(pins) {
     const out = [];
     pins.forEach(pin => {
       const at = map.project([pin.lat, pin.lng]);
       const g = out.find(x => x.at.distanceTo(at) < APART);
+      if (pin.nature && pin.id !== picked && g && !g.pins[0].nature) return;
+      if (pin.nature && pin.id === picked) { out.push({ at, pins: [pin] }); return; }
       if (g) g.pins.push(pin); else out.push({ at, pins: [pin] });
     });
     return out;
@@ -503,6 +541,10 @@
   function pinHtml(it) {
     if (it.stay) return `<span class="tpin stay">${HOUSE}</span>`;
     if (it.port) return `<span class="tpin port">${PLANE}</span>`;
+    if (it.nature) {
+      const WILD_ONE = WILD[it.nature.kind];
+      return `<span class="tpin nature${it.nature.first ? ' first' : ''}">${WILD_ONE}</span>`;
+    }
     const kind = isPlanned(it) ? `planned${it.on.every(o => o.done) ? ' done' : ''}` : 'idea';
     return `<span class="tpin ${kind}"><i>${escHtml(it.tag || it.n)}</i></span>`;
   }
@@ -510,6 +552,7 @@
     if (it.stay) return `${it.name}. Where you're staying${startsAt(it) ? ', and where the day starts' : ''}`;
     if (it.port) return `${it.name}. ${portName(it)}. ${it.says.join('. ')}`;
     if (it.ticked) return `${it.name}. Done, so the route passes it`;
+    if (it.nature) return `${it.name}. ${N.KINDS[it.nature.kind].one}, not on the trip yet${it.nature.first ? '. Check first' : ''}`;
     if (it.tag) return `${it.name}. Idea near this day's stops`;
     return `${it.n}. ${it.name}. ${isPlanned(it) ? `Planned, ${it.on.map(whenLine).join('; ')}` : 'Idea, not on a day yet'}`;
   }
@@ -584,7 +627,7 @@
         const one = g.one;
         const on = g.pins.some(x => x.id === picked);
         const planned = g.pins.filter(isPlanned).length;
-        const mix = !planned ? 'ideas' : planned === g.pins.length ? 'planned' : 'both';
+        const mix = g.pins.every(x => x.nature) ? 'nature' : !planned ? 'ideas' : planned === g.pins.length ? 'planned' : 'both';
         const teardrop = one && isPlanned(one);
         const m = L.marker(g.spot, {
           keyboard: true, riseOnHover: true, zIndexOffset: on ? 1000 : day && !one ? 600 : one && (one.stay || one.port) ? 500 : 0,
@@ -594,7 +637,7 @@
             // On a day the numbers are the order, so a bubble says which they are.
             html: one ? pinHtml(one) : nums(g)
               ? `<span class="tpin many ${mix} nums"><i>${escHtml(nums(g))}</i></span>`
-              : `<span class="tpin many ${mix}"><i>${g.pins.length}<small>${day ? 'stops' : 'spots'}</small></i></span>`,
+              : `<span class="tpin many ${mix}"><i>${g.pins.length}<small>${day && g.pins.every(x => x.stop) ? 'stops' : 'spots'}</small></i></span>`,
           }),
         });
         const act = () => (one ? choose(one.id) : openGroup(g.pins));
@@ -643,6 +686,10 @@
     els.by.hidden = !day || !near.length || !!placing || trying;
     els.by.setAttribute('aria-pressed', String(nearby));
     els.by.querySelector('span').textContent = `${plural(near.length, 'idea', 'ideas')} nearby`;
+    els.out.hidden = !day || !wilds.length || !!placing || trying;
+    els.out.setAttribute('aria-pressed', String(wild));
+    els.out.querySelector('span').textContent = `Nature ${wilds.length}`;
+    els.out.setAttribute('aria-label', `Nature: ${plural(wilds.length, 'outdoor place', 'outdoor places')} near this day`);
   }
   function drawTabs() {
     const pins = items.filter(x => x.pinned), n = { all: pins.length, planned: pins.filter(isPlanned).length };
@@ -773,6 +820,12 @@
       m.setAttribute('aria-hidden', 'true');
       return m;
     }
+    if (it.nature) {
+      const m = el('i', `tmap-mark nature${it.nature.first ? ' first' : ''}`);
+      m.innerHTML = WILD[it.nature.kind];
+      m.setAttribute('aria-hidden', 'true');
+      return m;
+    }
     const m = el('i', `tmap-mark ${it.pinned ? (isPlanned(it) ? 'planned' : 'idea') : 'off'}${isPlanned(it) && it.on.every(o => o.done) ? ' done' : ''}`);
     m.appendChild(el('span', '', it.pinned ? String(it.tag || it.n) : ''));
     m.setAttribute('aria-hidden', 'true');
@@ -803,7 +856,8 @@
     if (it.port) return portRow(it, it.says.join('. '), portName(it), far);
     const b = el(it.pinned ? 'button' : 'div', 'tmap-row'), words = el('span', 'tmap-words');
     words.appendChild(el('b', '', it.name));
-    words.appendChild(el('span', '', isPlanned(it) ? it.on.map(whenLine).join('; ') : 'Idea'));
+    words.appendChild(el('span', '', it.nature ? [N.KINDS[it.nature.kind].one].concat(N.facts(it.nature)).join(' · ') : isPlanned(it) ? it.on.map(whenLine).join('; ') : 'Idea'));
+    if (it.nature && it.nature.first) words.appendChild(el('span', 'tmap-first', 'Check first'));
     if (it.starredBy) words.appendChild(el('span', 'tmap-starred', it.starredBy));
     if (!it.pinned) words.appendChild(el('span', 'tmap-why', `Not on the map: ${WHY[it.why] || WHY.unsure}`));
     b.append(mark(it), words);
@@ -823,7 +877,7 @@
     if (adding && (!it || adding.id !== it.id)) adding = null;
     if (timing && (!it || timing.id !== it.id)) timing = null;
     const plan = adding && host.dayPlan(adding.id, adding.day);
-    const sig = JSON.stringify([day && [day, trying, busy, trouble, nearby, near.length, today, route, ports], picked, crowd, adding, plan, locking, timing, full, wide(), leftOpen, show, some.map(x => x.id), near0.map(x => x.id), stays, placing, finding, findNote, spot && map ? map.getZoom() >= CLOSE : 0, items, host.flights()]);
+    const sig = JSON.stringify([day && [day, trying, busy, trouble, nearby, near.length, wild, sort, wilds.map(x => x.id), today, route, ports], picked, crowd, adding, plan, locking, timing, full, wide(), leftOpen, show, some.map(x => x.id), near0.map(x => x.id), stays, placing, finding, findNote, spot && map ? map.getZoom() >= CLOSE : 0, items, host.flights()]);
     if (sig === listed) { place(); return; }
     listed = sig;
     const had = document.activeElement, was = had && els.sheet.contains(had) ? had.dataset.row || had.dataset.act : null;
@@ -833,6 +887,7 @@
     const title = el('h3');
     if (spot) title.append(mark(spot), el('span', '', stays.length > 1 ? `Mark ${spot.name}` : "Mark where you're staying"));
     else if (it) title.append(mark(it), el('span', '', it.name));
+    else if (day && wild && !crowd) title.append(el('span', '', `Outdoors near ${today.name}`));
     else if (day && !crowd) {
       const n = today.stops.length, min = trying ? route.better.min : route.min;
       title.append(el('span', '', `${today.name}, ${plural(n, 'stop', 'stops')}`));
@@ -869,7 +924,7 @@
       b.addEventListener('click', () => setPos(pos === 'half' ? 'up' : 'half'));
     }
     els.head.append(title);
-    if (it && !it.stay && !it.port && !adding && !timing) els.head.append(starButton(it));
+    if (it && !it.stay && !it.port && !it.nature && !adding && !timing) els.head.append(starButton(it));
     els.head.append(b);
 
     els.aim.hidden = !spot;
@@ -877,7 +932,7 @@
     else if (adding) els.body.append(dayCard(it, plan));
     else if (timing) els.body.append(hoursCard(it));
     else if (it) {
-      els.body.append(card(it));
+      els.body.append(it.nature ? wildCard(it) : card(it));
       const near = always().concat(shown()).filter(x => x !== it && x.id !== it.id).map(x => [x, P.metres(it, x)]).filter(x => x[1] < 60000).sort((a, c) => a[1] - c[1]);
       if (near.length) {
         els.body.append(el('h4', '', 'Nearest first, in a straight line'));
@@ -885,7 +940,8 @@
       }
     } else if (crowd) {
       crowd.map(id => items.find(x => x.id === id)).forEach(x => els.body.append(row(x)));
-    } else if (day) dayList();
+    } else if (day && wild) wildList();
+    else if (day) dayList();
     else {
       near0.concat(stays.filter(x => !x.pinned)).forEach(x => els.body.append(row(x)));
       some.forEach(x => els.body.append(row(x)));
@@ -902,6 +958,72 @@
       if (again) again.focus({ preventScroll: true });
     }
     place();
+  }
+  // ── Outdoors near a day ──────────────────────────────────────────────
+  function wildList() {
+    const out = els.body, kinds = Object.keys(N.KINDS).filter(k => wilds.some(x => x.nature.kind === k));
+    if (kinds.length > 1) {
+      const pick = el('div', 'tmap-days tmap-sorts');
+      pick.setAttribute('role', 'group');
+      pick.setAttribute('aria-label', 'Kind of place');
+      [['any', `All ${wilds.length}`]].concat(kinds.map(k => [k, `${N.KINDS[k].many} ${wilds.filter(x => x.nature.kind === k).length}`])).forEach(([k, says]) => {
+        const b = el('button', '', says);
+        b.dataset.act = `sort-${k}`;
+        b.setAttribute('aria-pressed', String(sort === k));
+        b.addEventListener('click', () => { sort = k; read(); draw(true); fit(shown()); });
+        pick.append(b);
+      });
+      out.append(pick);
+    }
+    if (N.stale()) out.append(el('p', 'tmap-hint', `Closures were last checked ${N.checked}, a while ago. Look at the notices before you go.`));
+    ofSort().forEach(x => out.append(row(x, x.nature.far)));
+    if (without.length) {
+      const d = el('details', 'tmap-without'), s = el('summary', '', 'Left out: closed, private or no public way in'), l = el('ul');
+      without.forEach(x => { const li = el('li'); li.append(el('b', '', x.name), `: ${x.why}`); l.append(li); });
+      d.append(s, l);
+      out.append(d);
+    }
+    out.append(el('p', 'tmap-hint', `Miles are in a straight line from the nearest stop. Closures checked ${N.checked}.`));
+  }
+  function wildCard(it) {
+    const s = it.nature, by = N.BY[s.by], box = el('div', 'tmap-card');
+    box.append(el('p', 'tmap-when', `${N.KINDS[s.kind].one} · ${by.says}`));
+    if (s.first) { const t = el('p', 'tmap-warn'); t.append(el('b', '', 'Check first: '), s.first); box.append(t); }
+    const line = el('p', 'tmap-facts');
+    N.facts(s).forEach(f => line.append(el('span', '', f)));
+    if (line.children.length) box.append(line);
+    N.care(s).forEach(c => box.append(el('p', 'tmap-info', c)));
+    const acts = el('div', 'tmap-acts many'), add = (to, says, main, act) => {
+      const b = el('button', main ? 'main' : '', says);
+      b.dataset.act = act;
+      // Once it is the trip's own it is no longer an offer: it opens as what it has become.
+      b.addEventListener('click', () => {
+        if (!host.addPlace(N.toAct(s), to)) return;
+        picked = null;
+        read();
+        const now = items.concat(near).find(x => (x.act || x.id) === s.id);
+        if (now && !items.includes(now)) items.push(now);
+        picked = now ? now.id : null;
+        els.body.scrollTop = 0;
+        draw(true);
+        // An idea too far off for the day's own list goes back to this one.
+        if (now) focusAct(to ? 'open' : 'add'); else els.out.focus({ preventScroll: true });
+      });
+      acts.append(b);
+    };
+    const shut = (s.closed || []).includes(today.name.slice(0, 3).toLowerCase());
+    if (shut) box.append(el('p', 'tmap-when tmap-stop', `Closed on ${today.name}.`));
+    else add(day, `Add to ${today.name}`, true, 'add-wild');
+    add(null, 'Save to ideas', shut, 'keep-wild');
+    [[host.directions(it), 'Directions'], [by.url, by.page]].forEach(([to, says]) => {
+      const a = el('a', '', says);
+      a.href = to;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      acts.append(a);
+    });
+    box.append(acts, el('p', 'tmap-hint', `Closures checked ${N.checked}.`));
+    return box;
   }
   // ── A day's list ─────────────────────────────────────────────────────
   // To five minutes: closer than that would promise more than it knows.
@@ -1408,7 +1530,7 @@
     if (pos === 'up' && !wide()) pos = 'half';
     place();
     pins = pins.concat(always().filter(h => pins.some(p => P.metres(h, p) < (reach || (h.port ? 100000 : 60000)))));
-    map.fitBounds(pins.map(p => [p.lat, p.lng]), { paddingTopLeft: [26, TOP + (els.by.hidden ? 0 : 40)], paddingBottomRight: [26, cover + 30], maxZoom: 15 });
+    map.fitBounds(pins.map(p => [p.lat, p.lng]), { paddingTopLeft: [26, TOP + (els.by.hidden && els.out.hidden ? 0 : 40)], paddingBottomRight: [26, cover + 30], maxZoom: 15 });
   }
   function unpick() {
     picked = crowd = adding = timing = null;
