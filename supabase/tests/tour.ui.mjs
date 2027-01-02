@@ -76,7 +76,8 @@ const off = await phone(b, { tour: true, on: false }), f = off.page; await f.got
 
 section('Sizes');
 for (const [name, size] of [['small phone', { width: 320, height: 548 }], ['on its side', { width: 844, height: 340 }], ['wide', { width: 1280, height: 800 }]]) {
-  await p.setViewportSize(size); await p.goto(`${BASE}/trips.html`); await p.goto(`${BASE}/index.html#tour`); await open(p).waitFor(); await settle(p);
+  await p.setViewportSize(size); await p.goto('about:blank'); await p.goto(`${BASE}/index.html#tour`);   // a hash alone would not load it again
+  await open(p).waitFor(); await settle(p);
   for (let i = 0; i < 4; i++) {
     const f = await p.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), c = r('.tour-card'), h = r('.tour-hole'); return { ok: c.top >= 0 && c.bottom <= innerHeight && c.left >= 0 && c.right <= innerWidth && !document.querySelector('.tour-hole').hidden && h.width > 20 && (h.bottom <= c.top || h.top >= c.bottom || h.right <= c.left || h.left >= c.right), c: [c.top, c.bottom], h: [h.top, h.bottom], t: document.querySelector('.tour-title').textContent }; });
     ok(f.ok, `${name}, stop ${i + 1} fits`, f); if (engine === 'chromium' || name === 'small phone') await shot(p, `${name.replace(/ /g, '-')}-${i + 1}`);
