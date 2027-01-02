@@ -20,6 +20,12 @@ ops = diff(snap(), r => { r.placed.wed3[0] = { ...r.placed.mon1[4] }; r.placed.w
 ok(ops.length === 1 && ops[0].id === 'a' && ops[0].set.day === '2027-03-03', 'one id in two places is one stop, where it was moved to', ops);
 ops = diff(snap(), r => { r.placed.mon1[4].attendees = ['ana', 'ben']; }); ok(ops[0].people_add.join() === 'ben' && !ops[0].people_del && !ops[0].set, 'one more person is only that person', ops);
 
+// The time to be at the airport has no column of its own: it goes with the rest
+// that has none, and comes back as it was.
+const fly = snap({ flights: [{ id: 'f1', flight_date: '2027-03-03', from_place: 'AAA', to_place: 'BBB', num: 'X1', departs: '18:55', arrives: '20:00', next_day: false, note: '', position: 1, people: ['ana'], extra: { beThere: '17:30' } }] });
+ok(D.toRecord(fly).flights[0].beThere === '17:30' && diff(fly, () => {}).length === 0, 'an airport time comes back, and is not sent for nothing');
+ops = diff(fly, r => { r.flights[0].beThere = '17:15'; }); ok(JSON.stringify(ops) === '[{"t":"flight","id":"f1","set":{"extra":{"beThere":"17:15"}}}]', 'a new airport time is that and no more', ops);
+
 const stars = snap({ idea_stars: [{ idea: 'hi-a', who: 'ana', on: true }, { idea: 'hi-a', who: 'ben', on: true }, { idea: 'hi-b', who: 'ben', on: false }] });
 ok(JSON.stringify(D.toRecord(stars).starred) === '{"hi-a":{"ana":true,"ben":true},"hi-b":{}}' && diff(stars, () => {}).length === 0, 'stars come and go unchanged');
 ops = diff(stars, r => { delete r.starred['hi-a'].ana; delete r.starred['hi-a'].ben; r.starred['hi-c'] = { ana: true }; });

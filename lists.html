@@ -549,6 +549,9 @@ body {
         </div>
         <p class="fl-hint">Times as printed on the ticket — each airport's own local time.</p>
         <label class="fl-check"><input type="checkbox" id="flNextDay"> Lands the next day</label>
+        <label class="fl-field"><span>Be at the airport by (optional)</span>
+          <input type="time" id="flBe" aria-describedby="flBeHint"></label>
+        <p class="fl-hint" id="flBeHint">The map and the day's warnings go by this. Left empty, they go by 1 hr 30 min before it departs.</p>
         <div class="fl-field"><span>Who is on this flight</span>
           <div class="fl-pick" id="flWho"></div>
           <div class="fl-pick-tools">
@@ -1650,6 +1653,8 @@ function renderFlights() {
     arr.appendChild(arrT ? document.createTextNode(arrT) : flEl('span', 'fl-unset', 'time not set'));
     if (f.nextDay) arr.appendChild(flEl('em', '', 'next day'));
     times.appendChild(dep); times.appendChild(arr);
+    const beT = flightTimeLabel(f.beThere);
+    if (beT) { const be = flEl('span'); be.appendChild(flEl('b', '', 'At the airport by')); be.appendChild(document.createTextNode(beT)); times.appendChild(be); }
     card.appendChild(times);
 
     const whoBox = flEl('div', 'fl-who');
@@ -1681,7 +1686,14 @@ function renderFlights() {
     edit.addEventListener('click', () => openFlightForm(f.id));
     const del = flEl('button', 'fl-link danger', 'Remove'); del.type = 'button';
     del.addEventListener('click', () => removeFlight(f.id));
-    btns.appendChild(edit); btns.appendChild(del);
+    btns.appendChild(edit);
+    // A time to be at the airport, asked for where the flight is, until there is one.
+    if (!beT && f.date >= flightToday()) {
+      const be = flEl('button', 'fl-link', 'Set airport time'); be.type = 'button';
+      be.addEventListener('click', () => openFlightForm(f.id, 'flBe'));
+      btns.appendChild(be);
+    }
+    btns.appendChild(del);
     card.appendChild(btns);
     list.appendChild(card);
   });
@@ -1705,7 +1717,27 @@ function renderFlightWhoPicker() {
     box.appendChild(b);
   });
 }
-function openFlightForm(id) {
+// The date on this phone or the day before it, so a flight isn't taken for a past
+// one by a phone in another time zone.
+function flightToday() {
+  const d = new Date(Date.now() - 864e5);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+// What the form says, in the form it is saved in.
+function flightInForm() {
+  const val = id => document.getElementById(id).value.trim();
+  return {
+    date: val('flDate'), from: flightPlace(val('flFrom')), to: flightPlace(val('flTo')),
+    num: val('flNum').replace(/\s+/g, ' ').toUpperCase(),
+    dep: val('flDep'), arr: val('flArr'),
+    nextDay: document.getElementById('flNextDay').checked,
+    beThere: val('flBe'),
+    who: PEOPLE.map(p => p.id).filter(id => _flightWho.has(id)),
+    note: val('flNote'),
+  };
+}
+let _flightOpened = null;   // the same, as it was when the form was opened
+function openFlightForm(id, field) {
   if (!_fullRecord) return;
   const f = id ? tripFlights().find(x => x.id === id) : null;
   _flightEditing = f ? f.id : 'new';
@@ -1719,16 +1751,19 @@ function openFlightForm(id) {
   document.getElementById('flDep').value = f ? (f.dep || '') : '';
   document.getElementById('flArr').value = f ? (f.arr || '') : '';
   document.getElementById('flNextDay').checked = !!(f && f.nextDay);
+  document.getElementById('flBe').value = f ? (f.beThere || '') : '';
   document.getElementById('flNote').value = f ? (f.note || '') : '';
   document.getElementById('flErr').textContent = '';
   // A new flight starts with nobody ticked: assuming "everyone" is how someone
   // ends up listed on a plane they are not on.
   _flightWho = new Set(f && Array.isArray(f.who) ? f.who : []);
   renderFlightWhoPicker();
+  _flightOpened = flightInForm();
   const form = document.getElementById('flightForm');
   form.hidden = false;
   document.getElementById('flightAddBtn').hidden = true;
   form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (field) { const el = document.getElementById(field); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true }); }
 }
 function closeFlightForm() {
   _flightEditing = null;
@@ -1738,19 +1773,15 @@ function closeFlightForm() {
 function submitFlightForm(e) {
   if (e) e.preventDefault();
   if (!_fullRecord || _flightEditing === null) return;
-  const val = id => document.getElementById(id).value.trim();
-  const err = document.getElementById('flErr');
-  const next = {
-    date: val('flDate'), from: flightPlace(val('flFrom')), to: flightPlace(val('flTo')),
-    num: val('flNum').replace(/\s+/g, ' ').toUpperCase(),
-    dep: val('flDep'), arr: val('flArr'),
-    nextDay: document.getElementById('flNextDay').checked,
-    who: PEOPLE.map(p => p.id).filter(id => _flightWho.has(id)),
-    note: val('flNote'),
-  };
+  const err = document.getElementById('flErr'), next = flightInForm();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(next.date)) { err.textContent = 'Pick the date the flight leaves.'; return; }
   if (!(next.from && next.to) && !next.num) { err.textContent = 'Add where it flies from and to, or the flight number.'; return; }
   if (!next.who.length) { err.textContent = 'Tick who is on this flight.'; return; }
+  // Up to 12 hours ahead, past midnight too: more than that is AM for PM.
+  if (next.beThere && next.dep) {
+    const min = t => Number(t.split(':')[0]) * 60 + Number(t.split(':')[1]), ahead = (min(next.dep) - min(next.beThere) + 1440) % 1440;
+    if (!ahead || ahead > 720) { err.textContent = 'Pick a time at the airport that is before it departs. Check AM and PM.'; return; }
+  }
   const all = tripFlights();
   // The same flight entered twice, each with half the people, is the confusing
   // case this card exists to prevent: one flight, one entry, everyone on it.
@@ -1763,7 +1794,10 @@ function submitFlightForm(e) {
     next.id = 'fl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     flights = all.concat([next]);
   } else {
-    flights = all.map(x => x.id === _flightEditing ? Object.assign({}, x, next) : x);
+    // Only what was changed here: somebody else may have changed the rest while
+    // the form was open.
+    const mine = Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(_flightOpened[k])));
+    flights = all.map(x => x.id === _flightEditing ? Object.assign({}, x, mine) : x);
   }
   closeFlightForm();
   saveRecord({ flights });

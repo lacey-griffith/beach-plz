@@ -73,7 +73,7 @@
   // its own, so there is never a line over the sea. `landed` and `leaves` are the
   // flights at either end of it, and `from` is when it sets off.
   const SET_OFF = 9 * 60, EARLY = 8 * 60;
-  const AHEAD = 90;           // minutes at the airport before a flight
+  const AHEAD = 90;           // minutes at the airport before a flight, when nobody has said
   function parts(day) {
     const { dayStart, homes = [] } = day, now = typeof day.now === 'number' ? day.now : null;
     const min = s => (loose(s) ? s.pos : dayStart + s.slot * SLOT);
@@ -231,16 +231,20 @@
     const go = part.end ? minutes(at, part.end, known) : 0;
     return { visits, back: t + go, late: flightCost(part, t + go), cost: cost + go };
   }
-  // At the airport an hour and a half ahead.
-  const flightCost = (part, t) => (part.leaves && !part.leaves.done && part.end ? Math.max(0, t - (part.leaves.at - AHEAD)) * WORTH.late : 0);
+  // When to be at the airport: `ahead` minutes before the flight when the crew has
+  // set a time for it, and an hour and a half otherwise.
+  const isSet = f => typeof f.ahead === 'number' && f.ahead > 0;
+  const beThere = f => f.at - (isSet(f) ? f.ahead : AHEAD);
+  const flightCost = (part, t) => (part.leaves && !part.leaves.done && part.end ? Math.max(0, t - beThere(part.leaves)) * WORTH.late : 0);
   // The flights the day drives to: when it would get to the airport, how late that
   // is, and when to leave the last stop, { stop, by }, to be there in time.
   // `there` is when that stop would begin: past `by`, and the day is one too long.
+  // `ready` is the time the crew set for being at the airport, or null.
   function catches(parts, order, ls, ws) {
     return parts.map((p, i) => {
       if (!p.leaves || p.leaves.done || !p.end || !p.end.code) return null;
       const go = ls[i].find(l => !l.to), last = order[i].filter(s => s.at).pop();
-      return { at: p.leaves.at, name: p.end.name, back: ws[i].back, late: ws[i].back - (p.leaves.at - AHEAD), stop: last && last.key, there: last ? ws[i].visits.find(v => v.key === last.key).begin : null, by: p.leaves.at - AHEAD - (go ? go.exact : 0) };
+      return { at: p.leaves.at, name: p.end.name, back: ws[i].back, late: ws[i].back - beThere(p.leaves), ready: isSet(p.leaves) ? beThere(p.leaves) : null, stop: last && last.key, there: last ? ws[i].visits.find(v => v.key === last.key).begin : null, by: beThere(p.leaves) - (go ? go.exact : 0) };
     }).filter(Boolean);
   }
   const WRONG = ['shut', 'missed', 'late'];
